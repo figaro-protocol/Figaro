@@ -30,7 +30,7 @@ import {
     type Hex,
 } from 'viem';
 import {
-    seedRegisteredMember, localPublicClient, membersRegistryAddress, isRegisteredMember,
+    seedRegisteredMember, localPublicClient, membersRegistryAddress, isRegisteredMember, registrationDeposit,
 } from './devnet-helpers';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -43,14 +43,6 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 // registered (anvil[0] is member-edit-ui's, anvil[1] place-order's).
 const SELLER_KEY = ANVIL_KEYS[3];
 const SELLER_ADDR = ANVIL_ACCOUNTS[3];
-
-function getRegistryAddress(): Hex {
-    const addr = membersRegistryAddress();
-    if (!addr || addr.length !== 42) {
-        throw new Error('NEXT_PUBLIC_MEMBERS_REGISTRY not set — run ./deploy-local.sh');
-    }
-    return addr;
-}
 
 const publicClient = () => localPublicClient();
 
@@ -77,11 +69,9 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
         await begin.waitFor({ state: 'visible', timeout: 30000 });
         await begin.click();
 
-        const registry = getRegistryAddress();
+        const registry = membersRegistryAddress();
         const client = publicClient();
-        const deposit = await client.readContract({
-            address: registry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
-        }) as bigint;
+        const deposit = await registrationDeposit(registry);
         const registryBefore = await client.getBalance({ address: registry });
         const pendingOf = async () => (await client.readContract({
             address: registry, abi: MEMBERS_REGISTRY_ABI,

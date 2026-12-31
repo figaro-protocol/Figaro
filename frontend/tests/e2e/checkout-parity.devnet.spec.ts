@@ -42,11 +42,10 @@ import { test, expect } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, isBindingOf, keyOf,
-    memberProfileBindings, primeRegisteredClauseSpecs, waitForConnected, publishSealingKeys,
+    confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, keyOf,
+    primeRegisteredClauseSpecs, waitForConnected, publishSealingKeys, anchoredProcessDesign, profileBinds,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller, fundDevnetWallets, coreTokenBalances, contributorBreakdown } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, tokenDecimals, tokenSymbol, seedOneItemSeller, coreTokenBalances, contributorBreakdown, processBalances, acceptCommitted, fundAndAttach } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-parity.devnet.spec.ts', 'buyer');
@@ -67,25 +66,20 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
     test.setTimeout(480_000);
 
     test('the checkout and each preview state the figures the payments fix, and the chain moves exactly those', async ({ page }) => {
-        const { core, token, balanceOf } = coreTokenBalances();
+        const { token } = coreTokenBalances();
         const [decimals, symbol] = await Promise.all([tokenDecimals(token), tokenSymbol(token)]);
         const figure = (amount: bigint) => formatUnits(amount, decimals);
 
         const buyer = privateKeyToAccount(BUYER_KEY);
         const [lead, ...contributors] = SELLERS;
-        await fundDevnetWallets([buyer.address, ...SELLERS.map((s) => s.address)]);
-        await attachLocalSigner(page.context(), {
-            accounts: [buyer, ...SELLERS.map((s) => privateKeyToAccount(s.key))],
-            chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-        });
+        await fundAndAttach(page, [buyer, ...SELLERS.map((s) => privateKeyToAccount(s.key))]);
 
         // ── THE PROCESS DESIGN, from the chain: the reference found by shape, then
         //    hydrated (every agreement read by key and verified). ──
         await primeRegisteredClauseSpecs();
         const contentClause = keyOf('figaro-content-handoff');
         const slug = await findFreelancerChainProcessDesign();
-        const processDesign = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug)!;
-        expect(processDesign, 'the reference hydrates from chain → IPFS').toBeTruthy();
+        const processDesign = await anchoredProcessDesign(slug, 'the reference hydrates from chain → IPFS');
         const processDesignHash = processDesign.processDesignHash;
         const root = processDesign.agreements.find((a) => a.follows.length === 0)!;
         expect(root, 'the process design has one root order').toBeTruthy();
@@ -101,20 +95,12 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
                     id: `parity-${s.role}`, name: s.item, description: `${s.item}, priced for the checkout parity spec`,
                     price: s.price, category: 'digital',
                 },
-                symbol,
                 bindingId: `parity-${s.role}`,
                 processDesignHash,
-                extra: s !== lead ? undefined : {
-                    processDesignBindings: [{
-                        bindingId: `parity-${s.role}`,
-                        subjectAddress: s.address,
-                        processDesignHash,
-                        coSellerBindings: [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }],
-                    }],
-                },
+                coSellerBindings: s === lead ? [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }] : [],
             });
             expect(
-                (await memberProfileBindings(s.address)).some((b) => isBindingOf(b, processDesignHash)),
+                await profileBinds(s.address, processDesignHash),
                 `${s.role}'s pinned profile binds the process design`,
             ).toBe(true);
         }
@@ -125,10 +111,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
         const total = payments.reduce((a, b) => a + b, 0n);
 
         // ── BASELINES (deltas, never absolutes). ──
-        const base = new Map<string, bigint>();
-        for (const who of [buyer.address, core, ...SELLERS.map((s) => s.address)]) {
-            base.set(who.toLowerCase(), await balanceOf(who));
-        }
+        const balances = await processBalances(buyer.address, Object.fromEntries(SELLERS.map((s) => [s.role, s.address])));
         const queryCommitted = () => committedOrders(buyer.address);
         const committedBefore = (await queryCommitted()).length;
 
@@ -226,35 +209,21 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
         // ── CHAIN: each seller accepts in commit order; each commit
         //    carries the previewed figures and moves exactly the previewed bonds. ──
         let processId: Hex | undefined;
-        let buyerBonds = 0n;
-        let escrow = 0n;
         for (const p of previews) {
             const s = SELLERS.find((x) => x.address.toLowerCase() === p.seller)!;
             const before = (await queryCommitted()).length;
-            await acceptNextOrder(page, s.address);
-            const event = await nextCommitted(queryCommitted, before, `${s.role}'s accept lands OrderCommitted`);
-            expect(event.args.seller?.toLowerCase(), `${s.role} committed`).toBe(p.seller);
+            const event = await acceptCommitted(page, buyer.address, s.address, before, `${s.role} committed`, { landed: `${s.role}'s accept lands OrderCommitted` });
             processId ??= event.args.processId as Hex;
             expect(event.args.processId, `${s.role} extends the same process`).toBe(processId);
             expect(event.args.payment, `${s.role}'s commit carries the previewed payment`).toBe(p.payment);
             expect(event.args.runningTotal, `${s.role}'s commit carries the previewed running total`).toBe(p.runningTotal);
-            buyerBonds += p.buyerBond;
-            escrow += p.buyerBond + p.sellerBond;
-            const [b, sb, c] = await Promise.all([balanceOf(buyer.address), balanceOf(s.address), balanceOf(core)]);
-            expect(base.get(buyer.address.toLowerCase())! - b, `after ${s.role}: the buyer is down by the previewed buyer bonds`).toBe(buyerBonds);
-            expect(base.get(s.address.toLowerCase())! - sb, `${s.role} is down by its previewed seller bond`).toBe(p.sellerBond);
-            expect(c - base.get(core.toLowerCase())!, 'the escrow holds every previewed bond so far').toBe(escrow);
+            // Each bond is the previewed one: the preview's bonds were read as twice these two figures.
+            await balances.expectBonded(event.args);
         }
         expect((await queryCommitted()).length, 'exactly three orders committed').toBe(committedBefore + SELLERS.length);
 
         // ── RESOLVE: one resolution pays every seller its payment. ──
         await resolveProcess(page, buyer.address, processId!, { canResolve: 'the buyer can resolve the process' });
-        for (const [i, s] of SELLERS.entries()) {
-            expect((await balanceOf(s.address)) - base.get(s.address.toLowerCase())!, `${s.role} is paid exactly its payment`)
-                .toBe(payments[i]);
-        }
-        expect(base.get(buyer.address.toLowerCase())! - (await balanceOf(buyer.address)), 'the buyer paid exactly the total')
-            .toBe(total);
-        expect(await balanceOf(core), 'the escrow is back at its baseline').toBe(base.get(core.toLowerCase())!);
+        await balances.expectSettled();
     });
 });

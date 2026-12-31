@@ -35,7 +35,8 @@ import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES, batchAttestationTypedData } fr
 import { keccak256, encodeAbiParameters, hashStruct, hashTypedData, toBytes, type Hex } from "viem";
 import { frozenFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, VECTOR_BUYER, VECTOR_SELLER, VECTOR_TOKEN } from "./parties.js";
+import { word } from "./hex.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/eip712-vectors.json");
 const VERIFIER_SOURCE = path.resolve(__dirname, "../../src/core/verifier/FigaroBatchVerifier.sol");
@@ -65,9 +66,9 @@ function domainSeparator(chainId: number, verifyingContract: Hex): Hex {
 
 const ROOT: Commitment = {
     processId: "0x0000000000000000000000000000000000000000000000000000000000000000",
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
-    seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
-    token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
+    buyer: VECTOR_BUYER,
+    seller: VECTOR_SELLER,
+    token: VECTOR_TOKEN,
     payment: 100_000_000_000_000_000_000n,
     runningTotal: 100_000_000_000_000_000_000n,
     checkoutHash: keccak256(toBytes("root-agreement")),
@@ -80,9 +81,9 @@ const ROOT: Commitment = {
 // Core can commit the sub onto the process the root vector opens.
 const SUB: Commitment = {
     processId: computeCommitmentProcessId(ROOT, CHAIN_ID, VERIFYING_CONTRACT),
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
+    buyer: VECTOR_BUYER,
     seller: "0xC22667C5926d1C9af6C0fa8Cedc4ea3e489F6F70",
-    token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
+    token: VECTOR_TOKEN,
     payment: 50_000_000_000_000_000_000n,
     runningTotal: 150_000_000_000_000_000_000n,
     checkoutHash: keccak256(toBytes("sub-agreement")),
@@ -122,6 +123,8 @@ function vectorFor(label: string, c: Commitment) {
 // below are viem's, from the type strings alone;
 // `prover/lib/tests/eip712_vectors.rs` asserts the guest's.
 const BATCH_VERIFIER = "0xF62849F9A0B5Bf2913b396098F7c7019b51A820a" as const;
+/** Its domain, written here and not taken from the SDK's builder, which the vectors check. */
+const BATCH_DOMAIN = { name: "FigaroCore", version: "3", chainId: CHAIN_ID, verifyingContract: BATCH_VERIFIER } as const;
 
 // The three types are the SDK's own (`RESOLVE_PROCESS_TYPES`,
 // `ATTEST_SELLER_TYPES`, `ATTEST_BUYER_TYPES`): the fixture's struct hashes are
@@ -131,12 +134,6 @@ const BATCH_VERIFIER = "0xF62849F9A0B5Bf2913b396098F7c7019b51A820a" as const;
 // type strings.
 
 function batchVectors() {
-    const domain = {
-        name: "FigaroCore",
-        version: "3",
-        chainId: CHAIN_ID,
-        verifyingContract: BATCH_VERIFIER,
-    } as const;
     const processId = keccak256(toBytes("batch-process"));
     const orderHash = keccak256(toBytes("batch-order"));
     const clauseId = keccak256(toBytes("batch-clause"));
@@ -152,13 +149,13 @@ function batchVectors() {
                 type: "AttestSeller",
                 message: seller,
                 structHash: hashStruct({ types: ATTEST_SELLER_TYPES, primaryType: "AttestSeller", data: seller }),
-                digest: hashTypedData({ domain, types: ATTEST_SELLER_TYPES, primaryType: "AttestSeller", message: seller }),
+                digest: hashTypedData({ domain: BATCH_DOMAIN, types: ATTEST_SELLER_TYPES, primaryType: "AttestSeller", message: seller }),
             },
             {
                 type: "AttestBuyer",
                 message: buyer,
                 structHash: hashStruct({ types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", data: buyer }),
-                digest: hashTypedData({ domain, types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", message: buyer }),
+                digest: hashTypedData({ domain: BATCH_DOMAIN, types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", message: buyer }),
             },
         ];
     });
@@ -170,7 +167,7 @@ function batchVectors() {
                 type: "ResolveProcess",
                 message: { processId, runningTotal: resolve.runningTotal.toString() },
                 structHash: hashStruct({ types: RESOLVE_PROCESS_TYPES, primaryType: "ResolveProcess", data: resolve }),
-                digest: hashTypedData({ domain, types: RESOLVE_PROCESS_TYPES, primaryType: "ResolveProcess", message: resolve }),
+                digest: hashTypedData({ domain: BATCH_DOMAIN, types: RESOLVE_PROCESS_TYPES, primaryType: "ResolveProcess", message: resolve }),
             },
             ...authorizations,
         ],
@@ -215,7 +212,7 @@ describe("EIP-712 parity vectors — the cross-language lock", () => {
         // the batch verifier, and the message carries the order hash and
         // process id derived under that verifier from the attested commitment.
         const target: Commitment = {
-            processId: `0x${"00".repeat(32)}`,
+            processId: word(0),
             buyer: ANVIL_ACCOUNTS[1],
             seller: ANVIL_ACCOUNTS[2],
             token: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
@@ -223,7 +220,6 @@ describe("EIP-712 parity vectors — the cross-language lock", () => {
             checkoutHash: keccak256(toBytes("batch-checkout")),
             salt: 9n, commitDeadline: 1_900_000_000n,
         };
-        const domain = { name: "FigaroCore", version: "3", chainId: CHAIN_ID, verifyingContract: BATCH_VERIFIER } as const;
         const at = {
             target, clauseId: keccak256(toBytes("batch-clause")), stage: 1,
             contentRef: keccak256(toBytes("batch-content")), clauseDataHash: keccak256(toBytes("batch-data")), proof: [],
@@ -233,10 +229,10 @@ describe("EIP-712 parity vectors — the cross-language lock", () => {
         const seller = { orderHash, clauseId: at.clauseId, stage: 1, contentRef: at.contentRef };
         const builtSeller = batchAttestationTypedData("seller", at, CHAIN_ID, BATCH_VERIFIER);
         expect(hashTypedData(builtSeller as Parameters<typeof hashTypedData>[0]))
-            .toBe(hashTypedData({ domain, types: ATTEST_SELLER_TYPES, primaryType: "AttestSeller", message: seller }));
+            .toBe(hashTypedData({ domain: BATCH_DOMAIN, types: ATTEST_SELLER_TYPES, primaryType: "AttestSeller", message: seller }));
         const builtBuyer = batchAttestationTypedData("buyer", at, CHAIN_ID, BATCH_VERIFIER);
         expect(hashTypedData(builtBuyer as Parameters<typeof hashTypedData>[0]))
-            .toBe(hashTypedData({ domain, types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", message: { processId, ...seller } }));
+            .toBe(hashTypedData({ domain: BATCH_DOMAIN, types: ATTEST_BUYER_TYPES, primaryType: "AttestBuyer", message: { processId, ...seller } }));
     });
 
     it("the SDK's batch types are the verifier's and the fixture's, field by field and in order", () => {

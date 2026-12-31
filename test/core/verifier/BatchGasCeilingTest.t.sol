@@ -7,12 +7,13 @@ import {Vm} from "forge-std/Vm.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
 import {WalletCode} from "test/helpers/WalletCode.sol";
+import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
 
 /// @dev Account code that answers every ERC-1271 question with the magic
 ///      value and reads none of the bytes it is asked about.
 contract AnswersYes {
     function isValidSignature(bytes32, bytes calldata) external pure returns (bytes4) {
-        return 0x1626ba7e;
+        return IERC1271.isValidSignature.selector;
     }
 }
 

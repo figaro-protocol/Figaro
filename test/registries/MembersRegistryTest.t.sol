@@ -5,12 +5,13 @@ import "forge-std/Test.sol";
 import "src/registries/MembersRegistry.sol";
 import {AdminProbes} from "test/helpers/AdminProbes.sol";
 import {MockEtherRejecter} from "src/mocks/MockEtherRejecter.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 contract MembersRegistryTest is Test {
     MembersRegistry reg;
 
-    address alice = address(0xA11CE);
-    address bob = address(0xB0B);
+    address alice = TestConstants.ALICE;
+    address bob = TestConstants.BOB;
 
     uint256 constant REG_DEPOSIT = 0.001 ether;
     uint256 constant COOLDOWN = 7 days;

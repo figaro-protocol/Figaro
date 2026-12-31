@@ -20,8 +20,9 @@ import {
 } from "../src/agreement.js";
 import { orderFee, orderFeeShares, type OrderFeeRole } from "../src/orderFee.js";
 import type { Address, Hex } from "../src/types.js";
-import { writeHarvestedFixture } from "./harvest.js";
+import { writeHarvestedFixture, fixtureText } from "./harvest.js";
 import { labelHash } from "./hex.js";
+import { totalOf } from "./madeUpCommitment.js";
 
 const FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../test/fixtures/order-fee-vectors.json");
 
@@ -114,7 +115,7 @@ describe("the order fee's shared vectors", () => {
     if (process.env.HARVEST_ORDER_FEE_VECTORS === "1") {
         it("regenerates test/fixtures/order-fee-vectors.json", () => {
             const vectors: Vectors = { fees: feeCases().map(withFee), provenance: provenanceCases().map(withVerdict) };
-            writeHarvestedFixture(FIXTURE, `${JSON.stringify(vectors, null, 4)}\n`);
+            writeHarvestedFixture(FIXTURE, fixtureText(vectors));
         });
         return;
     }
@@ -125,7 +126,7 @@ describe("the order fee's shared vectors", () => {
         expect(vectors.fees.length).toBeGreaterThanOrEqual(8);
         for (const v of vectors.fees) {
             expect(withFee(v)).toEqual(v);
-            expect(v.shares.reduce((sum, s) => sum + BigInt(s.value), 0n)).toBe(BigInt(v.fee));
+            expect(totalOf(v.shares)).toBe(BigInt(v.fee));
         }
     });
 

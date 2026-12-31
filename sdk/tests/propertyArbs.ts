@@ -21,12 +21,15 @@ export const addressArb = hexOf(20);
 export const bytes32Arb = hexOf(32);
 export const uint256Arb = fc.bigInt({ min: 0n, max: (1n << 256n) - 1n });
 
+/** The keys the deserializer drops, so that no document reaches a prototype. */
+export const PROTOTYPE_KEYS = ["__proto__", "constructor", "prototype"];
+
 /** Object keys that survive the prototype-pollution stripping reviver (the
  *  deserializer DROPS `__proto__`/`constructor`/`prototype` by design, so a
  *  round-trip generator must never emit them). */
 const safeKeyArb = fc
     .string({ minLength: 1, maxLength: 8 })
-    .filter((k) => !["__proto__", "constructor", "prototype"].includes(k));
+    .filter((k) => !PROTOTYPE_KEYS.includes(k));
 
 /** JSON-safe scalar (no bigints — canonical agreement data carries none, and
  *  no -0/NaN/Infinity, which JSON cannot round-trip). */

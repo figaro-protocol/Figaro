@@ -10,12 +10,18 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
-import { keccak256 } from "viem";
+import { secp256k1 } from "@noble/curves/secp256k1";
+import { hexToBytes, keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { KeystoreV3 } from "../src/signer/keystore.js";
-import { APPROVE_SELECTOR, resolveSignerPaths, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
+import {
+    APPROVE_SELECTOR, createSignerDaemon, evaluateTypedData, resolveSignerPaths, validatePolicy,
+    type SignerDaemonOptions, type SignerPolicy,
+} from "../src/signer/index.js";
 import { buildCommitment, buildDomain } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { SEPOLIA_CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 type Address = `0x${string}`;
 type Hex = `0x${string}`;
@@ -24,7 +30,7 @@ type Hex = `0x${string}`;
 export const KEY: Hex = ANVIL_KEYS[1];
 export const WALLET = privateKeyToAccount(KEY).address;
 
-export const SIGNER_CHAIN_ID = 11155111;
+export const SIGNER_CHAIN_ID = SEPOLIA_CHAIN_ID;
 export const CORE: Address = "0x1111111111111111111111111111111111111111";
 export const VERIFIER: Address = "0x2222222222222222222222222222222222222222";
 export const TOKEN: Address = "0x3333333333333333333333333333333333333333";
@@ -39,8 +45,10 @@ export const COMMIT_SELECTOR: Hex = "0xaaaaaaaa";
 /** The overrides of a policy in which the Core alone verifies and is the one contract allowlisted. */
 export const CORE_ONLY = { verifyingContracts: [CORE], contracts: { [CORE]: [COMMIT_SELECTOR] } };
 
+/** The call data of a commit, as far as the gate reads it. */
+export const COMMIT_DATA: Hex = `${COMMIT_SELECTOR}00`;
 /** A commit call on the Core, as the gate evaluates one. */
-export const COMMIT_CALL = { to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID };
+export const COMMIT_CALL = { to: CORE, data: COMMIT_DATA, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID };
 /** `COMMIT_CALL` as a complete EIP-1559 transaction, as a wallet client hands
  *  one to the signer. */
 export const COMMIT_TX = { ...COMMIT_CALL, maxPriorityFeePerGas: 1n, nonce: 0, type: "eip1559" as const };
@@ -70,18 +78,27 @@ export function policy(overrides: Record<string, unknown> = {}): SignerPolicy {
     return r.policy;
 }
 
+/** The checkout hash and the deadline of the orders the wallet signs, and the id of a process. */
+export const CHECKOUT_HASH: Hex = `0x${"11".repeat(32)}`;
+export const COMMIT_DEADLINE = 9_999_999_999n;
+export const PROCESS: Hex = `0x${"ab".repeat(32)}`;
+
 /** The typed data of a root order the wallet signs as buyer, under the Core's
  *  domain: its bond is 2 × 500,000, within the policy's ceiling for one act. */
 export const commitmentTypedData = (salt = 7n) => buildCommitment({
-    processId: `0x${"00".repeat(32)}`,
+    processId: word(0),
     buyer: WALLET, seller: OTHER, token: TOKEN,
     payment: 500_000n, runningTotal: 500_000n,
-    checkoutHash: `0x${"11".repeat(32)}`,
-    salt, commitDeadline: 9_999_999_999n,
+    checkoutHash: CHECKOUT_HASH,
+    salt, commitDeadline: COMMIT_DEADLINE,
 }, buildDomain(SIGNER_CHAIN_ID, CORE)).typedData;
 
 /** A period in which nothing was spent yet. */
 export const NOTHING_SPENT = { token: 0n, native: 0n };
+
+/** The gate's decision on what `ME` is asked to sign under the Core's domain, or `verifyingContract`'s. */
+export const evaluateUnderCore = (p: SignerPolicy, primaryType: string, message: Record<string, unknown>, spent = NOTHING_SPENT, verifyingContract: Address = CORE) =>
+    evaluateTypedData(p, ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract }, primaryType, message }, spent);
 
 /** The gate's verdict for a request refused with `reason`: nothing at risk. */
 export const refusal = (reason: string) => ({ allow: false, risk: { token: 0n, native: 0n }, reason });
@@ -91,6 +108,18 @@ export const refusal = (reason: string) => ({ allow: false, risk: { token: 0n, n
 export function freshSignerDir(prefix: string) {
     const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
     return { dir, ...resolveSignerPaths({ dir }, os.homedir()) };
+}
+
+/** A listening daemon in a fresh directory, with its three files' paths. It
+ *  holds `KEY`, unless `opts` gives it a custody, and its simulation reports
+ *  no revert, unless `opts` says otherwise. The caller closes it. */
+export async function standDaemon(opts: Partial<SignerDaemonOptions> & Pick<SignerDaemonOptions, "policy">) {
+    const { dir, ...files } = freshSignerDir("signer-d-");
+    const daemon = createSignerDaemon({
+        ...(opts.custody ? {} : { privateKey: KEY }), ...files, simulate: async () => ({ reverted: false }), ...opts,
+    });
+    await daemon.listen();
+    return { dir, ...files, daemon };
 }
 
 /** One reply line of the signer's socket. */
@@ -140,6 +169,9 @@ export function converse(socketPath: string, pieces: string[], want: number, wai
 
 // ── Keystore files ──────────────────────────────────────────────────────────
 
+/** The passphrase the keystore tests seal under. */
+export const PASS = "open sesame";
+
 const SALT = Buffer.from("5a".repeat(32), "hex");
 const IV = Buffer.from("1b".repeat(16), "hex");
 
@@ -171,3 +203,18 @@ export function sealScrypt(plain: Buffer, passphrase: string, n: number, r: numb
     const dk = scryptSync(passphrase, salt, dklen, { N: n, r, p: 1, maxmem: 256 * n * r });
     return seal(dk, plain, "scrypt", { n, r, p: 1, dklen, salt: salt.toString("hex") }, iv);
 }
+
+// ── A Ledger's replies ──────────────────────────────────────────────────────
+
+/** The path the Ledger custody asks for when none is named. */
+export const LEDGER_PATH = "m/44'/60'/0'/0/0";
+
+/** The status word of a request the device carried out. */
+export const STATUS_OK = [0x90, 0x00];
+
+/** The uncompressed public key of `key`, as the device sends it. */
+export const publicKeyOf = (key: Hex) => secp256k1.getPublicKey(hexToBytes(key), false);
+
+/** A GET_ETH_PUBLIC_ADDRESS reply: the key, the address as text, then whatever follows it. */
+export const addressReply = (pub: Uint8Array, addrText: string, trailing: number[] = []) =>
+    new Uint8Array([pub.length, ...pub, addrText.length, ...new TextEncoder().encode(addrText), ...trailing, ...STATUS_OK]);

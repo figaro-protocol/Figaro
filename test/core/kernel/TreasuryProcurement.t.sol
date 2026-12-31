@@ -7,6 +7,7 @@ import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {MockTreasuryMultisig} from "src/mocks/MockTreasuryMultisig.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title TreasuryProcurementTest
 /// @notice The DAO treasury structure, rehearsed end to end: a 2-of-3
@@ -33,7 +34,7 @@ contract TreasuryProcurementTest is Test {
     uint256 internal constant OWNER2_KEY = 0x0102;
     uint256 internal constant OWNER3_KEY = 0x0103;
     uint256 internal constant OPERATOR_KEY = 0x0EA0;
-    uint256 internal constant SELLER_KEY = 0x5E11;
+    uint256 internal constant SELLER_KEY = TestConstants.SELLER1_KEY;
 
     address internal owner1;
     address internal owner2;

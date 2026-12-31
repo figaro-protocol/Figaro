@@ -19,7 +19,7 @@
  */
 
 import { hexEqual, errorMessage } from "../types.js";
-import { maxUint256, type WalletClient, type PublicClient } from "viem";
+import { maxUint256, type Account, type WalletClient, type PublicClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
@@ -171,8 +171,7 @@ export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, Offe
  * for the seller.
  */
 export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferParams): Promise<CommitmentPayload> {
-    const account = wallet.account;
-    if (!account) throw new Error("buildBuyerOffer: wallet has no account");
+    const account = requireAccount(wallet, "buildBuyerOffer");
     const buyer = signingBuyer(account.address, params.buyer);
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
     const agreement = blindedRootAgreement(params.processDesign, {
@@ -358,10 +357,15 @@ export async function signCommitmentAs(
     commitment: Commitment,
     who: string,
 ): Promise<Hex> {
-    const account = wallet.account;
-    if (!account) throw new Error(`${who}: wallet has no account`);
+    const account = requireAccount(wallet, who);
     // The typed fields alone: a payload's commitment keeps whatever else the counterparty put there.
     return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), orderToCommitment(commitment)) });
+}
+
+/** The wallet's own account. A wallet with none is refused; `who` names the refusing path. */
+function requireAccount(wallet: WalletClient, who: string): Account {
+    if (!wallet.account) throw new Error(`${who}: wallet has no account`);
+    return wallet.account;
 }
 
 /** The spec floor every signing path shares: no signature leaves the SDK without the clause,
@@ -381,8 +385,7 @@ export async function gateSeller(
     what: string,
     check: (seller: Address) => Promise<OfferCheck>,
 ): Promise<Address> {
-    const account = wallet.account;
-    if (!account) throw new Error(`${who}: wallet has no account`);
+    const account = requireAccount(wallet, who);
     const checked = await check(account.address);
     if (!checked.ok) throw new Error(`${who}: refusing ${what} — ${checked.reason}`);
     return account.address;
@@ -610,8 +613,7 @@ const approvalsInTurn = new Map<string, Promise<void>>();
  *  would replace the first. The receipt is awaited and must report success,
  *  so the allowance is on the chain before the counterparty's `commit`. */
 async function approveBond(wallet: WalletClient, publicClient: PublicClient, core: Address, token: Address, amount: bigint): Promise<void> {
-    const account = wallet.account;
-    if (!account) throw new Error("approveBond: wallet has no account");
+    const account = requireAccount(wallet, "approveBond");
     const key = `${account.address}:${token}:${core}`.toLowerCase();
     const before = approvalsInTurn.get(key) ?? Promise.resolve();
     // An earlier approval that failed is its own caller's error, not this one's.
@@ -936,8 +938,7 @@ export interface ChainOffer {
  * seam); each seller counter-signs its own via the channel.
  */
 export async function buildChainOffers(wallet: WalletClient, params: BuildChainParams): Promise<ChainOffer[]> {
-    const account = wallet.account;
-    if (!account) throw new Error("buildChainOffers: wallet has no account");
+    const account = requireAccount(wallet, "buildChainOffers");
     const buyer = account.address;
     const specs = requireSpecs(params.specs, "buildChainOffers");
     const specByNode = new Map(params.nodes.map((n) => [n.nodeId, n]));

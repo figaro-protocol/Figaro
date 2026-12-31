@@ -12,12 +12,13 @@ import { buildDomain, COMMITMENT_TYPES, RESOLVE_PROCESS_TYPES, verifyCommitmentS
 import type { Commitment } from "../src/types.js";
 import { BUYER, SELLER, buyerW } from "./offerHandshake.js";
 import { CORE, CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 const CTX = { chainId: CHAIN_ID, core: CORE };
 
 
 const commitment: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
+    processId: word(0),
     buyer: BUYER.address,
     seller: SELLER.address,
     token: "0x000000000000000000000000000000000000ca11" as Address,

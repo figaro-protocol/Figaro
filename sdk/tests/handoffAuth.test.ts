@@ -20,7 +20,7 @@ import {
 import { generateOrderKeypair } from "../src/handoff/ecdh.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "../src/handoff/messages.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, DEPLOYMENT, VERIFIER } from "./parties.js";
+import { CHAIN_ID, CORE, DEPLOYMENT, VERIFIER, SEPOLIA_CHAIN_ID } from "./parties.js";
 import { signedKeyField } from "./sealingKeyFixtures.js";
 
 const seller = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -61,8 +61,8 @@ describe("handoff auth — the typed data a sender signs", () => {
         const typed = handoffMessageTypedData({
             kind: "ECDH_WRAPPED_KEY", ceremony: CEREMONY, sender: seller.address,
             recipient: buyer.address, ts: 1_700_000_000_123, body: "blob",
-        }, { chainId: 11155111, contract: VERIFIER });
-        expect(typed.domain).toEqual({ name: "FigaroCore", version: "3", chainId: 11155111, verifyingContract: VERIFIER });
+        }, { chainId: SEPOLIA_CHAIN_ID, contract: VERIFIER });
+        expect(typed.domain).toEqual({ name: "FigaroCore", version: "3", chainId: SEPOLIA_CHAIN_ID, verifyingContract: VERIFIER });
         expect(typed.primaryType).toBe("HandoffMessage");
         expect(typed.types.HandoffMessage.map((f) => `${f.type} ${f.name}`)).toEqual([
             "string kind", "string ceremony", "address sender", "address recipient", "uint64 ts", "bytes32 bodyHash",

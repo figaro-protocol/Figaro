@@ -17,6 +17,7 @@ import { BATCH_VERIFIER_ABI } from "../src/abis.js";
 import { proveAndSettle, type BuyerResolve } from "../src/relay/index.js";
 import type { Commitment } from "../src/types.js";
 import { word } from "./hex.js";
+import { CHAIN_ID } from "./parties.js";
 
 const VERIFIER = "0x00000000000000000000000000000000000000b1" as const;
 const BUYER = "0x00000000000000000000000000000000000000b2" as const;
@@ -70,7 +71,7 @@ if (fake.listen === false) {
         note({ event: "status", submitted });
         if (fake.statusHttp) res.statusCode = fake.statusHttp;
         res.end(JSON.stringify({
-            wire_format_version: 1, chain_id: 31337, batch_verifier: process.env.BATCH_VERIFIER_ADDRESS,
+            wire_format_version: 1, chain_id: ${CHAIN_ID}, batch_verifier: process.env.BATCH_VERIFIER_ADDRESS,
             program_vkey: "0x" + "00".repeat(32), browser_submit_origins: [], state_root: "0x00",
             pending_ops: 0, batches_settled: 0, ...fake.status,
         }));

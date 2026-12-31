@@ -16,6 +16,7 @@
  */
 import { keccak_256 } from "@noble/hashes/sha3";
 import { bytesToHex as hex, concatBytes as cat, hexToBytes as bytes } from "./bytes.js";
+import { word } from "./hex.js";
 
 
 /** The UTF-8 bytes of a string, as hex. */
@@ -53,7 +54,7 @@ export function processDesignLeaf(key: string, dataHash: string): `0x${string}` 
 
 /** The root over the leaves, sorted ascending, odd node promoted. */
 export function rootOf(leaves: readonly string[]): `0x${string}` {
-    if (leaves.length === 0) return `0x${"00".repeat(32)}`;
+    if (leaves.length === 0) return word(0);
     let layer = [...leaves].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0));
     while (layer.length > 1) {
         const next: string[] = [];

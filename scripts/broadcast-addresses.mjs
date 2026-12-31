@@ -23,7 +23,7 @@ import fs from "node:fs";
 import { VERIFIED_CONTRACTS } from "./verify-etherscan.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
-import { lower } from "./same-hex.mjs";
+import { isAddressHex, lower } from "./same-hex.mjs";
 
 /** Record key → the line the script prints for it. */
 export const PRINTED_NAMES = {
@@ -55,7 +55,7 @@ export function addressesFromBroadcast(run, { chainId } = {}) {
         const receipt = receipts.get(lower(tx.hash));
         if (!receipt) throw new Error(`${name}: creation ${tx.hash} has no receipt (the broadcast stopped before it landed)`);
         if (receipt.status !== "0x1") throw new Error(`${name}: creation ${tx.hash} has receipt status ${receipt.status}, not 0x1`);
-        if (!/^0x[0-9a-fA-F]{40}$/.test(tx.contractAddress ?? "")) throw new Error(`${name}: creation ${tx.hash} carries no address`);
+        if (!isAddressHex(tx.contractAddress)) throw new Error(`${name}: creation ${tx.hash} carries no address`);
         out[key] = tx.contractAddress;
         blocks.push(parseInt(receipt.blockNumber, 16));
     }

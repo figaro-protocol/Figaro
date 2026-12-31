@@ -13,7 +13,8 @@ import type { Hex } from "viem";
 import { checkPresentation, type Commitment, type PresentationCheckInput } from "../src/index.js";
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import { narrow } from "../../test/fixtures/narrow.js";
-import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
+import { VECTOR_BUYER, VECTOR_SELLER, VECTOR_TOKEN } from "./parties.js";
+import { word } from "./hex.js";
 
 /** A value written as this string is encoded as the number 1e999, which no
  *  JavaScript number stringifies to and `JSON.parse` reads as Infinity. */
@@ -51,11 +52,40 @@ export function jwsEdDsa(header: object, payload: object, sk: Uint8Array): strin
 /** The disclosure of the license class. */
 export const D_CLASS = enc(["salt-1", "license_class", "C"]);
 
+/** The times the presentations carry: the credential's issue, the holder's
+ *  Key Binding JWT, a moment between it and the check, and the check. */
+export const ISSUED_AT = 1_700_000_000;
+export const BOUND_AT = ISSUED_AT + 100;
+export const BEFORE_CHECK = ISSUED_AT + 150;
+export const CHECKED_AT = ISSUED_AT + 200;
+
+/** The payload of a credential that discloses the license class, `over` naming what a test adds or changes. */
+export const credential = (over: Record<string, unknown> = {}) => ({
+    iss: ISS, vct: VCT, iat: ISSUED_AT, _sd: [digest(D_CLASS)], _sd_alg: "sha-256", cnf: { jwk: HOLDER_JWK }, ...over,
+});
+
+/** `body`, an issued credential and its disclosures, with the holder's Key
+ *  Binding JWT for the order `at`; `kb` names what a test changes in it. */
+export function keyBound(
+    body: string, at: { challenge: string; audience: string },
+    kb: { header?: Record<string, unknown>; payload?: Record<string, unknown>; sk?: Uint8Array } = {},
+): string {
+    const payload = { iat: BOUND_AT, nonce: at.challenge, aud: at.audience, sd_hash: digest(body), ...kb.payload };
+    return `${body}${jwsEdDsa({ alg: "EdDSA", typ: "kb+jwt", ...kb.header }, payload, kb.sk ?? HOLDER_SK)}`;
+}
+
+/** The credential query for a license whose class is one of `values`. */
+export const licenseQuery = (values: string[]) =>
+    ({ id: "license", format: "dc+sd-jwt", meta: { vct_values: [VCT] }, claims: [{ path: ["license_class"], values }] });
+
+/** The issuer's metadata document, publishing `keys`. */
+export const issuerMetadata = (keys: unknown[]): Record<string, unknown> => ({ [METADATA_URL]: { issuer: ISS, jwks: { keys } } });
+
 /** The order a presentation is made for; `salt` tells two orders apart, and
  *  `checkoutHash` is the agreement's when the test reads one. */
 export const order = (salt: bigint, checkoutHash: Hex = `0x${"4d".repeat(32)}`): Commitment => ({
-    processId: `0x${"00".repeat(32)}`, buyer: VECTOR_BUYER, seller: VECTOR_SELLER,
-    token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n,
+    processId: word(0), buyer: VECTOR_BUYER, seller: VECTOR_SELLER,
+    token: VECTOR_TOKEN, payment: 100n, runningTotal: 100n,
     checkoutHash, salt, commitDeadline: 2000n,
 });
 
@@ -64,9 +94,9 @@ export const order = (salt: bigint, checkoutHash: Hex = `0x${"4d".repeat(32)}`):
 export const CONTRACT = "0x000000000000000000000000000000000000c0de" as Hex;
 
 /** A `fetchJson` that serves `docs` by URI and fails for any other. */
-export const serve = (docs: Record<string, unknown>) => async (uri: string) => {
+export const serve = <T>(docs: Record<string, T>) => async (uri: string) => {
     if (!Object.prototype.hasOwnProperty.call(docs, uri)) throw new Error(`no document at ${uri}`);
-    return docs[uri];
+    return docs[uri] as T;
 };
 
 /** The reason `input` does not verify, and the reason it goes unchecked. */

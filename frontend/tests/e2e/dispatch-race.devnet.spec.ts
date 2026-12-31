@@ -56,11 +56,11 @@ import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, fillDeliveryCheckout, publishSealingKeys, standAtDeliveryDevice, localPublicClient,
+    confirmAgreementPreviews, standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, sendAs, openOrders, acceptOrderAs, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, tradeBalances, coreTokenBalances } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, placeOrder, resolveProcess, sendSealed, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, openOrders, acceptOrderAs, answerDraftInTab, closeRace, submitReadyOrder, coreTokenBalances, openRace, expectReplied, resetAllowance, readyTwoCouriers } from './devnet-steps';
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex; // shared wallet — every assert is a delta
 const MERCHANT = ANVIL_ACCOUNTS[6] as Hex; // Ridgeway Hardware
@@ -85,7 +85,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         ? 'race → cheapest countersigner wins → commit-ready relay → winner submits → one resolve; the loser nets zero'
         : 'race → cheapest countersigner wins → the buyer sends the order signed by both from /orders → one resolve; the loser nets zero', async ({ page }) => {
 
-        const { core, token, balanceOf } = coreTokenBalances();
+        const { core, token } = coreTokenBalances();
         const publicClient = localPublicClient();
 
         await standAtDeliveryDevice(page);
@@ -96,47 +96,23 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
         await expectNoCourierDesignated(MERCHANT, deliveryHash, 'the merchant binding designates no courier — the node is genuinely unbound');
 
-        // ── SEED the two racing couriers (idempotent re-seed) + fund the
-        //    out-of-mint-range wallets. Pre-population, not a UI action. ──
-        await seedCourier(COURIER_CHEAP_KEY, 'Race Courier (cheap)', CHEAP_PRICE, deliveryHash);
-        await seedCourier(COURIER_DEAR_KEY, 'Race Courier (dear)', DEAR_PRICE, deliveryHash);
+        // ── SEED and fund the two racing couriers, and read the BASELINES before
+        //    any commit pulls bonds. Pre-population, not a UI action. ──
+        const { queryCommitted, committedBefore, balances } = await readyTwoCouriers(page, {
+            buyer: BUYER, merchant: MERCHANT, processDesignHash: deliveryHash,
+            cheap: { key: COURIER_CHEAP_KEY, price: CHEAP_PRICE }, dear: { key: COURIER_DEAR_KEY, price: DEAR_PRICE },
+        });
 
-        // MintTokens.s.sol funds anvil[0..9] only; MockERC20.mint is
-        // permissionless on the devnet — fund the couriers and the buyer.
-        await mintTestTokens([BUYER, COURIER_CHEAP, COURIER_DEAR], parseUnits('1000', 18));
-
-        // ── BASELINES after funding, before any commit pulls bonds. ──
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = (await queryCommitted()).length;
-        const [buyer0, merchant0, cheap0, dear0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, MERCHANT);
-
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → RACE (never the picker). ──
-        await openCheckout(page, BUYER, MERCHANT);
-
-        await chooseMethod(page, deliverySlug);
-
-        // The unbound node surfaces BOTH resolutions of the same absence: the
-        // manual picker and the race panel.
-        await expect(page.getByTestId('seller-catalog-picker'), 'the manual picker renders').toBeVisible({ timeout: 30000 });
-        await expect(page.getByTestId('race-panel'), 'the race panel renders beside it').toBeVisible({ timeout: 15000 });
-
-        // The buyer authors the transaction particulars BEFORE racing — the
-        // drafts must carry the final clause fills (the digest assertion
-        // refuses any post-draft drift).
-        await fillDeliveryCheckout(page);
-
-        await page.getByTestId('race-start').click();
-
         // The candidate set is OPEN: every discovered catalog that can
         // price the node — the seeded price-1 sellers race too. Our couriers
         // must be among the drafted candidates.
-        const [cheapRow, dearRow] = await raceCandidateRows(page, [COURIER_CHEAP, COURIER_DEAR]);
+        const [cheapRow, dearRow] = await openRace(page, {
+            buyer: BUYER, merchant: MERCHANT, slug: deliverySlug, candidates: [COURIER_CHEAP, COURIER_DEAR],
+            // The unbound node surfaces BOTH resolutions of the same absence: the
+            // manual picker and the race panel.
+            onOffered: () => expect(page.getByTestId('seller-catalog-picker'), 'the manual picker renders beside the race panel').toBeVisible({ timeout: 30000 }),
+        });
         const candidateCount = await page.locator('[data-testid^="race-candidate-"]').count();
         expect(candidateCount, 'the race drafts to MORE candidates than the two couriers — the set is the open registry read').toBeGreaterThan(2);
         const cheapPayment = BigInt((await cheapRow.getAttribute('data-payment'))!);
@@ -152,12 +128,8 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // ── The buyer sees both availability answers and closes the race:
         //    cheapest COUNTERSIGNER wins — the cheaper-posted price-1
         //    candidates lose by silence. ──
-        await expect.poll(async () => cheapRow.getAttribute('data-replied'), {
-            timeout: 60000, message: "the cheap courier's countersignature lands in the buyer's panel",
-        }).toBe('true');
-        await expect.poll(async () => dearRow.getAttribute('data-replied'), {
-            timeout: 30000, message: "the dear courier's countersignature lands too",
-        }).toBe('true');
+        await expectReplied(cheapRow, "the cheap courier's countersignature lands in the buyer's panel");
+        await expectReplied(dearRow, "the dear courier's countersignature lands too", 30000);
         await closeRace(page, COURIER_CHEAP, 'the cheapest AVAILABLE candidate wins the race');
 
         // ── PLACE: the buyer signs sub + root through the one confirm gate;
@@ -170,8 +142,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // ── ROOT accept — the merchant, on /orders (creates the process). ──
         const rootEvent = await acceptOrderAs(page, MERCHANT, 'the merchant', queryCommitted);
         const processId = rootEvent.args.processId!;
-        const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
+        await balances.expectBonded(rootEvent.args);
 
         // The winner's allowance to the Core, and its approvals since a block.
         const allowanceOf = () => tokenAllowance(token, COURIER_CHEAP, core);
@@ -207,18 +178,12 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
                 return async () => undefined;
             },
             winner: async () => {
-                let approvalsFrom = 0n;
                 // ── PRE-STATE for the ready lane's approval leg: revoke the winner's
                 //    allowance to FigaroCore (set on /sign to countersign), so the
                 //    lane's own approval must run — after the preview's confirm. Done
                 //    BEFORE the winner's /orders loads, so its allowance read is fresh. ──
-                {
-                    const revoke = await sendAs(privateKeyToAccount(COURIER_CHEAP_KEY), {
-                        address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, 0n],
-                    });
-                    approvalsFrom = revoke.blockNumber + 1n;
-                }
-                expect(await allowanceOf(), "the winner's allowance to the Core starts at zero").toBe(0n);
+                const revoke = await resetAllowance(privateKeyToAccount(COURIER_CHEAP_KEY), core);
+                const approvalsFrom = revoke.blockNumber + 1n;
 
                 // ── THE LAST MILE: the winner's /orders surfaces the commit-ready
                 //    payload (both signatures) in "Ready to submit" — the WINNER
@@ -276,15 +241,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
             'the commit was sent by the wallet that pressed the act',
         ).toBe(({ buyer: BUYER, winner: COURIER_CHEAP }[lastMile]).toLowerCase());
         await afterCommit(courierEvent.blockNumber, courierBonds.sellerBond);
-        {
-            const [b, cc, c] = await Promise.all([balanceOf(BUYER), balanceOf(COURIER_CHEAP), balanceOf(core)]);
-            expect(buyer0 - b, 'after the raced commit: buyer down by both buyer bonds')
-                .toBe(rootBonds.buyerBond + courierBonds.buyerBond);
-            expect(cheap0 - cc, 'the winner bonds against the cumulative value').toBe(courierBonds.sellerBond);
-            expect(c - core0, 'escrow holds all four bonds').toBe(
-                rootBonds.buyerBond + rootBonds.sellerBond + courierBonds.buyerBond + courierBonds.sellerBond,
-            );
-        }
+        await balances.expectBonded(courierEvent.args);
 
         // ── RESOLVE: one signature resolves both orders. ──
         await resolveProcess(page, BUYER, processId);
@@ -292,15 +249,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         // ── RESOLUTION: winner +payment, merchant +payment, buyer −total,
         //    escrow at baseline — and the LOSER nets exactly ZERO: a losing
         //    countersignature costs nothing. ──
-        const [buyerF, merchantF, cheapF, dearF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid item + the raced delivery')
-            .toBe(rootEvent.args.payment! + courierEvent.args.payment!);
-        expect(merchantF - merchant0, 'merchant net earned exactly its payment').toBe(rootEvent.args.payment!);
-        expect(cheapF - cheap0, 'the race winner net earned exactly its posted price').toBe(courierEvent.args.payment!);
-        expect(dearF - dear0, "the losing courier's balance is UNTOUCHED — signature-only exposure").toBe(0n);
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
+        await balances.expectSettled();
 
         await cheapTab.close();
         await dearTab.close();

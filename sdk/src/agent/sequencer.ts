@@ -430,8 +430,29 @@ function resolveFields(processId: Hex, runningTotal: bigint, commitments: Commit
     };
 }
 
+/** An attestation in SDK types, before the party's authorization: what every
+ *  convenience submission of one takes. */
+interface AttestationSubmission {
+    target: Commitment;
+    clauseId: Hex;
+    stage: number;
+    contentRef: Hex;
+    clauseDataHash: Hex;
+    inclusionProof: Hex[];
+}
+
+/** The attested order, clause, stage and content, in the wire's fields. */
+function attestedFields(args: AttestationSubmission) {
+    return {
+        target: toSequencerCommitment(args.target),
+        clause_id: args.clauseId,
+        stage: args.stage,
+        content_ref: args.contentRef,
+    };
+}
+
 /** The witness a convenience submission carries. */
-function attestationWitness(args: { clauseDataHash: Hex; inclusionProof: Hex[] }): SequencerAttestationWitness {
+function attestationWitness(args: AttestationSubmission): SequencerAttestationWitness {
     return { clause_data_hash: args.clauseDataHash, inclusion_proof: args.inclusionProof };
 }
 
@@ -592,21 +613,10 @@ export class SequencerClient {
      * `clauseDataHash` and `inclusionProof`, with `contentRef` under the
      * signature.
      */
-    async submitAttestAsSeller(args: {
-        target: Commitment;
-        clauseId: Hex;
-        stage: number;
-        contentRef: Hex;
-        sellerSig: Hex;
-        clauseDataHash: Hex;
-        inclusionProof: Hex[];
-    }): Promise<SubmitResult> {
+    async submitAttestAsSeller(args: AttestationSubmission & { sellerSig: Hex }): Promise<SubmitResult> {
         return this.submit({
             type: "AttestAsSeller",
-            target: toSequencerCommitment(args.target),
-            clause_id: args.clauseId,
-            stage: args.stage,
-            content_ref: args.contentRef,
+            ...attestedFields(args),
             seller_sig: toSequencerSig(args.sellerSig),
             proof: attestationWitness(args),
         });
@@ -614,21 +624,10 @@ export class SequencerClient {
 
     /** Submit a buyer attestation using SDK types, as
      *  {@link SequencerClient.submitAttestAsSeller} does for the seller. */
-    async submitAttestAsBuyer(args: {
-        target: Commitment;
-        clauseId: Hex;
-        stage: number;
-        contentRef: Hex;
-        buyerSig: Hex;
-        clauseDataHash: Hex;
-        inclusionProof: Hex[];
-    }): Promise<SubmitResult> {
+    async submitAttestAsBuyer(args: AttestationSubmission & { buyerSig: Hex }): Promise<SubmitResult> {
         return this.submit({
             type: "AttestAsBuyer",
-            target: toSequencerCommitment(args.target),
-            clause_id: args.clauseId,
-            stage: args.stage,
-            content_ref: args.contentRef,
+            ...attestedFields(args),
             buyer_sig: toSequencerSig(args.buyerSig),
             proof: attestationWitness(args),
         });
@@ -668,23 +667,11 @@ export class SequencerClient {
      * the code does not validate. The witness is that of
      * {@link SequencerClient.submitAttestAsSeller}.
      */
-    async submitAttestByWalletCode(args: {
-        role: "Seller" | "Buyer";
-        target: Commitment;
-        clauseId: Hex;
-        stage: number;
-        contentRef: Hex;
-        authorization: Hex;
-        clauseDataHash: Hex;
-        inclusionProof: Hex[];
-    }): Promise<SubmitResult> {
+    async submitAttestByWalletCode(args: AttestationSubmission & { role: "Seller" | "Buyer"; authorization: Hex }): Promise<SubmitResult> {
         return this.submit({
             type: "AttestByWalletCode",
             role: args.role,
-            target: toSequencerCommitment(args.target),
-            clause_id: args.clauseId,
-            stage: args.stage,
-            content_ref: args.contentRef,
+            ...attestedFields(args),
             authorization: args.authorization,
             proof: attestationWitness(args),
         });

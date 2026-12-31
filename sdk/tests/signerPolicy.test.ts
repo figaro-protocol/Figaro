@@ -4,18 +4,21 @@
  */
 import { describe, expect, it } from "vitest";
 import { APPROVE_SELECTOR, parseAmount, validatePolicy } from "../src/signer/policy.js";
-import { CHAIN_ID, CORE, RETIRED_VERIFIER, TOKEN, VERIFIER as OTHER } from "./parties.js";
+import { CORE, RETIRED_VERIFIER, TOKEN, VERIFIER as OTHER, ZERO_ADDRESS } from "./parties.js";
+import { RAW_POLICY } from "./signerFixtures.js";
+import { upperHex } from "./hex.js";
 
 const lower = (s: string) => s.toLowerCase();
 
+/** `RAW_POLICY` over addresses and a selector written with capitals, for a test to change. */
 const base = () => ({
-    chainId: CHAIN_ID,
+    ...RAW_POLICY,
     verifyingContracts: [CORE],
     contracts: { [CORE]: ["0xABCDEF01"], [TOKEN]: [APPROVE_SELECTOR] } as Record<string, unknown>,
     token: TOKEN as string,
-    ceilings: { perAction: "5", perPeriod: "50", periodSecs: 3600 } as Record<string, unknown>,
-    egress: ["https://rpc.example"] as unknown[],
-    rpcUrl: "https://rpc.example" as unknown,
+    ceilings: { ...RAW_POLICY.ceilings } as Record<string, unknown>,
+    egress: [...RAW_POLICY.egress] as unknown[],
+    rpcUrl: RAW_POLICY.rpcUrl as unknown,
 });
 type Raw = ReturnType<typeof base>;
 
@@ -33,13 +36,10 @@ describe("signer policy — what it returns", () => {
         expect(validatePolicy(base())).toStrictEqual({
             ok: true,
             policy: {
-                chainId: CHAIN_ID,
+                ...RAW_POLICY,
                 verifyingContracts: [lower(CORE)],
                 contracts: { [lower(CORE)]: ["0xabcdef01"], [lower(TOKEN)]: [APPROVE_SELECTOR] },
                 token: lower(TOKEN),
-                ceilings: { perAction: "5", perPeriod: "50", periodSecs: 3600 },
-                egress: ["https://rpc.example"],
-                rpcUrl: "https://rpc.example",
             },
         });
     });
@@ -63,6 +63,7 @@ describe("signer policy — each defect by its one error", () => {
         for (const raw of [null, [], "x", 5]) {
             expect(validatePolicy(raw)).toStrictEqual({ ok: false, errors: ["policy must be a JSON object"] });
         }
+        expect(validatePolicy({}).ok).toBe(false);
     });
 
     it("a chain id or a period that is no positive integer", () => {
@@ -82,7 +83,7 @@ describe("signer policy — each defect by its one error", () => {
         const set = (value: unknown) => (p: Raw) => { (p as Record<string, unknown>).retiredBatchVerifiers = value; };
         expect(errorsOf(set("x"))).toEqual(["retiredBatchVerifiers must be an array of addresses when present"]);
         expect(errorsOf(set(["0x12"]))).toEqual(["retiredBatchVerifiers: not an address: 0x12"]);
-        expect(errorsOf(set([CORE.toUpperCase().replace("0X", "0x")]))).toEqual([`retiredBatchVerifiers: ${CORE.toUpperCase().replace("0X", "0x")} is also in verifyingContracts`]);
+        expect(errorsOf(set([upperHex(CORE)]))).toEqual([`retiredBatchVerifiers: ${upperHex(CORE)} is also in verifyingContracts`]);
     });
 
     it("replaced verifiers in lowercase, once each, and no list when there is none", () => {
@@ -115,20 +116,24 @@ describe("signer policy — each defect by its one error", () => {
         expect(errorsOf((p) => { p.token = "usdc"; })).toEqual(["token must be an address"]);
     });
 
+    // transfer, increaseAllowance and permit each move the token at a risk
+    // the gate would count as zero.
     it("any selector but approve on the denomination token, wherever it sorts", () => {
         const refused = (s: string) =>
             `contracts[${lower(TOKEN)}]: selector ${s} on the denomination token is not one the gate can price — only approve (${APPROVE_SELECTOR}) is allowed`;
-        expect(errorsOf((p) => { p.contracts[TOKEN] = ["0x00000000", APPROVE_SELECTOR, "0xA9059CBB"]; }))
-            .toEqual([refused("0x00000000"), refused("0xa9059cbb")]);
+        expect(errorsOf((p) => { p.contracts[TOKEN] = ["0x00000000", APPROVE_SELECTOR, "0xA9059CBB", "0x39509351", "0xd505accf"]; }))
+            .toEqual(["0x00000000", "0xa9059cbb", "0x39509351", "0xd505accf"].map(refused));
+        // The same selector on another contract is that contract's business.
+        expect(errorsOf((p) => { p.contracts[OTHER] = ["0xa9059cbb"]; })).toEqual([]);
     });
 
     it("the same on a token whose address is all zeros", () => {
-        const zero = `0x${"0".repeat(40)}`;
-        expect(errorsOf((p) => { p.token = zero; p.contracts[zero] = ["0xa9059cbb"]; })).toHaveLength(1);
+        expect(errorsOf((p) => { p.token = ZERO_ADDRESS; p.contracts[ZERO_ADDRESS] = ["0xa9059cbb"]; })).toHaveLength(1);
     });
 
     it("ceilings that are no object, or an amount that is no decimal string", () => {
         expect(errorsOf((p) => { p.ceilings = "x" as never; })).toEqual(["ceilings must be an object"]);
+        expect(errorsOf(withCeilings({ perAction: "-1" }))).toEqual(["ceilings.perAction must be a decimal string"]);
         expect(errorsOf(withCeilings({ perAction: 5 }))).toEqual(["ceilings.perAction must be a decimal string"]);
         expect(errorsOf(withCeilings({ perPeriod: "x" }))).toEqual(["ceilings.perPeriod must be a decimal string"]);
         expect(errorsOf(withCeilings({ perActionNative: "x" }))).toEqual(["ceilings.perActionNative must be a decimal string when present"]);
@@ -137,9 +142,9 @@ describe("signer policy — each defect by its one error", () => {
 
     it("a ceiling for one action above the period's, a period ceiling of zero included", () => {
         const refusal = "ceilings.perAction must not exceed ceilings.perPeriod";
-        expect(errorsOf(withCeilings({ perAction: "51" }))).toEqual([refusal]);
+        expect(errorsOf(withCeilings({ perAction: "51", perPeriod: "50" }))).toEqual([refusal]);
         expect(errorsOf(withCeilings({ perAction: "1", perPeriod: "0" }))).toEqual([refusal]);
-        expect(errorsOf(withCeilings({ perAction: "50" }))).toEqual([]);
+        expect(errorsOf(withCeilings({ perAction: "50", perPeriod: "50" }))).toEqual([]);
     });
 
     it("an egress that is no list, or an entry that is no origin", () => {
@@ -149,7 +154,7 @@ describe("signer policy — each defect by its one error", () => {
     });
 
     it("an RPC address that is no http or https URL", () => {
-        for (const bad of [5, "ftp://rpc.example", "rpc.example", undefined]) {
+        for (const bad of [5, "ftp://rpc.example", "unix:///tmp/x", "rpc.example", undefined]) {
             expect(errorsOf((p) => { p.rpcUrl = bad; })).toEqual(["rpcUrl must be an http(s) URL"]);
         }
     });

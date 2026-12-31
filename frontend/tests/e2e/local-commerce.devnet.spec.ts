@@ -83,21 +83,20 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import fs from 'fs';
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
-    memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
-    pinnedAgreementText, standAtDeliveryDevice, ipfsCat,
+    deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
+    standAtDeliveryDevice, ipfsCat,
     routeTwoLegs,
-    spentAllowance,
+    spentAllowance, pinnedAgreement,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { anchorAgreement } from '@figaro-protocol/sdk';
-import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
+import { computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, ensureDesignBound } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, ensureDesignBound, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -182,7 +181,6 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    the shape; a re-run adopts the anchored one (content-addressed,
         //    first-write-wins — the mainnet ensure-exists semantics). ──
         const deliverySlug = await ensureDeliveryProcessDesign(page);
-        const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
 
         // The registry explorer carries it — author → pin → anchor → visible.
         await page.goto('/registries?family=process-designs&e2e=devnet', { waitUntil: 'domcontentloaded' });
@@ -192,33 +190,15 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    courier through the seller-edit surface; the courier pins the
         //    process design it participates in. Both verified out-of-band from the
         //    registry events + IPFS. ──
-        const merchantConformant = async (): Promise<boolean> => {
-            const bindings = await memberProfileBindings(MERCHANT);
-            const binding = bindings.find((b) => isBindingOf(b, deliveryHash));
-            return designates(binding, COURIER_CLAUSE, COURIER);
-        };
-        if (!(await merchantConformant())) {
-            await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-process-design-row-${deliverySlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
-            const coSellers = page.getByTestId(`seller-process-design-co-sellers-${deliverySlug}`);
-            await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-            await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
-            await page.getByRole('button', { name: 'Save changes' }).click();
-        }
-        await expect.poll(merchantConformant, {
-            timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
-        }).toBe(true);
+        await ensureDesignBound(
+            page, MERCHANT, deliverySlug, "the merchant's re-pinned profile carries the binding + courier designation", { [COURIER_CLAUSE]: [COURIER] },
+        );
         await ensureDesignBound(page, COURIER, deliverySlug, "the courier's re-pinned profile carries the binding");
 
         // ── BASELINES for every party, before any bond moves. ──
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
-        const [buyer0, merchant0, courier0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, MERCHANT);
+        const balances = await processBalances(BUYER, { 'the merchant': MERCHANT, 'the courier': COURIER });
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -231,7 +211,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect(
             page.getByTestId('method-static'),
             "one binding → the method line names the merchant's delivery process design",
-        ).toHaveAttribute('data-method', deliverySlug!, { timeout: 30000 });
+        ).toHaveAttribute('data-method', deliverySlug, { timeout: 30000 });
         await expect(contributorBreakdown(page), 'checkout shows the two-contributor P&L')
             .toBeVisible({ timeout: 30000 });
         await expect(page.getByTestId('cart-kit-total'), 'item 1 + delivery 1').toHaveText(/^2(\.0*)?$/, { timeout: 15000 });
@@ -331,25 +311,14 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const processId = merchantEvent.args.processId!;
         expect(merchantEvent.args.payment, "item payment = the merchant's catalog price").toBe(parseEther('1'));
         expect(merchantEvent.args.runningTotal, 'root cumulative = its own payment').toBe(parseEther('1'));
-        const merchantBonds = calculateBonds(merchantEvent.args.runningTotal!, merchantEvent.args.payment!);
-        await rootTrade.expectBonded(merchantEvent.args, 'after the item commit: ');
+        await balances.expectBonded(merchantEvent.args);
 
         const courierEvent = await acceptAs(COURIER, 'courier');
         expect(courierEvent.args.processId, 'the courier order extends the SAME process').toBe(processId);
         expect(courierEvent.args.payment, "delivery payment = the courier's own catalog price").toBe(parseEther('1'));
         expect(courierEvent.args.runningTotal, 'courier cumulative = item + delivery').toBe(parseEther('2'));
-        const courierBonds = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-        {
-            const [b, cr, c] = await Promise.all([balanceOf(BUYER), balanceOf(COURIER), balanceOf(core)]);
-            expect(buyer0 - b, 'after the delivery commit: buyer down by both buyer bonds')
-                .toBe(merchantBonds.buyerBond + courierBonds.buyerBond);
-            expect(courier0 - cr, 'the courier bonds against the CUMULATIVE value through its own link, not just its own cut')
-                .toBe(courierBonds.sellerBond);
-            expect(c - core0, 'escrow holds every bond in the process').toBe(
-                merchantBonds.buyerBond + merchantBonds.sellerBond
-                + courierBonds.buyerBond + courierBonds.sellerBond,
-            );
-        }
+        // The courier bonds against the CUMULATIVE value through its own link, not just its own cut.
+        await balances.expectBonded(courierEvent.args);
         expect((await queryCommitted()).length, 'exactly two orders committed').toBe(committedBefore + 2);
 
         // ── ATTEST: the story on the timeline. Each seller walks its WHOLE
@@ -568,13 +537,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         // ── RESOLUTION: the whole point — one signature pays the item AND the
         //    delivery; the bonds were the mechanism, the net is the trade. ──
-        const [buyerF, merchantF, courierF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid item + delivery').toBe(parseEther('2'));
-        expect(merchantF - merchant0, 'merchant net earned exactly the item price').toBe(parseEther('1'));
-        expect(courierF - courier0, 'courier net earned exactly the delivery price').toBe(parseEther('1'));
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
+        await balances.expectSettled();
 
         // ── THE EVIDENCE WINDOW CLOSES AT RESOLVE (DESIGN_DECISIONS §6): the
         //    resolved institution accepts no further attestations — the rail
@@ -600,7 +563,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await openAuditFinancials(page, processId, BUYER);
         // One individual statement per seller (merchant + courier) …
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial-statements document per seller',
         ).toHaveCount(2, { timeout: 30000 });
         // … plus the consolidation of the process. It carries a balance sheet and no income
@@ -610,11 +573,10 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect(consolidated.getByText(/^Balance sheet ·/).first()).toBeVisible();
         await expect(consolidated.getByText(/^Income statement ·/)).toHaveCount(0);
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]').first().getByText(/^Income statement ·/).first(),
+            sellerStatements(page).first().getByText(/^Income statement ·/).first(),
         ).toBeVisible();
 
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await auditEvidence(page);
         await expectEvidenceLeaves(evidence, [
             'Commerce terms',
             'Modalities',
@@ -675,9 +637,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             [courierEvent, 'delivery', [COMMERCE_CLAUSE, COURIER_CLAUSE, HANDOFF_CLAUSE, GEO_CLAUSE, PROXIMITY_CLAUSE]],
         ] as const) {
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, MERCHANT, COURIER], `the ${label} agreement has a network (IPFS) locator`);
-            expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), `the ${label} IPFS agreement rehashes, out of band, to the on-chain checkoutHash`).not.toBeNull();
-            const agreement = JSON.parse(agreementJson) as { clauses: AgreementClause[]; follows?: string[] };
+            const { text: agreementJson, agreement } = await pinnedAgreement(page, checkoutHash, [BUYER, MERCHANT, COURIER], `the ${label} agreement`);
             if (label === 'delivery') deliveryClauses = agreement.clauses;
             // The topology leaf: the merchant's order is the root, the courier's follows it.
             expect(
@@ -758,7 +718,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             'the process financials render for a walletless reader',
         ).toBeVisible({ timeout: 30000 });
         await expect(
-            spectatorPage.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(spectatorPage),
             'both sellers surface an individual statement for a walletless reader',
         ).toHaveCount(2, { timeout: 30000 });
         await expect(

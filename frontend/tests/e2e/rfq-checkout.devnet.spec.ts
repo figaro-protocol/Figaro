@@ -26,11 +26,10 @@
 import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import {
-    confirmAgreementPreviews, fillDeliveryCheckout, publishSealingKeys, standAtDeliveryDevice,
+    confirmAgreementPreviews, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, chooseMethod, ensureDeliveryBound, nextCommitted, openAuditFinancials, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, coreTokenBalances } from './devnet-steps';
+import { placeOrder, resolveProcess, sendSealed, ensureDeliveryBound, openAuditFinancials, answerDraftInTab, closeRace, submitReadyOrder, openRace, expectReplied, acceptCommitted, sellerStatements, readyTwoCouriers } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -45,40 +44,26 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
     test.setTimeout(480_000);
 
     test('ceiling → two quotes on /sign → reconstruction-verified cheapest commits at the QUOTE → loser nets zero', async ({ page }) => {
-
-        const { core, balanceOf } = coreTokenBalances();
-
         await standAtDeliveryDevice(page);
 
         // ── GATES shared with dispatch-race (all idempotent): the process design,
         //    Aurora's undesignated binding, the two couriers, funding. ──
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
-        await seedCourier(ANVIL_KEYS[27], 'Race Courier (cheap)', '2', deliveryHash);
-        await seedCourier(ANVIL_KEYS[28], 'Race Courier (dear)', '3', deliveryHash);
-        await mintTestTokens([BUYER, COURIER_CHEAP, COURIER_DEAR], parseUnits('1000', 18));
+        const { queryCommitted, committedBefore, balances } = await readyTwoCouriers(page, {
+            buyer: BUYER, merchant: MERCHANT, processDesignHash: deliveryHash,
+            cheap: { key: ANVIL_KEYS[27], price: '2' }, dear: { key: ANVIL_KEYS[28], price: '3' },
+        });
 
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = (await queryCommitted()).length;
-        const [buyer0, merchant0, cheap0, dear0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
-        ]);
-
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → REQUEST QUOTES at a ceiling. ──
-        await openCheckout(page, BUYER, MERCHANT);
-        const method = await chooseMethod(page, deliverySlug);
-        expect(method, 'the order runs under the delivery process design').toBe(deliverySlug);
-        await expect(page.getByTestId('race-panel')).toBeVisible({ timeout: 30000 });
-        await fillDeliveryCheckout(page);
-
-        await page.getByTestId('quote-ceiling-input').fill(CEILING);
-        await page.getByTestId('quote-start').click();
-
         // Drafts go to every priceable candidate at the CEILING; unreplied
         // rows show no figure (a ceiling is not a quote).
-        const [cheapRow, dearRow] = await raceCandidateRows(page, [COURIER_CHEAP, COURIER_DEAR]);
+        const [cheapRow, dearRow] = await openRace(page, {
+            buyer: BUYER, merchant: MERCHANT, slug: deliverySlug, candidates: [COURIER_CHEAP, COURIER_DEAR],
+            start: async () => {
+                await page.getByTestId('quote-ceiling-input').fill(CEILING);
+                await page.getByTestId('quote-start').click();
+            },
+        });
         expect(BigInt((await cheapRow.getAttribute('data-payment'))!), 'drafts carry the ceiling before any quote')
             .toBe(parseUnits(CEILING, 18));
 
@@ -96,12 +81,8 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
 
         // ── The quotes land (row payments become the QUOTED figures) and the
         //    buyer takes the best: 2.5 beats 4. ──
-        await expect.poll(async () => cheapRow.getAttribute('data-replied'), {
-            timeout: 60000, message: "the cheap courier's quote lands",
-        }).toBe('true');
-        await expect.poll(async () => dearRow.getAttribute('data-replied'), {
-            timeout: 30000, message: "the dear courier's quote lands",
-        }).toBe('true');
+        await expectReplied(cheapRow, "the cheap courier's quote lands");
+        await expectReplied(dearRow, "the dear courier's quote lands", 30000);
         expect(BigInt((await cheapRow.getAttribute('data-payment'))!), 'the row now carries the QUOTE, not the ceiling')
             .toBe(parseUnits(CHEAP_QUOTE, 18));
         expect(BigInt((await dearRow.getAttribute('data-payment'))!)).toBe(parseUnits(DEAR_QUOTE, 18));
@@ -116,10 +97,9 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         // ── Root accept (merchant), then the winner submits from /orders. ──
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await acceptNextOrder(page, MERCHANT, { only: true });
-        const rootEvent = await nextCommitted(queryCommitted, committedBefore, 'the root commits');
+        const rootEvent = await acceptCommitted(page, BUYER, MERCHANT, committedBefore, 'the root committed against the merchant', { only: true, landed: 'the root commits' });
         const processId = rootEvent.args.processId!;
-        const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
+        await balances.expectBonded(rootEvent.args);
 
         await submitReadyOrder(cheapTab, COURIER_CHEAP, { only: true });
         await expect.poll(async () => (await queryCommitted()).length, {
@@ -134,27 +114,13 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
             .toBe(COURIER_CHEAP.toLowerCase());
         expect(courierEvent.args.payment, 'committed at the QUOTED 2.5 — the candidate authored the price')
             .toBe(parseUnits(CHEAP_QUOTE, 18));
-        const courierBonds = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-        {
-            const [b, cc, c] = await Promise.all([balanceOf(BUYER), balanceOf(COURIER_CHEAP), balanceOf(core)]);
-            expect(buyer0 - b, 'buyer bonded 2× the quoted totals, not the ceiling')
-                .toBe(rootBonds.buyerBond + courierBonds.buyerBond);
-            expect(cheap0 - cc, 'the winner bonds against the quoted cumulative value').toBe(courierBonds.sellerBond);
-            expect(c - core0).toBe(rootBonds.buyerBond + rootBonds.sellerBond + courierBonds.buyerBond + courierBonds.sellerBond);
-        }
+        // The buyer bonded on the quoted totals, not the ceiling.
+        await balances.expectBonded(courierEvent.args);
 
         // ── RESOLVE + resolution: winner earns the quote; the losing quoter
         //    is bit-identically untouched. ──
         await resolveProcess(page, BUYER, processId);
-        const [buyerF, merchantF, cheapF, dearF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid item + the QUOTED delivery')
-            .toBe(rootEvent.args.payment! + courierEvent.args.payment!);
-        expect(merchantF - merchant0).toBe(rootEvent.args.payment!);
-        expect(cheapF - cheap0, 'the winner net earned exactly their quote').toBe(courierEvent.args.payment!);
-        expect(dearF - dear0, "the losing quoter's balance is UNTOUCHED — quoting costs nothing").toBe(0n);
-        expect(coreF, 'escrow returned to baseline').toBe(core0);
+        await balances.expectSettled();
 
         // ── AUDIT: a market-formed process is an ORDINARY process to the
         //    audit — the chain records only the winning pair, so the
@@ -164,7 +130,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await openAuditFinancials(page, processId);
         await expect(page.getByTestId('financials-view'), 'the quoted process renders full financials').toBeVisible({ timeout: 30000 });
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial statement per seller — the merchant and the QUOTING winner',
         ).toHaveCount(2, { timeout: 30000 });
 

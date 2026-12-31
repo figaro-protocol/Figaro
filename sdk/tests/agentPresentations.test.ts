@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublicClient } from "viem";
 import { buildBuyerOffer, makeSellerOfferHandler, originateProcess } from "../src/agent/originate.js";
-import { InProcessChannel } from "../src/agent/coordination.js";
+import { InProcessChannel, type CommitmentPayload } from "../src/agent/coordination.js";
 import {
     checkAgreementPresentations,
     makePresentationAttachments,
@@ -20,9 +20,10 @@ import {
 import { encodePresentationRequest, type PresentationRequestV1 } from "../src/clauses/index.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { CHAIN_NOW, DEADLINE, POLICY as policy, SELLER, buyerW, itemLine, sellerW } from "./offerHandshake.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { CHAIN_NOW, POLICY as policy, SELLER, buyerW, itemLine, offerOver, sellerW } from "./offerHandshake.js";
+import { CORE, CHAIN_ID } from "./parties.js";
 import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
+import { word } from "./hex.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
 registerStandInVerifier(STAND_IN);
@@ -41,22 +42,29 @@ function designFor(holder: PresentationRequestV1["holder"]) {
     });
 }
 const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
-const offerParams = (processDesign: ReturnType<typeof designFor>, salt: bigint) => ({
-    processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS, salt,
-});
+const offerParams = (processDesign: ReturnType<typeof designFor>, salt: bigint) => ({ ...offerOver(processDesign, overrides, SPECS), salt });
 const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: standInClaims(challenge, audience) });
+/** The presentations the buyer's wallet makes for `offer`. */
+const presentedFor = (offer: CommitmentPayload) => makePresentationAttachments({
+    commitment: offer.commitment, agreement: offer.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
+});
+type Presented = readonly AgreementPresentationOutcome[];
+const allVerify = (presented: Presented) => presented.every((o) => o.outcome.kind === "verifies-against-request");
 
-/** A seller handler whose rule signs only when every presentation the buyer
- *  holds verifies against the request; it records what it was shown. */
-function sellerHandler(processDesign: ReturnType<typeof designFor>, seen: (readonly AgreementPresentationOutcome[])[], present?: PresentationMaker) {
-    return makeSellerOfferHandler(sellerW, pub, addresses, {
+/** A channel to a seller whose rule signs only when every presentation the buyer
+ *  holds verifies against the request, and what that rule was shown. */
+function sellerOnChannel(processDesign: ReturnType<typeof designFor>, present?: PresentationMaker) {
+    const seen: Presented[] = [];
+    const channel = new InProcessChannel();
+    channel.register(SELLER.address, makeSellerOfferHandler(sellerW, pub, addresses, {
         policy, approveBond: false, specs: SPECS, readDesign: async () => processDesign, readProfile: profileBinding(processDesign),
         presentations: { fetchJson, ...(present && { present }) },
         accept: (_offer, presented) => {
             seen.push(presented);
-            return presented.every((o) => o.outcome.kind === "verifies-against-request");
+            return allVerify(presented);
         },
-    });
+    }));
+    return { channel, seen };
 }
 
 describe("a buyer that holds the credential: the seller's agent checks the presentation before it counter-signs", () => {
@@ -64,12 +72,8 @@ describe("a buyer that holds the credential: the seller's agent checks the prese
 
     it("a presentation made for this order is shown as verifying, and the seller's rule signs", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams(processDesign, 7n));
-        const presentations = await makePresentationAttachments({
-            commitment: offer.commitment, agreement: offer.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
-        });
-        const channel = new InProcessChannel();
-        const seen: (readonly AgreementPresentationOutcome[])[] = [];
-        channel.register(SELLER.address, sellerHandler(processDesign, seen));
+        const presentations = await presentedFor(offer);
+        const { channel, seen } = sellerOnChannel(processDesign);
         const reply = await channel.sendOffer(SELLER.address, { ...offer, presentations });
         expect(reply?.sellerSig).toBeDefined();
         expect(seen[0]!.map((o) => [o.holder, o.outcome.kind])).toEqual([["buyer", "verifies-against-request"]]);
@@ -77,22 +81,16 @@ describe("a buyer that holds the credential: the seller's agent checks the prese
 
     it("a presentation replayed from another order is shown as not verifying, and the seller's rule declines", async () => {
         const earlier = await buildBuyerOffer(buyerW, offerParams(processDesign, 7n));
-        const replayed = await makePresentationAttachments({
-            commitment: earlier.commitment, agreement: earlier.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
-        });
+        const replayed = await presentedFor(earlier);
         const offer = await buildBuyerOffer(buyerW, offerParams(processDesign, 8n));
-        const channel = new InProcessChannel();
-        const seen: (readonly AgreementPresentationOutcome[])[] = [];
-        channel.register(SELLER.address, sellerHandler(processDesign, seen));
+        const { channel, seen } = sellerOnChannel(processDesign);
         expect(await channel.sendOffer(SELLER.address, { ...offer, presentations: replayed })).toBeNull();
         expect(seen[0]!.map((o) => o.outcome.kind)).toEqual(["does-not-verify"]);
     });
 
     it("an offer that carries no presentation is shown as unchecked, never as verifying", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams(processDesign, 9n));
-        const channel = new InProcessChannel();
-        const seen: (readonly AgreementPresentationOutcome[])[] = [];
-        channel.register(SELLER.address, sellerHandler(processDesign, seen));
+        const { channel, seen } = sellerOnChannel(processDesign);
         expect(await channel.sendOffer(SELLER.address, offer)).toBeNull();
         expect(seen[0]!.map((o) => o.outcome.kind)).toEqual(["unchecked"]);
     });
@@ -102,8 +100,7 @@ describe("a seller that holds the credential: its agent attaches the presentatio
     const processDesign = designFor("seller");
 
     it("the reply carries a presentation that verifies for the signed struct, and for no other", async () => {
-        const channel = new InProcessChannel();
-        channel.register(SELLER.address, sellerHandler(processDesign, [], wallet));
+        const { channel } = sellerOnChannel(processDesign, wallet);
         const offer = await buildBuyerOffer(buyerW, offerParams(processDesign, 11n));
         const reply = await channel.sendOffer(SELLER.address, offer);
         expect(reply?.sellerSig).toBeDefined();
@@ -114,13 +111,12 @@ describe("a seller that holds the credential: its agent attaches the presentatio
     });
 
     it("the buyer's loop applies its own rule to the seller's presentation before it approves or commits", async () => {
-        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: standInClaims(`0x${"00".repeat(32)}`, audience) });
-        const channel = new InProcessChannel();
-        channel.register(SELLER.address, sellerHandler(processDesign, [], forged));
-        const seen: (readonly AgreementPresentationOutcome[])[] = [];
+        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: standInClaims(word(0), audience) });
+        const { channel } = sellerOnChannel(processDesign, forged);
+        const seen: Presented[] = [];
         const result = await originateProcess(buyerW, pub, { core: CORE } as Parameters<typeof originateProcess>[2], {
             ...offerParams(processDesign, 12n), channel,
-            presentations: { fetchJson, accept: (presented) => { seen.push(presented); return presented.every((o) => o.outcome.kind === "verifies-against-request"); } },
+            presentations: { fetchJson, accept: (presented) => { seen.push(presented); return allVerify(presented); } },
         });
         expect(result).toBeNull();
         expect(seen[0]!.map((o) => o.outcome.kind)).toEqual(["does-not-verify"]);

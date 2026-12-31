@@ -15,9 +15,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { FigaroContext, originateProcess, makeSellerOfferHandler } from "@figaro-protocol/sdk/agent";
 import {
-    anchorProcessDesign, computeDeadline, hexEqual, hydrateProcessDesign, readProjectionHints, readChainTimestamp, agreementClauses,
+    anchorProcessDesign, clauseSpecView, computeDeadline, hexEqual, hydrateProcessDesign, readChainTimestamp, agreementClauses,
 } from "@figaro-protocol/sdk";
-import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
@@ -63,11 +62,11 @@ const readDocument = async (uri) => { try { return await (await fetch(GATEWAY + 
  * The network as an agent discovers it.
  *
  * `specs` is built from the SAME registry→IPFS specs the frontend uses
- * (parseClauseSpec + readProjectionHints — the construction any consumer
- * performs). Passing it on BOTH sides of the handshake engages the merkle-leaf
- * sign gate (assertAgreementSignable): neither agent signs an agreement whose
- * terms contradict the commitment struct (sdk/README.md § "Projection: from
- * Composed Clauses to the Hashed Agreement").
+ * (clauseSpecView — the construction any consumer performs). Passing it on
+ * BOTH sides of the handshake engages the merkle-leaf sign gate
+ * (assertAgreementSignable): neither agent signs an agreement whose terms
+ * contradict the commitment struct (sdk/README.md § "Projection: from Composed
+ * Clauses to the Hashed Agreement").
  *
  * `readProfile` and `readDesign` give a seller's gate the seller's own profile
  * and the design an order names, both read at acceptance time.
@@ -79,9 +78,8 @@ export async function discover() {
     for (const c of ctx.getClauses()) {
         const raw = await readDocument(c.contentURI);
         if (!raw) continue;
-        const parsed = parseClauseSpec(raw);
-        const block = readProjectionHints(raw);
-        if (parsed.ok && block.ok) specViews.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: block.hints });
+        const view = clauseSpecView(raw, c.clauseKey);
+        if (view) specViews.push(view);
     }
     const specs = { get: (clauseKey) => specViews.find((v) => hexEqual(v.clauseKey, clauseKey)), list: () => specViews };
     // A process design is offered only when its document hashes to its composition

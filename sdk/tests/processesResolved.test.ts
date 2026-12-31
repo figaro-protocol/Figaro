@@ -3,7 +3,7 @@ import type { Log } from "viem";
 import { fetchProcessesResolved } from "../src/events.js";
 import type { Address } from "../src/types.js";
 import { logClient, processResolvedLog } from "./coreLogs.js";
-import { word } from "./hex.js";
+import { word, upperHex } from "./hex.js";
 import { BUYER, CORE, RETIRED_VERIFIER, TOKEN, VERIFIER } from "./parties.js";
 
 /** A `ProcessResolved` log of process `processN` under `address`. */
@@ -81,7 +81,7 @@ describe("fetchProcessesResolved", () => {
     });
 
     it("matches process ids in any letter case", async () => {
-        const upper = word(0xab).toUpperCase().replace("0X", "0x") as `0x${string}`;
+        const upper = upperHex(word(0xab));
         const state = { [word(0xab)]: [BUYER, TOKEN, 1n, 0n] as const };
         const c2 = logClient({ processes: state, logs: [resolvedAt(CORE, 0xab, 4n)] });
         const [r] = await fetchProcessesResolved(c2, { core: CORE }, [upper], 0n);

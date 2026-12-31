@@ -21,6 +21,9 @@ import { privateKeyToAccount } from "viem/accounts";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { SequencerOp } from "../src/agent/sequencer.js";
 import { labelHash, word } from "./hex.js";
+import { CHAIN_ID } from "./parties.js";
+import { RELAY_SENDS, RELAY_URL, clientOver, recordingRelay } from "./relayClient.js";
+import { slowly } from "./slowRelease.js";
 import { MADE_UP_SIG as DUMMY_SIG, RELAY_COMMITMENT as testCommitment } from "./madeUpCommitment.js";
 
 // ── Test fixtures ───────────────────────────────────────────────────────────
@@ -30,17 +33,18 @@ const ZERO_HASH = word(0);
 /** A committed clause's data, whose hash an attestation's witness carries. */
 const CLAUSE_DATA = `{"modality":"delivery"}`;
 
-/** A client whose fetch keeps each request it is handed and answers 200 with
- *  `id`, or with the request's place among them when none is given. */
-function capturingClient(id?: number) {
-    const sent: { path: string; body: string }[] = [];
-    const client = new SequencerClient({
-        url: "http://localhost:3001",
-        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-            sent.push({ path: new URL(String(input)).pathname, body: String(init?.body) });
-            return new Response(JSON.stringify({ id: id ?? sent.length, pending: 1 }), { status: 200 });
-        }) as typeof globalThis.fetch,
-    });
+/** What the relay proves for, as its `/status` answer names it. */
+const IDENTITY = {
+    wire_format_version: RELAY_WIRE_FORMAT_VERSION,
+    chain_id: CHAIN_ID,
+    batch_verifier: "0x00000000000000000000000000000000000000b7",
+    program_vkey: `0x${"5a".repeat(32)}`,
+    browser_submit_origins: ["http://localhost:3100"],
+} as const;
+
+/** A client whose requests are kept, each answered with the receipt `id`. */
+function capturingClient(id: number) {
+    const { client, sent } = recordingRelay(() => ({ body: { id, pending: 1 } }));
     /** The body of the latest request, parsed. */
     const posted = () => JSON.parse(sent.at(-1)!.body);
     return { client, sent, posted };
@@ -48,22 +52,14 @@ function capturingClient(id?: number) {
 
 // ── Mock fetch factory ──────────────────────────────────────────────────────
 
-function mockFetch(responses: Map<string, { status: number; body: unknown }>): typeof globalThis.fetch {
-    return (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === "string" ? input : input.toString();
-        // Extract the path from the URL
-        const urlObj = new URL(url);
-        const key = `${init?.method ?? "GET"} ${urlObj.pathname}`;
-        const resp = responses.get(key);
-        if (!resp) {
-            return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
-        }
-        return new Response(JSON.stringify(resp.body), {
-            status: resp.status,
-            headers: { "Content-Type": "application/json" },
-        });
-    }) as typeof globalThis.fetch;
-}
+/** A client whose relay answers `route`, a method and a path, with `body` under
+ *  `status`, and any other route with a 404. */
+const clientFor = (route: string, status: number, body: unknown) => clientOver(async (input, init) => {
+    if (`${init?.method ?? "GET"} ${new URL(String(input)).pathname}` !== route) {
+        return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
+    }
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+});
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
@@ -77,28 +73,17 @@ function mockFetch(responses: Map<string, { status: number; body: unknown }>): t
  */
 describe("registering never enters a batch: the operations the SDK sends the relay", () => {
     const KERNEL_OPS = ["AttestAsBuyer", "AttestAsSeller", "AttestByWalletCode", "Commit", "Resolve", "ResolveByWalletCode"];
-    const witness = { clauseDataHash: ZERO_HASH, inclusionProof: [] as `0x${string}`[] };
-    const calls: Record<string, (c: SequencerClient) => Promise<unknown>> = {
-        submit: (c) => c.submit({ type: "Resolve", process_id: ZERO_HASH, running_total: "100", commitments: [], buyer_sig: toSequencerSig(DUMMY_SIG) }),
-        submitCommit: (c) => c.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG),
-        submitResolve: (c) => c.submitResolve(ZERO_HASH, 100n, [testCommitment], DUMMY_SIG),
-        submitResolveByWalletCode: (c) => c.submitResolveByWalletCode(ZERO_HASH, 100n, [testCommitment], "0x01"),
-        submitAttestAsSeller: (c) => c.submitAttestAsSeller({ target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, sellerSig: DUMMY_SIG, ...witness }),
-        submitAttestAsBuyer: (c) => c.submitAttestAsBuyer({ target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, buyerSig: DUMMY_SIG, ...witness }),
-        submitSignedAttestation: (c) => c.submitSignedAttestation("buyer", { target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, clauseDataHash: ZERO_HASH, proof: [] }, DUMMY_SIG),
-        submitAttestByWalletCode: (c) => c.submitAttestByWalletCode({ role: "Seller", target: testCommitment, clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, authorization: "0x01", ...witness }),
-    };
-
     /** What each `submit*` method sends: the path and the operation's tag. */
     async function sent(): Promise<string[]> {
         const { client, sent: requests } = capturingClient(1);
-        for (const call of Object.values(calls)) await call(client);
-        return requests.map((r) => `${r.path} ${Object.keys((JSON.parse(r.body) as { operation: Record<string, unknown> }).operation)[0]}`);
+        const at = { clauseId: ZERO_HASH, stage: 1, contentRef: ZERO_HASH, clauseDataHash: ZERO_HASH, inclusionProof: [] };
+        for (const send of Object.values(RELAY_SENDS)) await send(client, testCommitment, at);
+        return requests.map((r) => `${new URL(r.url).pathname} ${Object.keys((JSON.parse(r.body) as { operation: Record<string, unknown> }).operation)[0]}`);
     }
 
     it("the client's submitting methods are exactly the known ones", () => {
         const methods = Object.getOwnPropertyNames(SequencerClient.prototype).filter((n) => n.startsWith("submit")).sort();
-        expect(methods).toEqual(Object.keys(calls).sort());
+        expect(methods).toEqual(Object.keys(RELAY_SENDS).sort());
     });
 
     it("every operation it sends is a Core operation or an attestation, through the one door", async () => {
@@ -196,14 +181,7 @@ describe("SequencerClient.toRustEnum", () => {
 
 describe("SequencerClient", () => {
     it("submit sends POST /submit and returns operation ID", async () => {
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: mockFetch(
-                new Map([["POST /submit", { status: 200, body: { id: 7 } }]]),
-            ),
-        });
-
-        const result = await client.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG);
+        const result = await clientFor("POST /submit", 200, { id: 7 }).submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG);
         expect(result.id).toBe(7);
     });
 
@@ -295,8 +273,8 @@ describe("SequencerClient", () => {
 
     it("batchAttestationTypedData signs each role under the verifier's domain, and submitSignedAttestation posts that role's operation", async () => {
         const party = privateKeyToAccount(`0x${"11".repeat(32)}`);
-        const verifier = "0x00000000000000000000000000000000000000b7" as const;
-        const chainId = 31337;
+        const verifier = IDENTITY.batch_verifier;
+        const chainId = CHAIN_ID;
         const at = {
             target: testCommitment,
             clauseId: labelHash("a clause"),
@@ -305,7 +283,7 @@ describe("SequencerClient", () => {
             clauseDataHash: labelHash(CLAUSE_DATA),
             proof: [labelHash("a sibling leaf")] as const,
         };
-        const { client, sent: requests } = capturingClient();
+        const { client, sent: requests } = recordingRelay();
         const orderHash = computeOrderHash(at.target, chainId, verifier);
         // The buyer's typed data also names the process.
         expect(batchAttestationTypedData("buyer", at, chainId, verifier).message)
@@ -329,12 +307,7 @@ describe("SequencerClient", () => {
     });
 
     it("submit throws SequencerError on 400", async () => {
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: mockFetch(
-                new Map([["POST /submit", { status: 400, body: { error: "bad signature" } }]]),
-            ),
-        });
+        const client = clientFor("POST /submit", 400, { error: "bad signature" });
 
         await expect(
             client.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG),
@@ -344,17 +317,7 @@ describe("SequencerClient", () => {
         ).rejects.toThrow("bad signature");
     });
 
-    const IDENTITY = {
-        wire_format_version: RELAY_WIRE_FORMAT_VERSION,
-        chain_id: 31337,
-        batch_verifier: "0x00000000000000000000000000000000000000b7",
-        program_vkey: `0x${"5a".repeat(32)}`,
-        browser_submit_origins: ["http://localhost:3100"],
-    };
-    const statusClient = (body: unknown) => new SequencerClient({
-        url: "http://localhost:3001/",
-        fetch: mockFetch(new Map([["GET /status", { status: 200, body }]])),
-    });
+    const statusClient = (body: unknown) => clientFor("GET /status", 200, body);
 
     it("status returns the relay's state and what it proves for", async () => {
         const status = await statusClient({
@@ -370,7 +333,7 @@ describe("SequencerClient", () => {
         expect(status.dead_lettered_ops).toBe(1);
         // What the relay proves for, compared with the chain before anything is sent.
         expect(status.wire_format_version).toBe(RELAY_WIRE_FORMAT_VERSION);
-        expect(status.chain_id).toBe(31337);
+        expect(status.chain_id).toBe(CHAIN_ID);
         expect(status.batch_verifier).toBe(IDENTITY.batch_verifier);
         expect(status.program_vkey).toBe(IDENTITY.program_vkey);
         expect(status.browser_submit_origins).toEqual(["http://localhost:3100"]);
@@ -414,48 +377,30 @@ describe("SequencerClient", () => {
     });
 
     it("isAvailable returns true when sequencer responds", async () => {
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: mockFetch(
-                new Map([
-                    ["GET /status", { status: 200, body: {} }],
-                ]),
-            ),
-        });
-        expect(await client.isAvailable()).toBe(true);
+        expect(await statusClient({}).isAvailable()).toBe(true);
     });
 
     it("isAvailable returns false when the relay answers with an error status", async () => {
         for (const status of [500, 503, 404]) {
-            const client = new SequencerClient({
-                url: "http://localhost:3001",
-                fetch: mockFetch(new Map([["GET /status", { status, body: {} }]])),
-            });
-            expect(await client.isAvailable(), String(status)).toBe(false);
+            expect(await clientFor("GET /status", status, {}).isAvailable(), String(status)).toBe(false);
         }
     });
 
     it("isAvailable returns false when sequencer is unreachable", async () => {
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async () => {
-                throw new Error("connection refused");
-            }) as typeof globalThis.fetch,
+        const client = clientOver(async () => {
+            throw new Error("connection refused");
         });
         expect(await client.isAvailable()).toBe(false);
     });
 
     it("strips trailing slashes from URL", async () => {
-        let capturedUrl = "";
-        const client = new SequencerClient({
-            url: "http://localhost:3001///",
-            fetch: (async (input: RequestInfo | URL) => {
-                capturedUrl = typeof input === "string" ? input : input.toString();
-                return new Response(JSON.stringify({ id: 1 }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const urls: string[] = [];
+        const client = clientOver(async (input) => {
+            urls.push(String(input));
+            return new Response(JSON.stringify({ id: 1 }), { status: 200 });
+        }, `${RELAY_URL}///`);
         await client.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG);
-        expect(capturedUrl).toBe("http://localhost:3001/submit");
+        expect(urls).toEqual([`${RELAY_URL}/submit`]);
     });
 });
 
@@ -485,42 +430,31 @@ describe("SequencerClient reads every response under MAX_SEQUENCER_RESPONSE_BYTE
     for (const { name, status, call } of cases) {
         it(`${name}: refuses a body streaming past the cap and stops reading it`, async () => {
             const stream = overCapStream();
-            const client = new SequencerClient({
-                url: "http://localhost:3001",
-                fetch: (async () => new Response(stream.body, { status })) as typeof globalThis.fetch,
-            });
+            const client = clientOver(async () => new Response(stream.body, { status }));
             await expect(call(client)).rejects.toThrow(/exceeds the \d+-byte cap/);
             expect(stream.pulled()).toBeLessThan(2 * MAX_SEQUENCER_RESPONSE_BYTES);
         });
 
         it(`${name}: refuses a declared Content-Length over the cap`, async () => {
-            const client = new SequencerClient({
-                url: "http://localhost:3001",
-                fetch: (async () => new Response("{}", {
-                    status,
-                    headers: { "content-length": String(MAX_SEQUENCER_RESPONSE_BYTES + 1) },
-                })) as typeof globalThis.fetch,
-            });
+            const client = clientOver(async () => new Response("{}", {
+                status,
+                headers: { "content-length": String(MAX_SEQUENCER_RESPONSE_BYTES + 1) },
+            }));
             await expect(call(client)).rejects.toThrow(SequencerError);
             await expect(call(client)).rejects.toThrow(/exceeds the \d+-byte cap/);
         });
     }
 
     it("still reads a refusal's error text under the cap", async () => {
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async () => new Response(JSON.stringify({ error: "bad signature" }), { status: 400 })) as typeof globalThis.fetch,
-        });
+        const client = clientOver(async () => new Response(JSON.stringify({ error: "bad signature" }), { status: 400 }));
         await expect(client.submitCommit(testCommitment, DUMMY_SIG, DUMMY_SIG)).rejects.toThrow("bad signature");
     });
 });
 
 describe("the relay client — the edges of each check", () => {
     const GOOD = {
-        wire_format_version: RELAY_WIRE_FORMAT_VERSION,
+        ...IDENTITY,
         chain_id: 1,
-        batch_verifier: "0x00000000000000000000000000000000000000b7",
-        program_vkey: `0x${"5a".repeat(32)}`,
         browser_submit_origins: [],
         state_root: "0xabc",
         pending_ops: 0,
@@ -536,8 +470,7 @@ describe("the relay client — the edges of each check", () => {
         return "accepted";
     };
     const said = (what: string) => `the relay's /status answer ${what}`;
-    const answering = (res: Response | Record<string, unknown>) =>
-        new SequencerClient({ url: "http://relay.test", fetch: (async () => res) as unknown as typeof globalThis.fetch });
+    const answering = (res: Response | Record<string, unknown>) => clientOver(async () => res);
 
     it("takes the smallest answer the format allows, a chain id of 1 and every count at 0", () => {
         expect(parseSequencerStatus(GOOD)).toEqual(GOOD);
@@ -600,7 +533,7 @@ describe("the relay client — the edges of each check", () => {
         let released = false;
         const res = {
             ok: false, status: 503, statusText: "Busy",
-            body: { cancel: () => new Promise<void>((resolve) => setTimeout(() => { released = true; resolve(); }, 10)) },
+            body: { cancel: slowly(() => { released = true; }) },
         };
         const error = await answering(res).status().catch((e: SequencerError) => e) as SequencerError;
         expect([error.message, error.statusCode]).toEqual(["Status request failed: Busy", 503]);

@@ -77,12 +77,17 @@ const EXCHANGE_USE = "figaro:order-exchange:v1";
 
 // ── AES-GCM wrapping under the shared secret ───────────────────
 
+/** Standard base64 as unpadded base64url: the other two letters, no `=`. */
+export function b64ToB64Url(b64: string): string {
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}
+
 /** The unpadded base64url text of `bytes` (RFC 4648 § 5). `btoa` and `atob`
  *  are in Node, in a page and in a worker alike. */
 export function b64UrlEncode(bytes: Uint8Array): string {
     let binary = "";
     bytes.forEach((b) => (binary += String.fromCharCode(b)));
-    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+    return b64ToB64Url(btoa(binary));
 }
 
 /** Whether a text is unpadded base64url: only the alphabet, and a length a

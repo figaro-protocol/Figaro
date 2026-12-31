@@ -23,24 +23,15 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { PRESENTATION_REQUEST_FORMAT, type ClauseSpec } from '@figaro-protocol/sdk/clauses';
-import { keyOf, primeRegisteredClauseSpecs, registryClause, openOrderRegistry, canvasOrders, openNewDesign, saveDraft, reopenDraft } from './devnet-helpers';
-import { specSource } from '@/lib/shared/clauseSpecSource';
+import { primeRegisteredClauseSpecs, openOrderRegistry, canvasOrders, openNewDesign, saveDraft, reopenDraft, credentialProofClause, composeClauseOn } from './devnet-helpers';
 
-/** The registered clause that declares one committed field of the request
- *  format and names it among its designer fills, with that field's name. */
-let REQUEST_CLAUSE: { key: Hex; field: string };
+/** The registered clause that declares a committed field of the request
+ *  format, with that field's name. */
+let REQUEST_CLAUSE: { key: Hex; request: string };
 
 test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
-    // Located by the name its spec carries over the specs the chain
-    // registered, then checked by its declared format: the test fails, never
-    // skips, when no registered clause declares the format.
-    const key = keyOf('figaro-credential-proof');
-    const spec = specSource().get(key) as ClauseSpec | undefined;
-    const field = spec?.fields.find((f) => f.type === 'string' && f.format === PRESENTATION_REQUEST_FORMAT);
-    expect(field, 'a registered clause declares a committed field of the presentation request format').toBeTruthy();
-    REQUEST_CLAUSE = { key, field: field!.name };
+    REQUEST_CLAUSE = credentialProofClause();
 });
 
 test.describe('A credential presentation request at design time (devnet)', () => {
@@ -50,12 +41,9 @@ test.describe('A credential presentation request at design time (devnet)', () =>
         await openNewDesign(page);
 
         await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
-        const toggle = registryClause(page, REQUEST_CLAUSE.key);
-        await expect(toggle, 'the drawer surfaces the clause').toHaveCount(1, { timeout: 20000 });
-        await toggle.check();
+        await composeClauseOn(page, REQUEST_CLAUSE.key, undefined, 'the drawer surfaces the clause');
 
-        const base = `drawer-field-${REQUEST_CLAUSE.key}-${REQUEST_CLAUSE.field}`;
+        const base = `drawer-field-${REQUEST_CLAUSE.key}-${REQUEST_CLAUSE.request}`;
         await expect(page.getByTestId(`${base}-standard`), 'the request renders its own input, by format').toBeVisible({ timeout: 10000 });
         await page.getByTestId(`${base}-holder-seller`).check();
         await page.getByTestId(`${base}-standard`).fill('ietf-sd-jwt-vc');

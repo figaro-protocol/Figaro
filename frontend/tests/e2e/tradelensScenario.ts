@@ -98,14 +98,6 @@ export async function findTradelensProcessDesign(): Promise<string | undefined> 
     )?.slug;
 }
 
-/** Print the page's errors and its console errors, tagged with the spec. */
-export function echoPageErrors(page: Page, tag: string): void {
-    page.on('pageerror', (err) => console.log(`[${tag}][pageerror] ${err.message}`));
-    page.on('console', (msg) => {
-        if (msg.type() === 'error') console.log(`[${tag}][console.error] ${msg.text()}`);
-    });
-}
-
 /** The buyer's transaction particulars — every general-clause fill the
  *  six-order chain needs (process designs arrive value-free; catalog-sourced
  *  cargo/cold-chain/freight-class values fold from the items, never here). */
@@ -196,7 +188,6 @@ export async function seedTradelensSellers(slug: string): Promise<void> {
             image: '🚢',
             ...(itemProps ?? {}),
         },
-        symbol: 'MOCK',
         bindingId: `tradelens-${who.address.slice(2, 8).toLowerCase()}`,
         processDesignHash,
         coSellerBindings,

@@ -27,12 +27,16 @@ import {
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
 import { PROCESS_DESIGN_CLAUSES_LEAF_KEY, ProcessDesignRefusedError, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
-import { keyOf, rawSpecOf } from "./specFixtures.js";
+import { keyOf, rawSpecOf, rawSpecWith } from "./specFixtures.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { upperHex, word } from "./hex.js";
+import { BUYER, SELLER } from "./parties.js";
 
 const OTHER = `0x${"11".repeat(32)}` as const;
+/** What a provenance leaf names. */
+const P = { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: `0x${"22".repeat(32)}` } as const;
 
-const spec = { clauseId: "test-anchor", version: 1, title: "T", description: "D", fields: [] };
+const spec = rawSpecWith([]);
 
 const composed = { name: "Editorial", clauses: { [keyOf("figaro-commerce")]: {} } };
 
@@ -43,8 +47,8 @@ const processDesign: ProcessDesign = {
 
 const agreement: Agreement = {
     version: "a1",
-    buyer: ANVIL_ACCOUNTS[0],
-    seller: ANVIL_ACCOUNTS[1],
+    buyer: BUYER,
+    seller: SELLER,
     clauses: [{ clause: keyOf("figaro-modalities"), data: { modality: "pickup" } }],
 };
 
@@ -61,7 +65,7 @@ describe("anchorClauseSpec", () => {
         expect(key).toBe(computeClauseKey(spec));
     });
     it("matches the key in any letter case", () => {
-        expect(anchorClauseSpec(pinned, key.toUpperCase().replace("0X", "0x"))).toEqual(spec);
+        expect(anchorClauseSpec(pinned, upperHex(key))).toEqual(spec);
     });
     it("reads the parsed document, so the same spec in another byte form verifies", () => {
         expect(anchorClauseSpec(JSON.stringify(spec, null, 2), key)).toEqual(spec);
@@ -194,7 +198,6 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
     const PIN = keyOf("figaro-utility-token");
     const T1 = ANVIL_ACCOUNTS[2];
     const T2 = ANVIL_ACCOUNTS[3];
-    const upper = (key: string) => `0x${key.slice(2).toUpperCase()}` as `0x${string}`;
     const over = (
         registered: { clauses: Record<string, Record<string, unknown>> },
         designKey: `0x${string}` = PIN,
@@ -234,9 +237,9 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
 
     it("refuses it when the two keys differ only in letter case", async () => {
         const registered = { clauses: { [PIN]: { token: T2 } } };
-        const { design, read } = over(registered, upper(PIN));
+        const { design, read } = over(registered, upperHex(PIN));
         await expect(hydrateProcessDesign(design, read)).rejects.toThrow(refusal(registered));
-        const shouted = { clauses: { [upper(PIN)]: { token: T2 } } };
+        const shouted = { clauses: { [upperHex(PIN)]: { token: T2 } } };
         const lower = over(shouted);
         await expect(hydrateProcessDesign(lower.design, lower.read)).rejects.toThrow(refusal(shouted));
     });
@@ -262,7 +265,6 @@ describe("anchorAgreement", () => {
         expect(anchorAgreement(null, OTHER)).toBeNull();
     });
     it("accepts the provenance leaf as two 32-byte keys under the hash, and refuses anything else there", () => {
-        const P = { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: `0x${"22".repeat(32)}` } as const;
         const named = { ...agreement, provenance: P };
         const root = computeCheckoutHash(named);
         expect(anchorAgreement(named, root)).toBe(named);
@@ -278,7 +280,6 @@ describe("anchorAgreement", () => {
     it("refuses withheld entries that stand in for the provenance and topology leaves", () => {
         // The forgery: the real root, no `provenance` and no `follows`, and two
         // withheld "clauses" under the reserved keys that rebuild those leaves.
-        const P = { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: `0x${"22".repeat(32)}` } as Hex32Pair;
         const follows = [`0x${"a1".repeat(32)}`, `0x${"b2".repeat(32)}`] as `0x${string}`[];
         const real: Agreement = { ...agreement, provenance: P, follows };
         const root = computeCheckoutHash(real);
@@ -296,11 +297,10 @@ describe("anchorAgreement", () => {
         // Each reserved key is refused alone, under a hash of the right length too.
         expect(() => computeCheckoutHash({ ...agreement, provenance: P, clauses: [...agreement.clauses, { clause: TOPOLOGY_LEAF_DOMAIN, dataHash: OTHER }] })).toThrow(/reserved/);
         expect(() => computeCheckoutHash({ ...agreement, follows, clauses: [...agreement.clauses, provenanceWithheld] })).toThrow(/reserved/);
-        expect(() => computeCheckoutHash({ ...agreement, clauses: [...agreement.clauses, { clause: PROVENANCE_LEAF_KEY.toUpperCase().replace("0X", "0x") as `0x${string}`, dataHash: OTHER }] })).toThrow(/reserved/);
+        expect(() => computeCheckoutHash({ ...agreement, clauses: [...agreement.clauses, { clause: upperHex(PROVENANCE_LEAF_KEY), dataHash: OTHER }] })).toThrow(/reserved/);
     });
 });
 
-type Hex32Pair = { agreementHash: `0x${string}`; processDesignHash: `0x${string}` };
 
 describe("anchorAttestationContent", () => {
     it("returns the bytes their contentRef names", () => {
@@ -324,7 +324,7 @@ describe("deriveAnchored", () => {
 });
 
 describe("the anchor functions — the edges of each check", () => {
-    const ZERO = `0x${"00".repeat(32)}`;
+    const ZERO = word(0);
     /** Bytes that are no UTF-8: a JSON document with the byte 0xff inside a
      *  string. A decoder that is not strict reads the byte as U+FFFD. */
     const notUtf8 = (before: string, after: string) => new Uint8Array([...toBytes(before), 0xff, ...toBytes(after)]);

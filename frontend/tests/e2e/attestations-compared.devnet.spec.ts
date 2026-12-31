@@ -40,7 +40,7 @@ import { keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { keyOf, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig, propertyTransferClauseKey } from './devnet-helpers';
+import { keyOf, pinWitnessBytes, primeRegisteredClauseSpecs, propertyTransferClauseKey, deployed } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestDirect, attestations, openOrderPage } from './devnet-steps';
 
@@ -53,9 +53,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
     test.setTimeout(300_000);
 
     test('buyer and seller attest the same stage: the page says agree when the values match and names the field when they differ', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const coordinator = config.attestationCoordinator as Hex;
-        expect(coordinator, 'the devnet names its attestation coordinator').toMatch(/^0x[0-9a-fA-F]{40}$/);
+        deployed('attestationCoordinator');
 
         // ── The clauses, located by name over what the chain registered. ──
         await primeRegisteredClauseSpecs();

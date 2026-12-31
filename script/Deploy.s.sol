@@ -142,7 +142,7 @@ contract Deploy is DeployBase {
         // and CI call: scripts/devstack-common.sh) so these
         // indices also hold ETH for gas (see scripts/devup.sh). Headroom
         // for per-scenario dedicated sellers beyond the original anvil[5..9].
-        address[20] memory testAccounts = AnvilAccounts.first20();
+        address[20] memory testAccounts = AnvilAccounts.first20(vm);
         for (uint256 i = 0; i < testAccounts.length; i++) {
             _token.mint(testAccounts[i], 100_000 ether);
             _permitToken.mint(testAccounts[i], 100_000 ether);
@@ -199,7 +199,7 @@ contract Deploy is DeployBase {
     ///      (FigaroCore is ECDSA-only).
     function _deployTreasury() internal {
         address[] memory treasuryOwners = new address[](3);
-        address[20] memory anvil = AnvilAccounts.first20();
+        address[20] memory anvil = AnvilAccounts.first20(vm);
         for (uint256 i = 0; i < 3; i++) {
             treasuryOwners[i] = anvil[i];
         }

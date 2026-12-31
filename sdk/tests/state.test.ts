@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { reconstruct, Topology, isProcessRoot } from "../src/state.js";
 import { parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs } from "../src/events.js";
-import { coreEvents, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
+import { coreEvents, oneOrderResolved, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { KERNEL_SCENARIO_COUNT, KERNEL_SCENARIOS, type KernelScenario } from "./kernelVectors.js";
 import { OrderState } from "../src/types.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
@@ -23,7 +23,7 @@ const OTHER_BUYER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
  *  sum of the payments, the process id and order hashes derived as the
  *  Core derives them (`commit`), and a bytes32 checkout hash per order. */
 function commitSequence(buyer: Address, payments: bigint[], salt: bigint, firstBlock: number): OrderCommittedEvent[] {
-    let processId: Hex = `0x${"00".repeat(32)}`;
+    let processId: Hex = word(0);
     let runningTotal = 0n;
     return payments.map((payment, i) => {
         runningTotal += payment;
@@ -52,10 +52,7 @@ const OHASH2 = SECOND.orderHash;
 const [OTHER] = commitSequence(OTHER_BUYER, [70n], 9n, 2);
 
 /** The events of the process's resolution: its one order's payouts. */
-const RESOLVED = {
-    processResolved: [{ processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent],
-    orderResolved: [{ orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 2 } as OrderResolvedEvent],
-};
+const RESOLVED = oneOrderResolved(PID, OHASH, 300n, 100n);
 
 describe("reconstruct", () => {
     it("returns empty map for no events", () => {

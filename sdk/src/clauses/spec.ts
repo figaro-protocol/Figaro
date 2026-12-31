@@ -13,7 +13,7 @@
 
 import { maxUint256 } from "viem";
 import { isPortablePattern, isRunnablePattern, safeRegexTest } from "./safeRegex.js";
-import { isDecimalIntegerString, isPlainRecord as isObject } from "../types.js";
+import { isDecimalIntegerString, isPlainRecord } from "../types.js";
 import { setOwnField } from "../safeJson.js";
 
 export type FieldType =
@@ -472,7 +472,7 @@ function countBound(raw: Record<string, unknown>, name: string, path: string, er
 }
 
 function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[], depth: number): FieldSpec | null {
-    if (!isObject(raw)) {
+    if (!isPlainRecord(raw)) {
         errors.push({ path, message: "field spec must be an object" });
         return null;
     }
@@ -644,7 +644,7 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
                 spec.sentinel = raw.sentinel;
             }
             if (raw.valueLabels !== undefined) {
-                if (!isObject(raw.valueLabels)) {
+                if (!isPlainRecord(raw.valueLabels)) {
                     errors.push({ path: `${path}.valueLabels`, message: "valueLabels must be an object (value → label) when present" });
                     return null;
                 }
@@ -666,7 +666,7 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
             return spec;
         }
         case "array": {
-            if (!isObject(raw.items)) {
+            if (!isPlainRecord(raw.items)) {
                 errors.push({ path: `${path}.items`, message: "array requires an items field spec" });
                 return null;
             }
@@ -756,7 +756,7 @@ function loneSurrogateIssues(raw: Record<string, unknown>, errors: SpecParseErro
             if (hasLoneSurrogate(value)) errors.push({ path, message: "string holds a lone UTF-16 surrogate" });
         } else if (Array.isArray(value)) {
             for (let i = 0; i < value.length; i++) pending.push([value[i], `${path}[${i}]`]);
-        } else if (isObject(value)) {
+        } else if (isPlainRecord(value)) {
             for (const [key, child] of Object.entries(value)) {
                 if (hasLoneSurrogate(key)) errors.push({ path, message: "a key holds a lone UTF-16 surrogate" });
                 pending.push([child, `${path}.${key}`]);
@@ -805,7 +805,7 @@ export function declaredStageFields(spec: ClauseSpec, stage: number): readonly F
  */
 export function parseClauseSpec(raw: unknown): ParseClauseSpecResult {
     const errors: SpecParseError[] = [];
-    if (!isObject(raw)) {
+    if (!isPlainRecord(raw)) {
         return { ok: false, errors: [{ path: "$", message: "clause spec must be an object" }] };
     }
     loneSurrogateIssues(raw, errors);
@@ -837,7 +837,7 @@ export function parseClauseSpec(raw: unknown): ParseClauseSpecResult {
     fieldSetRulesHold(parsedFields, "$.fields", errors);
     let parsedStages: Record<string, readonly FieldSpec[]> | undefined;
     if (stages !== undefined) {
-        if (!isObject(stages)) {
+        if (!isPlainRecord(stages)) {
             errors.push({ path: "$.stages", message: "stages must be an object keyed by stage number" });
         } else {
             parsedStages = {};
@@ -863,7 +863,7 @@ export function parseClauseSpec(raw: unknown): ParseClauseSpecResult {
     }
     if (emptyAnchor === true && Array.isArray(fields)) {
         fields.forEach((field, i) => {
-            if (isObject(field) && field.default !== undefined) {
+            if (isPlainRecord(field) && field.default !== undefined) {
                 errors.push({
                     path: `$.fields[${i}].default`,
                     message: "a clause that signs the empty anchor (emptyAnchor) declares no top-level default: its signed content is {}, so a default fills nothing",

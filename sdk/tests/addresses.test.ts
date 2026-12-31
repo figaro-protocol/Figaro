@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { addressesFromDeploymentRecord, type FigaroDeploymentRecord } from "../src/index.js";
+import { CHAIN_ID } from "./parties.js";
 
 /** The repository's real Sepolia deployment record. */
 const SEPOLIA = JSON.parse(readFileSync(path.resolve(__dirname, "../../deployments/11155111.json"), "utf8")) as Record<string, unknown>;
@@ -37,7 +38,7 @@ const BEFORE_THE_ONE_LIST = ["clauseRegistry", "processRegistry", "agreementRegi
 const NOT_BUILT_HERE = ["florinToken", "usageCounter", "rpgfMinter"];
 
 const RECORD = {
-    chainId: 31337,
+    chainId: CHAIN_ID,
     figaroCore: "0x1b788bD14e2798479f5d984B8B7f9Dd653720Bc7",
     tokenAddress: "0x2C2a169Fb5aD5364205FE77DbbcFA24744c200b2",
     attestationCoordinator: "0xc66312DDc3CFe8e224C1904d05170226D650F159",

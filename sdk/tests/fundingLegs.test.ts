@@ -12,28 +12,22 @@
  * plain commit's real receipt"), which needs a chain.
  */
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { encodeAbiParameters, encodeEventTopics, type Log } from "viem";
+import { encodeAbiParameters, type Log } from "viem";
 import { discoverCommitFundingLegs, readCommitFundingLegs, readFundingLegs, type FundingLegClient, type ReceiptLogInput } from "../src/derive/fundingLegs.js";
 import { projectValueFlow } from "../src/derive/composition.js";
 import { projectResolutionGraph } from "../src/derive/graphs.js";
 import { parseOrderCommittedLogs } from "../src/events.js";
-import { ERC20_ABI } from "../src/abis.js";
 import type { Address, Hex } from "../src/types.js";
-import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
-import { writeHarvestedFixture } from "./harvest.js";
+import { buildFundingLegReceipts, encodeTransfer, legTransfers } from "./fundingLegReceipts.js";
+import { frozenFixture } from "./harvest.js";
 import { BUYER, CORE, HIGH_ADDRESS, LOW_ADDRESS, OTHER, PERMIT2, SELLER, ZERO_ADDRESS } from "./parties.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "fixtures/funding-leg-receipts.json");
-const GENERATED = `${JSON.stringify(buildFundingLegReceipts(), null, 4)}\n`;
 
 describe("fixtures/funding-leg-receipts.json — the generator's output", () => {
-    it("the committed fixture is what the generator encodes from today's ABIs", () => {
-        if (process.env.HARVEST_FUNDING_LEG_RECEIPTS === "1") writeHarvestedFixture(FIXTURE_PATH, GENERATED);
-        expect(existsSync(FIXTURE_PATH), "fixture missing — harvest with HARVEST_FUNDING_LEG_RECEIPTS=1").toBe(true);
-        expect(readFileSync(FIXTURE_PATH, "utf8")).toBe(GENERATED);
-    });
+    frozenFixture(FIXTURE_PATH, "HARVEST_FUNDING_LEG_RECEIPTS", "regenerates sdk/tests/fixtures/funding-leg-receipts.json", buildFundingLegReceipts);
 });
 
 interface FixtureReceipt {
@@ -131,38 +125,26 @@ const IN_A = "0x0000000000000000000000000000000000000a02" as Address;
 const IN_B = "0x0000000000000000000000000000000000000a03" as Address;
 const TX = ("0x" + "77".repeat(32)) as Hex;
 
-function transfer(token: Address, from: Address, to: Address, value: bigint): ReceiptLogInput {
-    return {
-        address: token,
-        topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from, to } }) as Hex[],
-        data: encodeAbiParameters([{ type: "uint256" }], [value]),
-        blockNumber: 9n,
-        transactionHash: TX,
-    };
-}
+const transfer = (token: Address, from: Address, to: Address, value: bigint): ReceiptLogInput =>
+    ({ ...encodeTransfer({ token, from, to, value }), blockNumber: 9n, transactionHash: TX });
 
 /** One funded party's transfers, in the coordinator's order: pull, hand to
  *  the venue, venue output, forward, unspent input returned, bond pull. */
 function fundedLeg(party: Address, tokenIn: Address, pulled: bigint, spent: bigint, out: bigint, bond: bigint) {
-    const logs = [
-        transfer(tokenIn, party, HUB, pulled),
-        transfer(tokenIn, HUB, VENUE, spent),
-        transfer(DENOM, VENUE, HUB, out),
-        transfer(DENOM, HUB, party, out),
-    ];
-    if (pulled > spent) logs.push(transfer(tokenIn, HUB, party, pulled - spent));
+    const logs = legTransfers({ coordinator: HUB, venue: VENUE, token: DENOM, input: tokenIn }, party, pulled, spent, out)
+        .map((t) => transfer(t.token, t.from, t.to, t.value));
     return { logs, bondPull: transfer(DENOM, party, CORE, bond) };
 }
 
-describe("readFundingLegs — both parties, and an unspent input", () => {
-    const commitment = { buyer: BUYER, seller: SELLER, token: DENOM };
+const COMMITMENT = { buyer: BUYER, seller: SELLER, token: DENOM };
 
+describe("readFundingLegs — both parties, and an unspent input", () => {
     it("both parties funded: one leg each, in the order they ran, net of the unspent input", () => {
         const buyer = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n);
         const seller = fundedLeg(SELLER, IN_B, 50n, 50n, 400n, 400n);
         const legs = readFundingLegs(
             [...buyer.logs, ...seller.logs, buyer.bondPull, seller.bondPull],
-            commitment,
+            COMMITMENT,
             HUB,
         );
         expect(legs.map((l) => l.payload)).toEqual([
@@ -174,13 +156,13 @@ describe("readFundingLegs — both parties, and an unspent input", () => {
 
     it("the denomination moving into the coordinator is no input", () => {
         const logs = [transfer(DENOM, BUYER, HUB, 10n), transfer(DENOM, HUB, BUYER, 10n)];
-        expect(readFundingLegs(logs, commitment, HUB)).toEqual([]);
+        expect(readFundingLegs(logs, COMMITMENT, HUB)).toEqual([]);
     });
 
     it("a stranger's transfer into the coordinator is no input", () => {
         const stranger = "0x0000000000000000000000000000000000000999" as Address;
         const { logs } = fundedLeg(stranger, IN_A, 10n, 10n, 20n, 20n);
-        expect(readFundingLegs(logs, commitment, HUB)).toEqual([]);
+        expect(readFundingLegs(logs, COMMITMENT, HUB)).toEqual([]);
     });
 });
 
@@ -241,7 +223,6 @@ describe("readCommitFundingLegs — every commit's receipt, read once", () => {
 // ── The edges of each check ─────────────────────────────────────────────────
 
 describe("readFundingLegs — the edges of each check", () => {
-    const commitment = { buyer: BUYER, seller: SELLER, token: DENOM };
     const LOW_TOKEN = "0x0000000000000000000000000000000000000900" as Address;
     const HIGH_TOKEN = "0x0000000000000000000000000000000000000a05" as Address;
     const PAYLOAD = { party: BUYER, tokenIn: IN_A, tokenOut: DENOM, amountIn: 100n, amountOut: 200n };
@@ -250,7 +231,7 @@ describe("readFundingLegs — the edges of each check", () => {
      *  4 the unspent input's return, 5 the end. */
     const withExtra = (at: number, ...extra: ReceiptLogInput[]) => {
         const { logs } = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n);
-        return readFundingLegs([...logs.slice(0, at), ...extra, ...logs.slice(at)], commitment, HUB).map((l) => [l.venue, l.payload]);
+        return readFundingLegs([...logs.slice(0, at), ...extra, ...logs.slice(at)], COMMITMENT, HUB).map((l) => [l.venue, l.payload]);
     };
 
     it("reads the plain leg the cases below add one transfer to", () => {
@@ -263,12 +244,12 @@ describe("readFundingLegs — the edges of each check", () => {
 
     it("an input token whose address sorts before the denomination's opens a leg", () => {
         const { logs } = fundedLeg(BUYER, LOW_TOKEN, 120n, 100n, 200n, 200n);
-        expect(readFundingLegs(logs, commitment, HUB).map((l) => l.payload)).toEqual([{ ...PAYLOAD, tokenIn: LOW_TOKEN }]);
+        expect(readFundingLegs(logs, COMMITMENT, HUB).map((l) => l.payload)).toEqual([{ ...PAYLOAD, tokenIn: LOW_TOKEN }]);
     });
 
     it("the denomination into the coordinator opens no leg, even where the coordinator then pays a venue", () => {
         const logs = [transfer(DENOM, BUYER, HUB, 10n), transfer(DENOM, HUB, VENUE, 10n), transfer(DENOM, HUB, BUYER, 10n)];
-        expect(readFundingLegs(logs, commitment, HUB)).toEqual([]);
+        expect(readFundingLegs(logs, COMMITMENT, HUB)).toEqual([]);
     });
 
     it("the denomination reaching the party from anyone but the coordinator is no output", () => {
@@ -291,13 +272,13 @@ describe("readFundingLegs — the edges of each check", () => {
 
     it("an output of zero is an output: the leg stands, and a later forward does not replace it", () => {
         const logs = [transfer(IN_A, BUYER, HUB, 100n), transfer(IN_A, HUB, VENUE, 100n), transfer(DENOM, HUB, BUYER, 0n), transfer(DENOM, HUB, BUYER, 5n)];
-        expect(readFundingLegs(logs, commitment, HUB).map((l) => l.payload)).toEqual([{ ...PAYLOAD, amountOut: 0n }]);
+        expect(readFundingLegs(logs, COMMITMENT, HUB).map((l) => l.payload)).toEqual([{ ...PAYLOAD, amountOut: 0n }]);
     });
 
     it("the venue is the first address the coordinator hands the input to, the zero address too", () => {
         expect(withExtra(2, transfer(IN_A, HUB, HIGH_ADDRESS, 1n))).toEqual([[VENUE, PAYLOAD]]);
         const logs = [transfer(IN_A, BUYER, HUB, 100n), transfer(IN_A, HUB, ZERO_ADDRESS, 100n), transfer(IN_A, HUB, HIGH_ADDRESS, 1n), transfer(DENOM, HUB, BUYER, 200n)];
-        expect(readFundingLegs(logs, commitment, HUB).map((l) => [l.venue, l.payload])).toEqual([[ZERO_ADDRESS, PAYLOAD]]);
+        expect(readFundingLegs(logs, COMMITMENT, HUB).map((l) => [l.venue, l.payload])).toEqual([[ZERO_ADDRESS, PAYLOAD]]);
     });
 
     it("a log of the transfer's signature with four topics or two is no ERC-20 transfer", () => {
@@ -310,8 +291,8 @@ describe("readFundingLegs — the edges of each check", () => {
             data: encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [HUB, 120n]),
         };
         const { logs } = fundedLeg(BUYER, IN_A, 120n, 100n, 200n, 200n);
-        expect(readFundingLegs([four, ...logs.slice(1)], commitment, HUB)).toEqual([]);
-        expect(readFundingLegs([two, ...logs.slice(1)], commitment, HUB)).toEqual([]);
+        expect(readFundingLegs([four, ...logs.slice(1)], COMMITMENT, HUB)).toEqual([]);
+        expect(readFundingLegs([two, ...logs.slice(1)], COMMITMENT, HUB)).toEqual([]);
     });
 });
 
@@ -322,13 +303,14 @@ describe("readCommitFundingLegs — the edges of each check", () => {
     const seller2Leg = fundedLeg(SELLER2, IN_B, 50n, 50n, 400n, 400n).logs;
     const receipts: Record<string, ReceiptLogInput[]> = { [TX]: [...buyerLeg, ...seller2Leg], [TX2]: buyerLeg };
 
+    const client = { getTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ logs: receipts[hash]! }) };
+
     it("passes over a commit with no transaction hash and reads the ones after it", async () => {
-        const client = { getTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ logs: receipts[hash]! }) };
         const { legs, unreadReceipts } = await readCommitFundingLegs({
             client,
             orderCommitted: [
-                { buyer: BUYER, seller: SELLER, token: DENOM, transactionHash: null },
-                { buyer: BUYER, seller: SELLER, token: DENOM, transactionHash: TX2 },
+                { ...COMMITMENT, transactionHash: null },
+                { ...COMMITMENT, transactionHash: TX2 },
             ],
             coordinator: HUB,
         });
@@ -337,12 +319,11 @@ describe("readCommitFundingLegs — the edges of each check", () => {
     });
 
     it("keeps a second order's own leg after one the first order already gave", async () => {
-        const client = { getTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ logs: receipts[hash]! }) };
         const { legs } = await readCommitFundingLegs({
             client,
             orderCommitted: [
-                { buyer: BUYER, seller: SELLER, token: DENOM, transactionHash: TX },
-                { buyer: BUYER, seller: SELLER2, token: DENOM, transactionHash: TX },
+                { ...COMMITMENT, transactionHash: TX },
+                { ...COMMITMENT, seller: SELLER2, transactionHash: TX },
             ],
             coordinator: HUB,
         });
@@ -362,7 +343,7 @@ describe("readCommitFundingLegs — the edges of each check", () => {
             },
         };
         const orderCommitted = [TX, TX2, ("0x" + "79".repeat(32)) as Hex, ("0x" + "7a".repeat(32)) as Hex]
-            .map((transactionHash) => ({ buyer: BUYER, seller: SELLER, token: DENOM, transactionHash }));
+            .map((transactionHash) => ({ ...COMMITMENT, transactionHash }));
         await readCommitFundingLegs({ client, orderCommitted, coordinator: HUB, concurrency: 0 });
         expect(most).toBe(1);
     });
@@ -380,7 +361,7 @@ describe("discoverCommitFundingLegs — the coordinator is read from each receip
         topics: log.topics.map((t) => t.replace(lower(HUB).slice(2), lower(OTHER_HUB).slice(2)) as Hex),
         transactionHash: TX2,
     }));
-    const commit = (transactionHash: Hex) => ({ buyer: BUYER, seller: SELLER, token: DENOM, transactionHash });
+    const commit = (transactionHash: Hex) => ({ ...COMMITMENT, transactionHash });
 
     /** A node holding `receipts`, on which each of `coordinators` answers
      *  `permit2()` and `router()` and every other address reverts. */

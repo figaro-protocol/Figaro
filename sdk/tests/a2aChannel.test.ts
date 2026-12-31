@@ -29,7 +29,7 @@ import { deserializeCommitmentPayload, serializeCommitmentPayload } from "../src
 import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
-import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, sellerDidDocument, withSellerServer } from "./offerHandshake.js";
+import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, sellerDidDocument, SELLER_DID, withSellerServer, refused, recordingFetch, replying } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, DEPLOYMENT } from "./parties.js";
 
 describe("the A2A envelope codec", () => {
@@ -54,7 +54,7 @@ describe("the A2A envelope codec", () => {
             jsonrpc: "2.0", id: 1, method: "message/send",
             params: { message: { role: "user", parts: [{ kind: "data", data: { not: "an envelope" } }], messageId: "m", kind: "message" } },
         }));
-        expect(out.answer).toEqual({ outcome: "refused", refusal: "malformed" });
+        expect(out.answer).toEqual(refused("malformed"));
         expect(JSON.parse(out.body).error.code).toBe(-32602);
     });
 });
@@ -117,7 +117,7 @@ describe("A2aChannel + didWebEndpointResolver", () => {
                 return fetch(input, init);
             }) as typeof fetch;
             const channel = new A2aChannel({
-                resolveEndpoint: didWebEndpointResolver(() => "did:web:seller.example.com", {
+                resolveEndpoint: didWebEndpointResolver(() => SELLER_DID, {
                     serviceType: "A2AEndpoint", chainId: CHAIN_ID, fetchFn: didFetch,
                 }),
                 fetchFn: didFetch,
@@ -138,18 +138,18 @@ describe("A2aChannel + didWebEndpointResolver", () => {
 describe("the A2A channel — the edges of each check", () => {
     /** The bytes the responder and the channel allow around an offer. */
     const CEILING = MAX_OFFER_WIRE_BYTES + 4096;
-    const MALFORMED = { outcome: "refused", refusal: "malformed" };
+    const MALFORMED = refused("malformed");
     const EXPECTED = "expected message/send with a message param";
     const textMessage = { role: "user", parts: [{ kind: "text", text: "hello" }], messageId: "m", kind: "message" };
     const respond = makeA2aOfferResponder(sellerHandler, SEALED_ANSWER);
+    /** A responder whose answer is a rejection as soon as its handler runs. */
+    const unrun = makeA2aOfferResponder(async () => { throw new Error("the handler ran"); }, SEALED_ANSWER);
     const ask = async (request: unknown, responder = respond) => {
         const out = await responder(typeof request === "string" ? request : JSON.stringify(request));
         return { status: out.status, body: JSON.parse(out.body), answer: out.answer };
     };
     const error = (id: unknown, code: number, message: string, answer: unknown) =>
         ({ status: 200, body: { jsonrpc: "2.0", id, error: { code, message } }, answer });
-    /** A fetch that answers every request with one body. */
-    const replying = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch;
     const channelOver = (fetchFn: typeof fetch) =>
         new A2aChannel({ resolveEndpoint: async () => "https://seller.example.com/a2a", fetchFn, nextId: () => "corr-1", ...SEALED_SEND });
     const decline = (pad = "") => JSON.stringify({ jsonrpc: "2.0", id: "corr-1", result: { ...textMessage, role: "agent", parts: [{ kind: "text", text: pad }] } });
@@ -177,13 +177,13 @@ describe("the A2A channel — the edges of each check", () => {
     });
 
     it("refuses a request one character past the ceiling before parsing it, and parses one at the ceiling", async () => {
-        expect(await ask("x".repeat(CEILING + 1))).toEqual(error(null, -32602, "offer refused: too-large", { outcome: "refused", refusal: "too-large" }));
+        expect(await ask("x".repeat(CEILING + 1))).toEqual(error(null, -32602, "offer refused: too-large", refused("too-large")));
         expect(await ask("x".repeat(CEILING))).toEqual(error(null, -32700, "request is not JSON", MALFORMED));
     });
 
     it("refuses a JSON value that is no request object, with no id", async () => {
         for (const value of [[], "text", 7, null]) {
-            expect(await ask(JSON.stringify(value))).toEqual(error(null, -32602, EXPECTED, MALFORMED));
+            expect(await ask(JSON.stringify(value), unrun)).toEqual(error(null, -32602, EXPECTED, MALFORMED));
         }
     });
 
@@ -202,8 +202,10 @@ describe("the A2A channel — the edges of each check", () => {
         }
     });
 
-    it("refuses a message that is null, and parts that are no objects, without reading a field of them", async () => {
-        const withMessage = (message: unknown) => ask({ jsonrpc: "2.0", id: 1, method: "message/send", params: { message } });
+    it("refuses params and a message that are null, and parts that are no objects, without reading a field of them", async () => {
+        const withParams = (params: unknown) => ask({ jsonrpc: "2.0", id: 1, method: "message/send", params }, unrun);
+        const withMessage = (message: unknown) => withParams({ message });
+        expect(await withParams(null)).toEqual(error(1, -32602, EXPECTED, MALFORMED));
         expect(await withMessage(null)).toEqual(error(1, -32602, EXPECTED, MALFORMED));
         for (const part of [7, true, "text", null]) {
             expect(await withMessage({ ...textMessage, parts: [part] })).toEqual(error(1, -32602, EXPECTED, MALFORMED));
@@ -218,34 +220,27 @@ describe("the A2A channel — the edges of each check", () => {
     it("gives an offer past the carrier's ceiling the invalid-params code, and every refusal to open the rejected code", async () => {
         const request = (data: unknown) => ({ jsonrpc: "2.0", id: 9, method: "message/send", params: { message: { ...textMessage, parts: [{ kind: "data", data }] } } });
         const tooLarge = await ask(request({ pad: "x".repeat(MAX_OFFER_WIRE_BYTES) }));
-        expect(tooLarge).toEqual(error(9, -32602, "offer refused: too-large", { outcome: "refused", refusal: "too-large" }));
+        expect(tooLarge).toEqual(error(9, -32602, "offer refused: too-large", refused("too-large")));
 
         const { wire } = await prepareOffer(SELLER.address, await buildOffer(), SEALED_SEND);
         const sealed = request(JSON.parse(wire));
         const otherKey = makeA2aOfferResponder(sellerHandler, {
             ...SEALED_ANSWER, sealing: { ...SEALED_ANSWER.sealing!, sealingPrivateKeyHex: generateOrderKeypair().privateKeyHex },
         });
-        expect(await ask(sealed, otherKey)).toEqual(error(9, -32002, "offer refused: cannot-open", { outcome: "refused", refusal: "cannot-open" }));
+        expect(await ask(sealed, otherKey)).toEqual(error(9, -32002, "offer refused: cannot-open", refused("cannot-open")));
         const otherAddress = makeA2aOfferResponder(sellerHandler, {
             ...SEALED_ANSWER, sealing: { ...SEALED_ANSWER.sealing!, address: BUYER.address },
         });
-        expect(await ask(sealed, otherAddress)).toEqual(error(9, -32002, "offer refused: wrong-recipient", { outcome: "refused", refusal: "wrong-recipient" }));
+        expect(await ask(sealed, otherAddress)).toEqual(error(9, -32002, "offer refused: wrong-recipient", refused("wrong-recipient")));
         const thrower: OfferHandler = async () => { throw new Error("no"); };
         expect(await ask(sealed, makeA2aOfferResponder(thrower, SEALED_ANSWER))).toEqual(error(9, -32002, "offer rejected", { outcome: "rejected", inbound: "sealed", reason: "no" }));
     });
 
     it("sends the offer as the user, and the responder answers as the agent under the request's id", async () => {
-        const seen: { request?: Record<string, never>; reply?: Record<string, never> } = {};
-        const fetchFn = (async (_url: string, init: { body: string }) => {
-            const out = await respond(init.body);
-            seen.request = JSON.parse(init.body);
-            seen.reply = JSON.parse(out.body);
-            return new Response(out.body, { status: out.status });
-        }) as unknown as typeof fetch;
+        const { recorded, fetchFn } = recordingFetch(() => respond);
         expect(await channelOver(fetchFn).sendOffer(SELLER.address, await buildOffer())).not.toBeNull();
-        const sent = (seen.request as never as { id: string; params: { message: Record<string, unknown> } });
+        const [sent, reply] = recorded.map((body) => JSON.parse(body));
         expect([sent.id, sent.params.message.role, sent.params.message.messageId]).toEqual(["corr-1", "user", "corr-1"]);
-        const reply = (seen.reply as never as { id: string; result: Record<string, unknown> });
         expect([reply.id, reply.result.role, reply.result.messageId]).toEqual(["corr-1", "agent", "corr-1-reply"]);
     });
 

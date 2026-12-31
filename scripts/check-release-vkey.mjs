@@ -25,10 +25,11 @@ import path from "node:path";
 import process from "node:process";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { isLowerBytes32Hex } from "./same-hex.mjs";
 
 export function classify(vkey, dir) {
     const key = String(vkey).toLowerCase();
-    if (!/^0x[0-9a-f]{64}$/.test(key)) throw new Error(`not a verification key: ${vkey}`);
+    if (!isLowerBytes32Hex(key)) throw new Error(`not a verification key: ${vkey}`);
     const records = fs
         .readdirSync(dir)
         .filter((f) => /^\d+\.json$/.test(f))

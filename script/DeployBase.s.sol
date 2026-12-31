@@ -20,8 +20,8 @@ import "../src/core/verifier/FigaroBatchVerifier.sol";
 /// @notice Holds, once, what every deploy script shares: the Core, the
 ///         registries, the batch verifier, the swap-router probe and the
 ///         coordinator. A chain's script adds its own parameters and its genuine
-///         differences only. No function here logs: each script prints its own
-///         lines, which the deploy wrappers parse, after the call that deployed
+///         differences only. No function that deploys logs: each script prints its
+///         own lines, which the deploy wrappers parse, after the call that deployed
 ///         what they name. test/script/DeployWiringTest.t.sol runs every script
 ///         and reads each parameter back against literals.
 abstract contract DeployBase is Script {
@@ -84,6 +84,21 @@ abstract contract DeployBase is Script {
     ///      entries).
     function _deployVerifier(address sp1Verifier, bytes32 vkey) internal {
         _batchVerifier = address(new FigaroBatchVerifier(sp1Verifier, vkey));
+    }
+
+    /// @dev The two values a real verifier is bound to, refused at zero. A
+    ///      script that deploys the verifier alone asks before its broadcast.
+    function _requireVerifierInputs(address sp1Verifier, bytes32 vkey) internal pure {
+        require(sp1Verifier != address(0), "SP1_VERIFIER not set");
+        require(vkey != bytes32(0), "SP1_PROGRAM_VKEY not set");
+    }
+
+    /// @dev The summary lines of a deployed swap coordinator, which the deploy
+    ///      wrappers parse.
+    function _logSwapSummary(address permit2, address router) internal view {
+        console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
+        console.log("  NEXT_PUBLIC_SWAP_ROUTER=", router);
+        console.log("  NEXT_PUBLIC_PERMIT2=", permit2);
     }
 
     // ── The signer ──────────────────────────────────────────────────
@@ -276,9 +291,10 @@ abstract contract DeployPublicStack is DeployBase {
         // VERIFIER_HASH() and refuses a gateway.
         // SP1_PROGRAM_VKEY: the guest program's verification key —
         // `SP1_VKEY_ONLY=1 cargo run -p figaro-prove-test --release`.
-        require(vm.envAddress("SP1_VERIFIER") != address(0), "SP1_VERIFIER not set");
-        require(vm.envBytes32("SP1_PROGRAM_VKEY") != bytes32(0), "SP1_PROGRAM_VKEY not set");
-        _deployVerifier(vm.envAddress("SP1_VERIFIER"), vm.envBytes32("SP1_PROGRAM_VKEY"));
+        address sp1Verifier = vm.envAddress("SP1_VERIFIER");
+        bytes32 vkey = vm.envBytes32("SP1_PROGRAM_VKEY");
+        _requireVerifierInputs(sp1Verifier, vkey);
+        _deployVerifier(sp1Verifier, vkey);
         console.log("FigaroBatchVerifier:    ", _batchVerifier);
     }
 
@@ -289,11 +305,7 @@ abstract contract DeployPublicStack is DeployBase {
         console.log("Set these in your .env:");
         console.log("  NEXT_PUBLIC_FIGARO_CORE=              ", _core);
         console.log("  NEXT_PUBLIC_ATTESTATION_COORDINATOR=  ", _attestation);
-        if (router != address(0)) {
-            console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
-            console.log("  NEXT_PUBLIC_SWAP_ROUTER=", router);
-            console.log("  NEXT_PUBLIC_PERMIT2=", permit2);
-        }
+        if (router != address(0)) _logSwapSummary(permit2, router);
         console.log("  NEXT_PUBLIC_KEY_REGISTRY=             ", _keys);
         console.log("  NEXT_PUBLIC_MEMBERS_REGISTRY=       ", _members);
         console.log("  NEXT_PUBLIC_BATCH_VERIFIER=           ", _batchVerifier);

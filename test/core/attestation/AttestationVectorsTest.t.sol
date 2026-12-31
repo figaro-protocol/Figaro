@@ -8,6 +8,7 @@ import "src/core/attestation/AttestationCoordinator.sol";
 import "src/mocks/MockPermitToken.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title AttestationVectorsTest — the attestation lock between the
 ///        coordinator and the batch path
@@ -48,7 +49,7 @@ contract AttestationVectorsTest is FigaroCoreFixture {
 
         keys[0] = keccak256('{"clauseId":"vector-clause-a","version":1}');
         keys[1] = keccak256('{"clauseId":"vector-clause-b","version":1}');
-        keys[2] = keccak256("figaro-agreement-provenance");
+        keys[2] = TestConstants.PROVENANCE_LEAF_KEY;
         dataHashes[0] = keccak256('{"a":1}');
         dataHashes[1] = keccak256('{"b":2}');
         dataHashes[2] = keccak256("the provenance leaf's bytes");

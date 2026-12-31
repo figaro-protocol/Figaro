@@ -51,10 +51,10 @@
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { keccak256, type Hex } from 'viem';
 import {
-    publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner,
-    publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText, checkoutField,
+    keyOf, primeRegisteredClauseSpecs, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, 
+    publishSealingKeys, mockBusMessageTypes, onboardSeller, checkoutField,
     registryClause,
-    drawerClause,
+    pinnedAgreement, keptWitnessEntries, KEPT_WITNESS_PREFIX, publishSingleOrderDesign, composeClause,
 } from './devnet-helpers';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -63,16 +63,9 @@ import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, 
 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
-function keptEntryAt(page: Page, holder: string, contentRef: string): Promise<string | null> {
-    return page.evaluate(({ owner, suffix }) => {
-        for (let i = 0; i < window.localStorage.length; i++) {
-            const key = window.localStorage.key(i)!;
-            if (key.startsWith('figaro-kept-witness-content:') && key.toLowerCase().includes(owner) && key.endsWith(suffix)) {
-                return window.localStorage.getItem(key);
-            }
-        }
-        return null;
-    }, { owner: holder.toLowerCase(), suffix: contentRef });
+async function keptEntryAt(page: Page, holder: string, contentRef: string): Promise<string | null> {
+    const kept = Object.entries(await keptWitnessEntries(page, `${KEPT_WITNESS_PREFIX}:`));
+    return kept.find(([key]) => key.toLowerCase().includes(holder.toLowerCase()) && key.endsWith(contentRef))?.[1] ?? null;
 }
 
 
@@ -114,26 +107,19 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // ── COMPOSE-OR-ADOPT: author the digital-deliverable process design on the
         //    real canvas; identity is the composition, so a re-run adopts the
         //    anchored slug the Review screen names. ──
-        await openFreshDesigner(page);
-        await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
-        // The designer composes the commerce clause, as any clause.
-        await composeCommerceOn(page);
-        const checkbox = await drawerClause(page, TARGET_CLAUSE, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`);
-        await checkbox.check();
         // The composition IS the freelancer reference (process-designs/freelancer.json):
-        // content-handoff + geolocation. Identity is the
+        // commerce, content-handoff and geolocation. Identity is the
         // composition, so publishing collapses onto the reference's anchor —
         // this spec is the freelancer reference's named test
         // (process-designs/README.md).
-        await registryClause(page, keyOf('figaro-geolocation')).check();
-        const handle = await reviewDraft(page, {
+        const slug = await publishSingleOrderDesign(page, {
             name: 'Freelance deliverable',
             summary: 'A single-order digital hand-off: the artifact travels the encrypted channel.',
             description: 'Composes the content hand-off clause; the deliverable is counterparty-private and completion-evidenced by content hash.',
+        }, async () => {
+            await composeClause(page, TARGET_CLAUSE, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`);
+            await registryClause(page, keyOf('figaro-geolocation')).check();
         });
-
-        const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── BIND: the member onboards through the REAL wizard and binds
         //    exactly this process design. ──
@@ -207,8 +193,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // committed checkoutHash) carries the seller's locality as the
         // geolocation origin — the offer wrote the value that was signed.
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreement = JSON.parse(await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER])) as { clauses: { clause: string; data: Record<string, unknown> }[] };
-        const geolocation = agreement.clauses.find((sec) => sec.clause.toLowerCase() === keyOf('figaro-geolocation'));
+        const geolocation = (await pinnedAgreement(page, checkoutHash, [BUYER, SELLER])).leaf(keyOf('figaro-geolocation'));
         expect(geolocation?.data.origin, "the committed origin is the seller's declared locality").toBe(SELLER_GEOHASH);
 
         // ── CEREMONY, buyer side: the declared interaction mounts on the

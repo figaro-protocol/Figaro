@@ -43,6 +43,15 @@ export function madeUpCommitted(over: Partial<OrderCommittedEvent> = {}): OrderC
     };
 }
 
+/** The decoded events that resolve a process of one order in block 2: the
+ *  order's payouts, and the process's own event under the tests' buyer. */
+export function oneOrderResolved(processId: Hex, orderHash: Hex, sellerPayout: bigint, buyerPayout: bigint): Pick<CoreEvents, "orderResolved" | "processResolved"> {
+    return {
+        orderResolved: [{ orderHash, processId, sellerPayout, buyerPayout, blockNumber: 2 }],
+        processResolved: [{ processId, buyer: BUYER, orderCount: 1n, blockNumber: 2 }],
+    };
+}
+
 /** Where a log stands: its emitter, its block, and its place in the block. */
 export interface LogPlace {
     address: Address;
@@ -51,11 +60,11 @@ export interface LogPlace {
     transactionHash?: Hex;
 }
 
-/** The `{ address, topics, data }` of one of the Core's events. `args` holds
- *  every input of the event by its name in `CORE_ABI`. */
-export function encodeCoreEvent(address: Address, eventName: string, args: Record<string, unknown>): { address: Address; topics: Hex[]; data: Hex } {
-    const event = (CORE_ABI as Abi).find((i): i is AbiEvent => i.type === "event" && i.name === eventName);
-    if (!event) throw new Error(`CORE_ABI has no event ${eventName}`);
+/** The `{ address, topics, data }` of an event `abi` declares. `args` holds
+ *  every input of the event by its name there. */
+export function encodeEvent(abi: Abi, address: Address, eventName: string, args: Record<string, unknown>): { address: Address; topics: Hex[]; data: Hex } {
+    const event = abi.find((i): i is AbiEvent => i.type === "event" && i.name === eventName);
+    if (!event) throw new Error(`the ABI has no event ${eventName}`);
     const missing = event.inputs.filter((i) => !(i.name! in args)).map((i) => i.name);
     if (missing.length > 0) throw new Error(`${eventName}: no value for ${missing.join(", ")}`);
     const unindexed = event.inputs.filter((i) => !i.indexed);
@@ -66,24 +75,27 @@ export function encodeCoreEvent(address: Address, eventName: string, args: Recor
     };
 }
 
+/** `encodeEvent` of one of the Core's events. */
+export const encodeCoreEvent = (address: Address, eventName: string, args: Record<string, unknown>) =>
+    encodeEvent(CORE_ABI as Abi, address, eventName, args);
+
 function coreLog(at: LogPlace, eventName: string, args: Record<string, unknown>): Log {
     const { address, ...place } = at;
     return { logIndex: 0, ...place, ...encodeCoreEvent(address, eventName, args) } as unknown as Log;
 }
 
+/** What an `OrderCommitted` log carries beside the order and its process, unless the test gives its own. */
+export const LOGGED_ORDER = {
+    buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n, checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n,
+};
+
 /** An `OrderCommitted` log. The order and its process are named; every other
- *  field has the value below unless the test gives its own. */
+ *  field has its value in `LOGGED_ORDER` unless the test gives its own. */
 export function orderCommittedLog(
     at: LogPlace,
-    order: { orderHash: Hex; processId: Hex } & Partial<{
-        buyer: Address; seller: Address; token: Address; payment: bigint; runningTotal: bigint;
-        checkoutHash: Hex; salt: bigint; commitDeadline: bigint;
-    }>,
+    order: { orderHash: Hex; processId: Hex } & Partial<typeof LOGGED_ORDER>,
 ): Log {
-    return coreLog(at, "OrderCommitted", {
-        buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n,
-        checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n, ...order,
-    });
+    return coreLog(at, "OrderCommitted", { ...LOGGED_ORDER, ...order });
 }
 
 /** An `OrderResolved` log. */

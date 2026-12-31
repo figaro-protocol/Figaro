@@ -23,7 +23,7 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { composedClauseChip, publishProbeProcessDesign } from './probeProcessDesign';
-import { discoverAnchoredProcessDesigns, readKeyBinding, reviewDraft, reviewedProcessDesignHash } from './devnet-helpers';
+import { readKeyBinding, reviewDraft, reviewedProcessDesignHash, anchoredProcessDesign, expectNoEmptyNodes, expectAlreadyAnchored } from './devnet-helpers';
 import { PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
 import { deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 
@@ -40,8 +40,7 @@ test.describe('Process design read-only inspector — /view?slug= (devnet)', () 
         const { slug, name, clauseKey } = await publishProbeProcessDesign(page);
 
         // ── The publish actually anchored, read back out-of-band ─────
-        const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
-        expect(anchored, 'the published probe process design is anchored on the list of keys under the process design kind').toBe(true);
+        await anchoredProcessDesign(slug, 'the published probe process design is anchored on the list of keys under the process design kind');
 
         // ── Inspect the published process design read-only ─────────────────
         // The publish flow deleted the local draft, so /view/<slug> resolves from
@@ -63,10 +62,7 @@ test.describe('Process design read-only inspector — /view?slug= (devnet)', () 
             composedClauseChip(page, clauseKey),
             'the published node states the composed clause',
         ).toHaveCount(1, { timeout: 30000 });
-        await expect(
-            page.locator('[data-testid^="node-clauses-empty-"]'),
-            'a published order carrying terms never reads as termless',
-        ).toHaveCount(0);
+        await expectNoEmptyNodes(page, 'a published order carrying terms never reads as termless');
         // Published process designs offer Fork; drafts offer Edit.
         await expect(page.getByTestId('view-fork-button')).toBeVisible();
         await expect(page.getByTestId('view-edit-button')).toHaveCount(0);
@@ -99,10 +95,7 @@ test.describe('Process design read-only inspector — /view?slug= (devnet)', () 
         expect(registeredBy.toLowerCase(), 'anchored by the publishing wallet').toBe(ANVIL_ACCOUNTS[0].toLowerCase());
         // The reaction in the UI: the Review screen names the anchored slug and
         // closes the publish button.
-        await expect(page.getByTestId('review-already-anchored'), 'the Review screen says the composition is anchored')
-            .toContainText(slug, { timeout: 30000 });
-        await expect(page.getByTestId('review-confirm-publish'), 'publish is closed for an anchored composition')
-            .toBeDisabled();
+        expect(await expectAlreadyAnchored(page), 'the Review screen names the published slug').toBe(slug);
     });
 
     test('a slug that is neither a draft nor on-chain shows the not-found error', async ({ page }) => {

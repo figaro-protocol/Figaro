@@ -30,8 +30,8 @@ import { test, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
-    sellerProcessDesignRows,
+    latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
+    sellerProcessDesignRows, anchoredProcessDesign, wizardNext, waitForMembersReady, checkDesignRow, publishProfile, draftCarries,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { seedOneItemSeller } from './devnet-steps';
@@ -46,18 +46,14 @@ interface CatalogDoc { items: Array<{ id: string; name: string; price: string }>
  *  reference, one item. Returns the baseline item's name. */
 async function seedBaseline(runTag: string): Promise<{ itemName: string; slug: string }> {
     const slug = referenceProcessDesignSlug('pos.json');
-    expect(
-        (await discoverAnchoredProcessDesigns()).some((a) => a.slug === slug),
-        'the pos reference (process-designs/pos.json) is anchored — run populate-test-data',
-    ).toBe(true);
+    const { processDesignHash } = await anchoredProcessDesign(slug, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data');
     const itemName = `Baseline loaf ${runTag}`;
     await seedOneItemSeller(WIZARD_KEY, {
         name: WIZARD_NAME,
         description: 'Seeded by members-wizard-catalog.devnet.spec.ts',
         item: { id: `baseline-${runTag}`, name: itemName, description: 'The seeded baseline item.', price: '1', category: 'retail', image: '🧾' },
-        symbol: 'MOCK',
         bindingId: 'wizard-catalog',
-        processDesignHash: referenceProcessDesignHash('pos.json'),
+        processDesignHash,
     });
     return { itemName, slug };
 }
@@ -91,12 +87,10 @@ async function expectedProcessDesignOrder(): Promise<string[]> {
 
 /** The slugs the Process designs step lists right now, top to bottom. */
 async function listedProcessDesignSlugs(page: Page): Promise<string[]> {
-    const testids = await page.locator('[data-testid^="seller-process-design-row-"]')
+    const testids = await sellerProcessDesignRows(page)
         .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-testid') ?? ''));
     return testids.map((id) => id.slice('seller-process-design-row-'.length));
 }
-
-const next = (page: Page) => page.getByRole('button', { name: /^Next/ });
 
 /** On the open Identity step, the wizard wallet's name and token, then on to the process designs. */
 async function enterIdentity(page: Page): Promise<void> {
@@ -104,8 +98,7 @@ async function enterIdentity(page: Page): Promise<void> {
     await page.locator('#profile-name').fill(WIZARD_NAME);
     await page.getByRole('button', { name: /\+ MOCK$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await next(page).click();
-    await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
+    await wizardNext(page, 'processes', 30_000);
 }
 
 /** Walk the wizard from Identity to the Catalog step as the wizard wallet.
@@ -114,34 +107,21 @@ async function enterIdentity(page: Page): Promise<void> {
  *  binding are entered again. */
 async function walkToCatalog(page: Page, slug: string): Promise<void> {
     await gotoAsWallet(page, WIZARD, '/members/manage?e2e=devnet');
-    await page.waitForFunction(
-        () => (document.body.textContent || '').includes('View public profile')
-            || window.location.pathname.startsWith('/members/identity'),
-        null, { timeout: 60_000 },
-    );
+    await waitForMembersReady(page);
     await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
     await enterIdentity(page);
 
-    const row = page.getByTestId(`seller-process-design-row-${slug}`);
-    await row.waitFor({ state: 'visible', timeout: 30_000 });
-    await row.locator('input[type="checkbox"]').first().check();
-    await next(page).click();
-    await expect(page).toHaveURL(/\/members\/buyer/, { timeout: 30_000 });
-    await next(page).click();
-    await expect(page).toHaveURL(/\/members\/catalog/, { timeout: 30_000 });
+    await checkDesignRow(page, slug);
+    await wizardNext(page, 'buyer', 30_000);
+    await wizardNext(page, 'catalog', 30_000);
 }
 
 /** Catalog → Review → publish. Resolves on the receipt heading. */
 async function publishFromCatalog(page: Page): Promise<void> {
-    await next(page).click();
-    await expect(page).toHaveURL(/\/members\/agents/, { timeout: 30_000 });
-    await next(page).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/, { timeout: 30_000 });
-    await next(page).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 90_000 });
-    await page.getByTestId('review-confirm-publish').click();
-    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
-        .toBeVisible({ timeout: 60_000 });
+    await wizardNext(page, 'agents', 30_000);
+    await wizardNext(page, 'endpoints', 30_000);
+    await wizardNext(page, 'review', 90_000);
+    await publishProfile(page);
 }
 
 test.describe('member wizard — catalog and process designs steps (devnet)', () => {
@@ -244,10 +224,7 @@ test.describe('member wizard — catalog and process designs steps (devnet)', ()
 
         // A reload restores the draft and the same order. The draft's binding
         // names the process design by its full process design hash.
-        await page.waitForFunction(
-            (needle) => Object.keys(window.localStorage).some((k) => (window.localStorage.getItem(k) ?? '').includes(needle)),
-            referenceProcessDesignHash('pos.json'), { timeout: 15_000 },
-        );
+        await draftCarries(page, referenceProcessDesignHash('pos.json'));
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(rows).toHaveCount(expected.length, { timeout: 30_000 });
         await expect(page.getByTestId(`seller-process-design-row-${slug}`).locator('input[type="checkbox"]').first())

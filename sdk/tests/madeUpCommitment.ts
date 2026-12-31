@@ -5,9 +5,10 @@
  *
  * A test that pins a hash reads a frozen vector, never one of these.
  */
+import { computeCheckoutHash, type Agreement, type AgreementClause } from "../src/agreement.js";
 import type { Commitment } from "../src/types.js";
 import { word } from "./hex.js";
-import { BUYER, SELLER, TOKEN } from "./parties.js";
+import { BUYER, SELLER, TOKEN, DEADLINE } from "./parties.js";
 
 type Address = `0x${string}`;
 type Hex = `0x${string}`;
@@ -27,6 +28,20 @@ export function madeUpCommitment(over: Partial<Commitment> = {}): Commitment {
         ...over,
     };
 }
+
+/** The agreement's root, or a zero word when the agreement does not hash: what
+ *  a commitment a test hands a gate names. */
+export function rootOrZero(agreement: Agreement): Hex {
+    try {
+        return computeCheckoutHash(agreement);
+    } catch {
+        return word(0);
+    }
+}
+
+/** The entry `agreement` carries under the clause key `key`, in either letter case. */
+export const entryOf = (agreement: Agreement, key: Hex): AgreementClause =>
+    agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
 
 /** A frozen vector's commitment, each amount and number read from its decimal text. */
 export function commitmentOfVector(raw: Record<string, string>): Commitment {
@@ -69,8 +84,10 @@ export const FEE_ORDER: Commitment = {
     runningTotal: 100n,
     checkoutHash: `0x${"cc".repeat(32)}`,
     salt: 7n,
-    commitDeadline: 1_900_000_000n,
+    commitDeadline: DEADLINE,
 };
+/** What `shares` come to together. */
+export const totalOf = (shares: readonly { value: bigint | string }[]) => shares.reduce((total, s) => total + BigInt(s.value), 0n);
 export const FEE_DESIGNER = addr("d1");
 export const FEE_DAO = addr("da");
 export const FEE_SIG = `0x${"ab".repeat(65)}` as Hex;

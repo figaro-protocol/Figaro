@@ -46,8 +46,7 @@ import { takeFlag } from "./cli-args.mjs";
 import { maskImmutables, splitMetadata } from "../sdk/src/releaseCode.ts";
 import { artifactFiles, CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
-
-const BYTES32 = /^0x[0-9a-f]{64}$/;
+import { isLowerBytes32Hex } from "./same-hex.mjs";
 
 /** AST id → { name, declaredIn, source } for every variable any artifact's AST
  *  declares. One id that two artifacts declare differently is a refusal: the
@@ -135,7 +134,7 @@ export function releaseCode({ repo, release, artifactsDir, guestKey = null, chec
         problems.push(`the checkout does not build what ${release || "(no revision)"} builds:`, ...revision.problems);
         return { problems, notes };
     }
-    if (guestKey !== null && !BYTES32.test(guestKey)) {
+    if (guestKey !== null && !isLowerBytes32Hex(guestKey)) {
         problems.push(`--guest-key must be 32 bytes of lowercase hex, not "${guestKey}"`);
         return { problems, notes };
     }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith } from "../specFixtures.js";
+import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith, OPEN_FIELD } from "../specFixtures.js";
+import { word } from "../hex.js";
 
 describe("parseClauseSpec — meta-clause validation", () => {
     it("accepts a minimal valid spec", () => {
@@ -294,8 +295,6 @@ describe("parseClauseSpec — meta-clause validation", () => {
 
 /** The blinding field a private set declares: the shape rule R1 names. */
 
-const SECRET = { name: "secret", type: "string", required: true, disposition: "private" } as const;
-const OPEN = { name: "open", type: "string", required: true } as const;
 
 const refusedAt = (raw: unknown, path: string, message: RegExp): void => {
     const result = parseClauseSpec(raw);
@@ -310,7 +309,7 @@ const refusedAt = (raw: unknown, path: string, message: RegExp): void => {
 
 describe("parseClauseSpec — the blinding field of a private set", () => {
     it("parses a private set that declares exactly one blinding field, and keeps the attribute", () => {
-        const result = parseClauseSpec(rawSpecWith([SECRET, BLINDING_FIELD]));
+        const result = parseClauseSpec(rawSpecWith([SECRET_FIELD, BLINDING_FIELD]));
         expect(result.ok).toBe(true);
         const { fields } = narrow(result, "ok", true).spec;
         expect(fields.find((f) => f.name === "blinding")?.blinding).toBe(true);
@@ -318,16 +317,16 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
     });
 
     it("refuses a private set that declares no blinding field", () => {
-        refusedAt(rawSpecWith([SECRET]), "$.fields", /exactly one blinding field/);
+        refusedAt(rawSpecWith([SECRET_FIELD]), "$.fields", /exactly one blinding field/);
     });
 
     it("refuses a private set that declares two blinding fields", () => {
-        refusedAt(rawSpecWith([SECRET, BLINDING_FIELD, { ...BLINDING_FIELD, name: "blinding2" }]), "$.fields", /exactly one blinding field/);
+        refusedAt(rawSpecWith([SECRET_FIELD, BLINDING_FIELD, { ...BLINDING_FIELD, name: "blinding2" }]), "$.fields", /exactly one blinding field/);
     });
 
     it("refuses a blinding field in a set that declares no other private field", () => {
         refusedAt(rawSpecWith([BLINDING_FIELD]), "$.fields", /no private field/);
-        refusedAt(rawSpecWith([OPEN, BLINDING_FIELD]), "$.fields", /no private field/);
+        refusedAt(rawSpecWith([OPEN_FIELD, BLINDING_FIELD]), "$.fields", /no private field/);
     });
 
     it("refuses a blinding field with a default, not required, or of another type, format or disposition", () => {
@@ -340,44 +339,44 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
             [{ ...BLINDING_FIELD, disposition: "public" }, "disposition"],
         ];
         for (const [field, key] of cases) {
-            refusedAt(rawSpecWith([SECRET, field]), `$.fields[1].${key}`, /blinding field/);
+            refusedAt(rawSpecWith([SECRET_FIELD, field]), `$.fields[1].${key}`, /blinding field/);
         }
     });
 
     it("refuses a blinding attribute that is not true", () => {
-        refusedAt(rawSpecWith([SECRET, BLINDING_FIELD, { ...OPEN, name: "x", disposition: "private", blinding: false }]), "$.fields[2].blinding", /true/);
-        refusedAt(rawSpecWith([SECRET, { ...BLINDING_FIELD, blinding: "yes" }]), "$.fields[1].blinding", /true/);
+        refusedAt(rawSpecWith([SECRET_FIELD, BLINDING_FIELD, { ...OPEN_FIELD, name: "x", disposition: "private", blinding: false }]), "$.fields[2].blinding", /true/);
+        refusedAt(rawSpecWith([SECRET_FIELD, { ...BLINDING_FIELD, blinding: "yes" }]), "$.fields[1].blinding", /true/);
     });
 
     it("refuses a blinding field nested below the top level of its set", () => {
         const nested = { name: "inner", type: "object", required: true, disposition: "private", fields: [BLINDING_FIELD] };
-        refusedAt(rawSpecWith([SECRET, BLINDING_FIELD, nested]), "$.fields[2].fields[0].blinding", /top-level field/);
+        refusedAt(rawSpecWith([SECRET_FIELD, BLINDING_FIELD, nested]), "$.fields[2].fields[0].blinding", /top-level field/);
         const item = { name: "list", type: "array", required: true, disposition: "private", items: { ...BLINDING_FIELD } };
-        refusedAt(rawSpecWith([SECRET, BLINDING_FIELD, item]), "$.fields[2].items.blinding", /top-level field/);
+        refusedAt(rawSpecWith([SECRET_FIELD, BLINDING_FIELD, item]), "$.fields[2].items.blinding", /top-level field/);
     });
 
     it("refuses a private stage set that declares no blinding field, and parses one that declares it", () => {
-        refusedAt(rawSpecWith([OPEN], { "1": [SECRET] }), "$.stages.1", /exactly one blinding field/);
-        const ok = parseClauseSpec(rawSpecWith([OPEN], { "1": [SECRET, BLINDING_FIELD] }));
+        refusedAt(rawSpecWith([OPEN_FIELD], { "1": [SECRET_FIELD] }), "$.stages.1", /exactly one blinding field/);
+        const ok = parseClauseSpec(rawSpecWith([OPEN_FIELD], { "1": [SECRET_FIELD, BLINDING_FIELD] }));
         expect(ok.ok).toBe(true);
         expect(narrow(ok, "ok", true).spec.stages?.[1]?.some((f) => f.blinding === true)).toBe(true);
     });
 
     it("refuses a stage set that mixes public and private fields, as it refuses the top-level set", () => {
-        refusedAt(rawSpecWith([OPEN], { "2": [OPEN, SECRET, BLINDING_FIELD] }), "$.stages.2", /mix public and private/);
+        refusedAt(rawSpecWith([OPEN_FIELD], { "2": [OPEN_FIELD, SECRET_FIELD, BLINDING_FIELD] }), "$.stages.2", /mix public and private/);
     });
 
     it("refuses a blinding field in a public stage set", () => {
-        refusedAt(rawSpecWith([OPEN], { "1": [BLINDING_FIELD] }), "$.stages.1", /no private field/);
+        refusedAt(rawSpecWith([OPEN_FIELD], { "1": [BLINDING_FIELD] }), "$.stages.1", /no private field/);
     });
 
     it("parses a public spec unchanged: no field gains a blinding attribute", () => {
-        const raw = rawSpecWith([OPEN, { name: "n", type: "integer", required: false }], { "1": [OPEN] });
+        const raw = rawSpecWith([OPEN_FIELD, { name: "n", type: "integer", required: false }], { "1": [OPEN_FIELD] });
         const result = parseClauseSpec(raw);
         expect(result.ok).toBe(true);
         const { spec } = narrow(result, "ok", true);
         expect(spec.fields).toEqual(raw.fields);
-        expect(spec.stages?.[1]).toEqual([OPEN]);
+        expect(spec.stages?.[1]).toEqual([OPEN_FIELD]);
     });
 });
 
@@ -526,7 +525,7 @@ describe("fieldSetRuleErrors over a set built by hand", () => {
     it("names each broken rule of a blinding field's shape at the field's own path", () => {
         expect(fieldSetRuleErrors([secret, blinding], "$.fields")).toEqual([]);
         const paths = (change: Partial<FieldSpec>) => fieldSetRuleErrors([secret, { ...blinding, ...change } as FieldSpec], "$.fields").map((e) => e.path);
-        expect(paths({ default: `0x${"00".repeat(32)}` })).toEqual(["$.fields[1].default"]);
+        expect(paths({ default: word(0) })).toEqual(["$.fields[1].default"]);
         expect(paths({ required: false })).toEqual(["$.fields[1].required"]);
         expect(paths({ format: "address-hex" })).toEqual(["$.fields[1].format"]);
         expect(paths({ type: "boolean" } as Partial<FieldSpec>)).toEqual(["$.fields[1].type"]);

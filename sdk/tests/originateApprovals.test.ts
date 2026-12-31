@@ -6,15 +6,16 @@
 import { describe, it, expect } from "vitest";
 import { maxUint256, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { buildBuyerOffer, buildChainOffers, counterSignOffer, makeSellerOfferHandler, originateChain, originateProcess, type ChainNodeSpec, type OfferPolicy } from "../src/agent/originate.js";
+import { buildBuyerOffer, buildChainOffers, counterSignOffer, makeSellerOfferHandler, originateChain, originateProcess, type ChainNodeSpec } from "../src/agent/originate.js";
 import { InProcessChannel, type CommitmentPayload } from "../src/agent/coordination.js";
 import { MULTICALL3_ADDRESS } from "../src/orderFee.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { FEE_DAO } from "./madeUpCommitment.js";
-import { BUYER, CTX, DEADLINE, buyerW, walletOf } from "./offerHandshake.js";
+import { BUYER, COMMERCE_DESIGN as single, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, walletOf } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, TOKEN } from "./parties.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
+import { word } from "./hex.js";
 
 const S0 = privateKeyToAccount(ANVIL_KEYS[1]);
 const S1 = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -25,7 +26,6 @@ const design = hydrateAuthored({
         { id: "agreement-2", clauses: { [keyOf("figaro-merchant-process")]: {} }, follows: ["agreement-0"] },
     ],
 });
-const single = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }] });
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-courier-process", "figaro-merchant-process"]);
 const meal = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "m", name: "Meal", quantity: 1, unitPrice: "1000" }] } };
 const nodes: ChainNodeSpec[] = [
@@ -33,7 +33,6 @@ const nodes: ChainNodeSpec[] = [
     { nodeId: "agreement-1", seller: S1.address, payment: 500n },
     { nodeId: "agreement-2", seller: S1.address, payment: 300n },
 ];
-const policy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
 const ADDRESSES = { core: CORE, daoTreasury: FEE_DAO } as Parameters<typeof originateProcess>[2];
 
 /** Every seller counter-signs, and approves nothing: the buyer's side is under test. */
@@ -97,7 +96,7 @@ function standIn(opts: {
         ...party,
         writeContract: async (a: { address: Address; functionName: string; args: readonly unknown[] }) => {
             const n = sent.length;
-            const hash = `0x${(n + 1).toString(16).padStart(64, "0")}` as Hex;
+            const hash = word(n + 1);
             const approval = a.functionName === "approve";
             const record: Sent = { to: a.address, functionName: a.functionName, ...(approval ? { value: a.args[1] as bigint } : {}) };
             sent.push(record);
@@ -125,7 +124,7 @@ describe("the buyer's approval of its bond", () => {
         const out = await originateProcess(wallet, publicClient, ADDRESSES, one);
         expect(approvals(sent)).toEqual([2000n]);
         expect(sent.map((s) => s.to)).toEqual([TOKEN, MULTICALL3_ADDRESS]);
-        expect(out?.hash).toBe(`0x${"2".padStart(64, "0")}`);
+        expect(out?.hash).toBe(word(2));
     });
 
     it("adds its bond to a standing allowance", async () => {

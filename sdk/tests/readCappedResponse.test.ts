@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import { readCappedResponseText } from "../src/agent/httpChannel.js";
 import { MAX_OFFER_WIRE_BYTES } from "../src/agent/sealedOffer.js";
 import { readCappedBytes } from "../src/cappedRead.js";
+import { slowly } from "./slowRelease.js";
+
+/** A response's headers: its declared length, or none. */
+const headers = (length?: number) => ({ get: (name: string) => (name.toLowerCase() === "content-length" && length !== undefined ? String(length) : null) });
 
 /**
  * Regression for the unbounded offer-endpoint read (frontend security audit
@@ -18,7 +22,7 @@ describe("readCappedResponseText", () => {
 
     it("rejects an over-declared Content-Length up front", async () => {
         const res = {
-            headers: { get: (k: string) => (k.toLowerCase() === "content-length" ? String(MAX_OFFER_WIRE_BYTES + 1) : null) },
+            headers: headers(MAX_OFFER_WIRE_BYTES + 1),
             text: async () => "should not be read",
         } as unknown as Response;
         await expect(readCappedResponseText(res)).rejects.toThrow(/cap/);
@@ -38,13 +42,13 @@ describe("readCappedResponseText", () => {
                 controller.enqueue(chunk);
             },
         });
-        const res = { headers: { get: () => null }, body: stream } as unknown as Response;
+        const res = { headers: headers(), body: stream } as unknown as Response;
         await expect(readCappedResponseText(res)).rejects.toThrow(/cap/);
     });
 
     it("caps a non-stream fallback body too", async () => {
         const big = "x".repeat(10);
-        const res = { headers: { get: () => null }, text: async () => big } as unknown as Response;
+        const res = { headers: headers(), text: async () => big } as unknown as Response;
         await expect(readCappedResponseText(res, 5)).rejects.toThrow(/cap/);
     });
 });
@@ -69,7 +73,7 @@ describe("readCappedBytes — the one capped read the SDK, frontend and runtime 
             pull(controller) { controller.enqueue(new Uint8Array(4)); },
             cancel() { canceled = true; },
         });
-        const res = { headers: { get: () => null }, body: stream } as unknown as Response;
+        const res = { headers: headers(), body: stream } as unknown as Response;
         expect(await readCappedBytes(res, 10)).toBeNull();
         expect(canceled).toBe(true);
     });
@@ -87,9 +91,6 @@ describe("readCappedResponseText — a body under the cap, however short", () =>
 });
 
 describe("readCappedBytes — the edges of each check", () => {
-    const headers = (length?: number) => ({ get: (name: string) => (name === "content-length" && length !== undefined ? String(length) : null) });
-    const slow = (done: () => void) => () => new Promise<void>((resolve) => setTimeout(() => { done(); resolve(); }, 10));
-
     it("reads a body of exactly the cap, declared or not, streamed or buffered", async () => {
         const body = new Uint8Array(8).fill(7);
         expect(await readCappedBytes(new Response(body, { headers: { "content-length": "8" } }), 8)).toEqual(body);
@@ -98,7 +99,7 @@ describe("readCappedBytes — the edges of each check", () => {
 
     it("waits for a body declared over the cap to be let go", async () => {
         let released = false;
-        const res = { headers: headers(9), body: { cancel: slow(() => { released = true; }) } };
+        const res = { headers: headers(9), body: { cancel: slowly(() => { released = true; }) } };
         expect(await readCappedBytes(res as never, 8)).toBeNull();
         expect(released).toBe(true);
     });
@@ -122,7 +123,7 @@ describe("readCappedBytes — the edges of each check", () => {
 
     it("waits for a stream past the cap to be canceled before it answers", async () => {
         let canceled = false;
-        const reader = { read: async () => ({ done: false, value: new Uint8Array(9) }), cancel: slow(() => { canceled = true; }), releaseLock: () => {} };
+        const reader = { read: async () => ({ done: false, value: new Uint8Array(9) }), cancel: slowly(() => { canceled = true; }), releaseLock: () => {} };
         expect(await readCappedBytes({ headers: headers(), body: { getReader: () => reader } } as never, 8)).toBeNull();
         expect(canceled).toBe(true);
     });

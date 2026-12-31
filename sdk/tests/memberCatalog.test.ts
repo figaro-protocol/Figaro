@@ -5,9 +5,9 @@ import {
     type MemberCatalogMetadata,
 } from "../src/memberCatalog.js";
 import { keyOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { SELLER } from "./parties.js";
 
-const subjectAddress = ANVIL_ACCOUNTS[1];
+const subjectAddress = SELLER;
 
 const VALID_DOC: MemberCatalogMetadata = {
     subjectAddress,
@@ -23,6 +23,9 @@ const VALID_DOC: MemberCatalogMetadata = {
     ],
     version: "1",
 };
+
+/** The valid document, holding `items` in place of its own. */
+const catalogOf = (...items: unknown[]) => ({ ...VALID_DOC, items });
 
 describe("parseMemberCatalogDocument (strict)", () => {
     it("parses a valid catalog document", () => {
@@ -49,30 +52,18 @@ describe("parseMemberCatalogDocument (strict)", () => {
     });
 
     it("throws when an item is missing a required field (available)", () => {
-        expect(() => parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{ id: "i1", name: "X", price: "1" }],
-        })).toThrow(/items\[0\]\.available must be a boolean/);
+        expect(() => parseMemberCatalogDocument(catalogOf({ id: "i1", name: "X", price: "1" }))).toThrow(/items\[0\]\.available must be a boolean/);
     });
 
     it("rejects an out-of-set pricingPolicy", () => {
-        expect(() => parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{ id: "i1", name: "X", price: "1", available: true, pricingPolicy: "auction" }],
-        })).toThrow(/pricingPolicy must be one of/);
+        expect(() => parseMemberCatalogDocument(catalogOf({ id: "i1", name: "X", price: "1", available: true, pricingPolicy: "auction" }))).toThrow(/pricingPolicy must be one of/);
     });
 
     it("carries a rate item's pricingPolicy/rateUnit/rateQuantitySource through a parse", () => {
-        const parsed = parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{
-                id: "i1", name: "Courier leg", price: "2", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }],
-        });
+        const parsed = parseMemberCatalogDocument(catalogOf({
+            id: "i1", name: "Courier leg", price: "2", available: true,
+            pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
+        }));
         expect(parsed.items[0]).toMatchObject({
             pricingPolicy: "rate",
             rateUnit: "km",
@@ -81,14 +72,10 @@ describe("parseMemberCatalogDocument (strict)", () => {
     });
 
     it("carries lengthMm/widthMm/heightMm + mass/volume through a parse (physical dims floor)", () => {
-        const parsed = parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{
-                id: "i1", name: "Box", price: "1", available: true,
-                massGrams: 500, volumeMl: 1000, lengthMm: 300, widthMm: 200, heightMm: 150,
-            }],
-        });
+        const parsed = parseMemberCatalogDocument(catalogOf({
+            id: "i1", name: "Box", price: "1", available: true,
+            massGrams: 500, volumeMl: 1000, lengthMm: 300, widthMm: 200, heightMm: 150,
+        }));
         expect(parsed.items[0]).toMatchObject({
             massGrams: 500, volumeMl: 1000, lengthMm: 300, widthMm: 200, heightMm: 150,
         });
@@ -98,11 +85,7 @@ describe("parseMemberCatalogDocument (strict)", () => {
         const clauseValues = {
             [keyOf("figaro-hazmat")]: { unNumber: "UN1203", properShippingName: "Petrol", hazardClass: "3" },
         };
-        const parsed = parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{ id: "i1", name: "Drum", price: "1", available: true, clauseValues }],
-        });
+        const parsed = parseMemberCatalogDocument(catalogOf({ id: "i1", name: "Drum", price: "1", available: true, clauseValues }));
         expect(parsed.items[0].clauseValues).toEqual(clauseValues);
     });
 
@@ -114,7 +97,7 @@ describe("parseMemberCatalogDocument (strict)", () => {
 
 describe("parseMemberCatalogDocument — the edges of each check", () => {
     it("keeps each text field of an item as its own value, and names the field it refuses", () => {
-        const item = { id: "item1", name: "Margherita", description: "Classic pizza", price: "0.01", category: "Pizza", image: "ipfs://picture", available: true };
+        const item = { ...VALID_DOC.items[0], image: "ipfs://picture" };
         const parsed = parseMemberCatalogDocument({ ...VALID_DOC, items: [item] });
         expect(parsed.items[0]).toMatchObject(item);
         for (const field of ["id", "description", "category", "image"]) {

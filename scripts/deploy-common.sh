@@ -205,7 +205,7 @@ select_signer() {
       fi
       return
     fi
-    if [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+    if is_address "${DEPLOYER_ADDRESS:-}"; then
       SIGNER_MODE=impersonated
       DEPLOYER_ADDR="$DEPLOYER_ADDRESS"
       export DEPLOYER_IMPERSONATE="$DEPLOYER_ADDR"
@@ -227,7 +227,7 @@ select_signer() {
     echo "   Remove PRIVATE_KEY from that file."
     exit 1
   fi
-  if ! [[ "${DEPLOYER_ADDRESS:-}" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+  if ! is_address "${DEPLOYER_ADDRESS:-}"; then
     echo "❌ Refusing to deploy — $name signs on a Ledger: set DEPLOYER_ADDRESS to the deployer's address (0x and 40 hex digits)."
     exit 1
   fi
@@ -296,7 +296,7 @@ confirm_signer() {
     echo "   the Ledger's account at $DEPLOYER_LEDGER_HD_PATH is the deployer $DEPLOYER_ADDR; $EXPECTED_FILE names no deployer, and the treasury's Safe is not its to own"
     return 0
   fi
-  if ! [[ "$stated" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+  if ! is_address "$stated"; then
     echo "❌ Refusing to deploy — $EXPECTED_FILE states a deployer that is no address (wallets.deployer: $stated)."
     exit 1
   fi
@@ -341,6 +341,9 @@ resolve_sp1_verifier() {
 # passes its rehearsal copy. Sets EXPECTED_FILE and RELAY_KEY.
 same_hex() { [ "$(printf '%s' "$1" | tr 'A-F' 'a-f')" = "$(printf '%s' "$2" | tr 'A-F' 'a-f')" ]; }
 
+# is_address <text>: 0x and 40 hex digits, either case.
+is_address() { [[ "$1" =~ ^0x[0-9a-fA-F]{40}$ ]]; }
+
 # relay_vkey <relay binary> — print the verification key the binary holds: the
 # value of the last SP1_PROGRAM_VKEY= line `<binary> --vkey` prints. The one
 # read of it for every script and workflow (scripts/test-deploy-chains.mjs holds
@@ -381,7 +384,7 @@ guard_swap_venue() {
   for getter in router permit2; do
     if [ "$getter" = router ]; then var=SWAP_ROUTER; else var=PERMIT2; fi
     stated=$(jq -r --arg g "$getter" '.witnessSwapAndCommitCoordinator[$g]? // empty | strings' "$EXPECTED_FILE")
-    if [[ ! "$stated" =~ ^0x[0-9a-fA-F]{40}$ ]]; then
+    if ! is_address "$stated"; then
       echo "❌ Refusing to deploy — $EXPECTED_FILE states no $getter for the swap coordinator (witnessSwapAndCommitCoordinator.$getter), and SWAP_ROUTER asks for one."
       echo "   Write the address there before the deploy."
       exit 1
@@ -429,7 +432,7 @@ ensure_treasury_safe() {
     echo "❌ Refusing to deploy — the treasury's Safe is not as $EXPECTED_FILE states it"
     exit 1
   }
-  [[ "$safe_addr" =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "❌ Refusing to deploy — the Safe step printed no address: $safe_addr"; exit 1; }
+  is_address "$safe_addr" || { echo "❌ Refusing to deploy — the Safe step printed no address: $safe_addr"; exit 1; }
   if [ -n "${DAO_WALLET:-}" ] && ! same_hex "$DAO_WALLET" "$safe_addr"; then
     echo "❌ Refusing to deploy — DAO_WALLET=$DAO_WALLET is not the treasury's Safe $safe_addr;"
     echo "   unset it, or state the Safe you mean under treasurySafe in the expectations file."

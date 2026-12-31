@@ -18,7 +18,7 @@ import type { HydratedProcessDesign } from "../src/process.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { readAuthored, referenceDesign } from "./specFixtures.js";
-import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
+import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID, DEADLINE } from "./parties.js";
 import { word } from "./hex.js";
 
 const PROCESS = word(0xf00);
@@ -125,7 +125,7 @@ async function realize(hydrated: HydratedProcessDesign): Promise<ReconstructedOr
         core: CORE,
         nodes: (p) => ({ seller: SELLER, payment: BigInt(10 * (p.index + 1)) }),
         salt: (id) => BigInt(id.length + 7),
-        deadline: 1770000000n,
+        deadline: DEADLINE,
     });
 }
 

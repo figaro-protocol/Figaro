@@ -3,6 +3,7 @@ import { decodeAbiParameters, encodeAbiParameters } from "viem";
 import { decodeContentFromSpec, encodeContentFromSpec } from "../../src/clauses/encode.js";
 import { validateContent } from "../../src/clauses/validate.js";
 import { parsedSpecWith } from "../specFixtures.js";
+import { ZERO_ADDRESS } from "../parties.js";
 
 // The encoder is clause-agnostic; these specs are synthetic. Stage selection
 // must mirror validateContent's: a declared `stages[N]` override drives the
@@ -139,13 +140,13 @@ describe("encodeContentFromSpec and decodeContentFromSpec — the edges of each 
                 { type: "int256[]" },
                 { type: "tuple", components: [{ type: "address" }, { type: "string" }] },
             ],
-            [false, 0n, 0n, 0, `0x${"0".repeat(64)}`, `0x${"0".repeat(40)}`, "0x", "", [], [`0x${"0".repeat(40)}`, ""]] as never,
+            [false, 0n, 0n, 0, word(0n), ZERO_ADDRESS, "0x", "", [], [ZERO_ADDRESS, ""]] as never,
         );
         expect(encodeContentFromSpec(spec, {})).toBe(zero);
         expect(decodeContentFromSpec(spec, zero)).toEqual({
             flag: false, count: 0, amount: "0", kind: "a",
-            hash: `0x${"0".repeat(64)}`, wallet: `0x${"0".repeat(40)}`, blob: "0x", note: "",
-            list: [], pair: { wallet: `0x${"0".repeat(40)}`, note: "" },
+            hash: word(0n), wallet: ZERO_ADDRESS, blob: "0x", note: "",
+            list: [], pair: { wallet: ZERO_ADDRESS, note: "" },
         });
     });
 

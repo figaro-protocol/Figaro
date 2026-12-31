@@ -26,14 +26,13 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex, type PublicClient } from 'viem';
-import { calculateBonds, founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
+import { founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, holdIpfsApi, primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
-    spentAllowance,
+    expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, holdIpfsApi, primeRegisteredClauseSpecs,
+    LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout, anchoredProcessDesign,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials, tokenAllowance, committedOrders, acceptNextOrder, auditCashflowRows, ensureBoundSeller, placeOrder, noteOrderCommitted } from './devnet-steps';
+import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, openAuditFinancials, committedOrders, auditCashflowRows, ensureBoundSeller, placeOrder, bondAllowance, acceptCommitted, expectCommitSucceeded } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -53,8 +52,7 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
  *  signature), and the POS seller is seeded in-spec, bound to it (the
  *  shared-world idempotent re-assert every spec uses; the wallet must be
  *  anvil-held so the fixture can drive its accept). */
-const POS_SELLER = ANVIL_ACCOUNTS[31] as Hex;
-async function findPosProcessDesign(): Promise<string> {
+async function findPosProcessDesign(): Promise<Hex> {
     // Identify pos.json by IDENTITY (its processDesignHash → slug), NOT by a
     // clause-shape heuristic. The old filter (single-order + has-modalities +
     // no-content-handoff) is closed-world AND ambiguous — it also matched other
@@ -62,13 +60,10 @@ async function findPosProcessDesign(): Promise<string> {
     // could seed + order the WRONG process design, one whose required fields this POS
     // checkout flow does not fill.
     const slug = referenceProcessDesignSlug('pos.json');
-    const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
-    expect(anchored, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data').toBe(true);
-    return slug;
+    return (await anchoredProcessDesign(slug, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data')).processDesignHash;
 }
 async function ensurePosSeller(): Promise<Hex> {
-    const slug = await findPosProcessDesign();
-    const processDesignHash = await anchoredProcessDesignHash(slug);
+    const processDesignHash = await findPosProcessDesign();
     return ensureBoundSeller(ANVIL_KEYS[31] as Hex, {
         name: 'Corner Counter',
         description: 'POS reference seller — seeded by orders-accept.devnet.spec.ts',
@@ -80,7 +75,6 @@ async function ensurePosSeller(): Promise<Hex> {
             category: 'retail',
             image: '🧾',
         },
-        symbol: 'MOCK',
         bindingId: 'pos-reference',
         processDesignHash,
     }, "the POS seller's pinned profile carries the pos binding");
@@ -93,8 +87,6 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // Resolve raises a native window.confirm — auto-accept it (the deleted
         // direct-sale-runtime spec did the same), or the capability blocks.
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
         const SELLER = await ensurePosSeller();
         const publicClient = localPublicClient();
         // The POS seller is a DEDICATED index (31) past Deploy.s.sol's mint range
@@ -104,8 +96,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         await mintTestTokens([SELLER], parseEther('1000'));
         // `seller` is NOT indexed in OrderCommitted (FigaroCore hit the EVM 3-index
         // limit with orderHash/processId/buyer) — filter on the indexed `buyer`.
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = await queryCommitted();
+        const committedBefore = (await committedOrders(BUYER)).length;
         // Bond escrow baseline — FigaroCore pulls bonds in the payment token.
         const balances = await tradeBalances(BUYER, SELLER);
 
@@ -121,7 +112,6 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // The pos reference's transaction particulars: the buyer takes the
         // goods at the counter — consume-onsite, origin = destination.
         await fillPosCheckout(page, 'consume-onsite');
-        await page.getByTestId('btn-place-order').waitFor({ state: 'visible', timeout: 20000 });
         // The label tells the truth: "Connect wallet to order" (not connected) /
         // "Select an option to order" (!orderReady) / "Place order" (ready). Assert
         // the ready state so a connect or method gap fails loudly, not as a no-op.
@@ -152,22 +142,17 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // The seller's allowance to the Core before the accept: the approval is
         // sent only after the terms confirm, so a seller who declines on reading
         // the terms has sent no transaction and left no allowance.
-        const allowanceOf = () => tokenAllowance(token, SELLER, core);
-        const allowanceBefore = await allowanceOf();
+        const allowance = await bondAllowance(SELLER);
         // Accept opens the agreement sign-preview ("Review before signing") FIRST.
         // Confirm → counter-sign → approve the seller's bond (when the allowance
         // is short) → broadcast (the on-chain commit).
-        await acceptNextOrder(page, SELLER, {
-            onPreview: async () => {
-                expect(await allowanceOf(), 'no bond allowance is approved while the terms are being read')
-                    .toBe(allowanceBefore);
-            },
-        });
-        // ── On-chain truth FIRST: exactly one NEW OrderCommitted for the buyer.
+        // The commit is read from the chain FIRST: exactly one NEW OrderCommitted for the buyer.
         // (Pattern 14: on a persisted devnet a generic row locator can match a
         // PRIOR run's order — confirm the action by the chain event it lands,
         // then assert THAT exact order's row in the UI.)
-        const event = await nextCommitted(queryCommitted, committedBefore.length);
+        const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the bound seller', {
+            onPreview: () => allowance.expectUntouched('no bond allowance is approved while the terms are being read'),
+        });
 
         // ── UI reaction: THIS order's row reaches Active on /orders with NO
         // reload — the live watcher path (regression guard: unstable onLogs refs
@@ -182,10 +167,8 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             page.getByTestId(`order-status-${processId}`),
             'the accepted order shows Active',
         ).toHaveText('Active', { timeout: 15000 });
-        expect(event.args.seller?.toLowerCase(), 'committed against the bound seller')
-            .toBe(SELLER.toLowerCase());
-        const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-        expect(receipt.status, 'the commit transaction succeeded').toBe('success');
+        // Surface the event + receipt as the proof artifact (not just a UI pass).
+        await expectCommitSucceeded(event);
 
         // ── The order fee went beside the commit, in the same Multicall3 transaction: read
         //    back from it as the reports read it (`orderFeePaidIn`), it is three transfers, to
@@ -198,7 +181,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         const plannedBaseFee = feePaid.fee / orderFee(true, 1n);
         expect(plannedBaseFee > 0n && feePaid.fee === orderFee(true, plannedBaseFee), 'the fee is the order fee, of an order that opens its process, at one base fee').toBe(true);
         const designer = await readProcessDesigner(
-            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await anchoredProcessDesignHash(await findPosProcessDesign()),
+            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await findPosProcessDesign(),
         );
         expect(designer?.depositWithdrawn, 'the pos design has a designer of record, whose deposit stands').toBe(false);
         const shares = orderFeeShares(feePaid.fee, { designer: designer!.registeredBy, dao: config.daoTreasury as Hex, founder: founderOf(LOCAL_ANVIL.id) });
@@ -206,21 +189,11 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         expect(feePaid.transfers.map((t) => [t.to.toLowerCase(), t.value]), 'the designer\'s share to the designer, the DAO\'s to the DAO, the founder\'s to the founder')
             .toEqual(shares.map((share) => [share.to.toLowerCase(), share.value]));
         await expectOrderFeeSharesReceived(publicClient as PublicClient, event.transactionHash, shares);
-        // Surface the event + receipt as the proof artifact (not just a UI pass).
-        noteOrderCommitted(event, receipt);
 
         // ── Funds actually moved (the real test): buyer↓ buyerBond, seller↓
         //    sellerBond, FigaroCore escrow↑ both. Exact deltas — gas is paid in ETH,
         //    so the payment-token deltas are the bonds only. ──
-        const { sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        // The approval landed inside the accept flow, after the confirm, and
-        // was exactly the seller bond the Core pulled: an allowance that
-        // already covered it was spent down by the bond and nothing was
-        // approved; otherwise the approval set it to the bond and the commit
-        // spent all of it.
-        expect(await allowanceOf(),
-            'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
-            .toBe(spentAllowance(allowanceBefore, sellerBond)); // an unlimited allowance is never spent down (ERC-20 convention)
+        await allowance.expectSpent(event.args);
         await balances.expectBonded(event.args);
 
         const payment = event.args.payment!;

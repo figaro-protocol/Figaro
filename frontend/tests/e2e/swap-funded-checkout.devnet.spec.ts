@@ -41,12 +41,12 @@ import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs, type SwapLeg, type VenueEvent } from '@figaro-protocol/sdk/derive';
 import {
     latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, publishSealingKeys,
-    committedThrough, venueRate, pinnedCatalogOf, readOrderEvents,
+    committedThrough, venueRate, pinnedCatalogOf, readOrderEvents, sendAs,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import type { Page } from '@playwright/test';
-import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked, openSign, pickFundingToken, readTranslation } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, mintTestTokens, committedOrders, placeOrder, confirmPreview, openSign, pickFundingToken, readTranslation, expectSwapClause, counterSign, fundBondFromToken, tradeBalances, expectCommitSucceeded } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 
@@ -123,12 +123,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         await placeOrder(page, 'buyer connected + order ready → "Place order"');
         let salt = '';
         await confirmPreview(page, async (modal) => {
-            if (expectSwap) {
-                await expect(page.getByTestId('preview-swap'), 'the funding leg is surfaced in the confirm').toBeVisible();
-                await expect(page.getByTestId('preview-swap-max-input'), 'the authorized maxInput is shown').not.toBeEmpty();
-            } else {
-                await expect(page.getByTestId('preview-swap'), 'no funding leg ⇒ no swap clause').toHaveCount(0);
-            }
+            await expectSwapClause(page, expectSwap);
             salt = (await modal.getByTestId('preview-salt').innerText()).trim();
             expect(salt, 'the confirm shows the salt of the order it signs').toMatch(/^\d+$/);
         });
@@ -138,8 +133,8 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
 
     /** The seller opens /sign; the channel delivers the buyer-signed payload.
      *  Waits until the order on screen is the one the buyer just sent (its
-     *  `salt`), asserts the listed price is read beside the amount it is
-     *  asked to sign, then authorizes the bond when the allowance is short. */
+     *  `salt`), and asserts the listed price is read beside the amount it is
+     *  asked to sign. */
     async function sellerReviewsAtSign(page: Page, itemId: string, listedPrice: string, signedAmount: string, salt: string) {
         await openSign(page, SELLER);
         await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
@@ -151,9 +146,6 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
             .toHaveText(listedPrice);
         await expect(page.getByTestId(`sign-listed-price-signed-${itemId}`), 'the amount the buyer signed')
             .toHaveText(signedAmount);
-        const counterSign = page.getByTestId('btn-counter-sign');
-        await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
-        return counterSign;
     }
 
     /** The commit that landed for THIS buyer, its receipt, and its value
@@ -161,8 +153,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
      *  twice what the rule fixes it on. */
     async function committedEvent(before: number, denomination: Hex) {
         const event = await nextCommitted(queryCommitted, before);
-        const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-        expect(receipt.status, 'the commit transaction succeeded').toBe('success');
+        const receipt = await expectCommitSucceeded(event);
         const payment = event.args.payment!;
         const bonds = calculateBonds(event.args.runningTotal!, payment);
         expect((event.args.token as string).toLowerCase(), 'the denomination is the pick').toBe(denomination.toLowerCase());
@@ -209,9 +200,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
     test('the pick is the default — nothing is translated; the payment is the listed price and the bonds are 2× in it', async ({ page }) => {
         await setBuyerBalance(defaultToken, 1_000n * 10n ** 18n);
         const committedBefore = (await queryCommitted()).length;
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            tokenBalance(defaultToken, BUYER), tokenBalance(defaultToken, SELLER), tokenBalance(defaultToken, core),
-        ]);
+        const balances = await tradeBalances(BUYER, SELLER, defaultToken);
 
         const itemId = await buyerPicksPayment(page, 'MOCK');
         await expect(page.getByTestId('payment-translation'), 'the pick is the listed token — nothing to translate')
@@ -220,26 +209,16 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         // The seller accepts on /orders (its countersignature, no funding leg).
         await acceptNextOrder(page, SELLER);
 
-        const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore, defaultToken);
+        const { event, receipt, payment } = await committedEvent(committedBefore, defaultToken);
         expect(await committedThrough(publicClient, receipt.transactionHash), 'no funding leg → the commit is FigaroCore\'s own').toBe(core.toLowerCase());
         const listed = await pinnedCatalogPrice(itemId);
         expect(payment, 'the committed payment is the listed price, read from IPFS').toBe(listed.amount);
 
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            tokenBalance(defaultToken, BUYER), tokenBalance(defaultToken, SELLER), tokenBalance(defaultToken, core),
-        ]);
-        expect(buyerBefore - buyerAfter, 'the buyer locked its bond in the denomination').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'the seller locked its bond in the denomination').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'the Core holds both bonds in the denomination').toBe(buyerBond + sellerBond);
+        await balances.expectBonded(event.args, 'in the denomination: ');
 
         // The buyer closes: the seller is paid in the denomination, and every bond comes back.
         await resolveProcess(page, BUYER, event.args.processId!);
-        const [buyerEnd, sellerEnd, coreEnd] = await Promise.all([
-            tokenBalance(defaultToken, BUYER), tokenBalance(defaultToken, SELLER), tokenBalance(defaultToken, core),
-        ]);
-        expect(buyerBefore - buyerEnd, 'the buyer paid exactly the payment, in the denomination').toBe(payment);
-        expect(sellerEnd - sellerBefore, 'the seller was paid exactly the payment, in the denomination').toBe(payment);
-        expect(coreEnd, 'the Core holds none of this process once it closes').toBe(coreBefore);
+        await balances.expectSettled(payment, 'in the denomination: ');
     });
 
     test('the buyer\'s funding leg — the order in MPMT, the bond funded from MOCK through the coordinator', async ({ page }) => {
@@ -314,17 +293,12 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         const salt = await placeAndShare(page);
 
         const listed = await pinnedCatalogPrice(itemId);
-        const counterSign = await sellerReviewsAtSign(page, itemId, listed.price, signed, salt);
-        // The seller's funding leg: collapsed by default (the seller holds
-        // MPMT and still bonds from MOCK); the toggle discloses the panel.
-        await page.getByTestId('seller-funding-toggle').click();
-        await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
-        await pickFundingToken(page, defaultToken);
-        await expect(counterSign, 'the counter-sign waits for the funding authorization').toBeEnabled({ timeout: 60000 });
-        await counterSign.click();
-        await confirmPreview(page, async () => {
-            await expect(page.getByTestId('preview-swap'), 'the funding leg is surfaced in the seller confirm').toBeVisible();
-            await expect(page.getByTestId('preview-swap-max-input'), 'the authorized maxInput is shown').not.toBeEmpty();
+        await sellerReviewsAtSign(page, itemId, listed.price, signed, salt);
+        await counterSign(page, {
+            // The seller's funding leg: collapsed by default (the seller holds
+            // MPMT and still bonds from MOCK); the toggle discloses the panel.
+            beforeAct: () => fundBondFromToken(page, defaultToken, false),
+            onPreview: () => expectSwapClause(page, true),
         });
 
         const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore, pickedToken);
@@ -362,9 +336,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         await setVenueRate(3n, 7n);
         try {
             const committedBefore = (await queryCommitted()).length;
-            const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-                tokenBalance(pickedToken, BUYER), tokenBalance(pickedToken, SELLER), tokenBalance(pickedToken, core),
-            ]);
+            const balances = await tradeBalances(BUYER, SELLER, pickedToken);
 
             const itemId = await buyerPicksPayment(page, 'MPMT');
             const listedBefore = await pinnedCatalogPrice(itemId);
@@ -383,22 +355,13 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
                 .toBe(formatToken(expectedQuote, 18));
             const salt = await placeAndShare(page);
 
-            const counterSign = await sellerReviewsAtSign(page, itemId, listedBefore.price, signed, salt);
-            await expect(counterSign).toBeEnabled({ timeout: 60000 });
-            await counterSign.click();
-            await confirmPreview(page, async () => {
-                await expect(page.getByTestId('preview-swap'), 'no funding leg ⇒ no swap clause').toHaveCount(0);
-            });
+            await sellerReviewsAtSign(page, itemId, listedBefore.price, signed, salt);
+            await counterSign(page, { onPreview: () => expectSwapClause(page, false) });
 
-            const { event, receipt, payment, buyerBond, sellerBond } = await committedEvent(committedBefore, pickedToken);
+            const { event, receipt, payment } = await committedEvent(committedBefore, pickedToken);
             expect(await committedThrough(publicClient, receipt.transactionHash), 'no funding leg → the commit is FigaroCore\'s own').toBe(core.toLowerCase());
             expect(payment, 'the chain carries the amount the buyer signed').toBe(expectedQuote);
-            const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-                tokenBalance(pickedToken, BUYER), tokenBalance(pickedToken, SELLER), tokenBalance(pickedToken, core),
-            ]);
-            expect(buyerBefore - buyerAfter, 'the buyer locked its bond in MPMT').toBe(buyerBond);
-            expect(sellerBefore - sellerAfter, 'the seller locked its bond in MPMT').toBe(sellerBond);
-            expect(coreAfter - coreBefore, 'the Core holds both bonds in MPMT').toBe(buyerBond + sellerBond);
+            await balances.expectBonded(event.args, 'in MPMT: ');
 
             // The catalog price in the default is untouched on IPFS.
             const listedAfter = await pinnedCatalogPrice(itemId);
@@ -406,12 +369,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
 
             // Resolution pays the seller in the pick.
             await resolveProcess(page, BUYER, event.args.processId!);
-            const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
-                tokenBalance(pickedToken, BUYER), tokenBalance(pickedToken, SELLER), tokenBalance(pickedToken, core),
-            ]);
-            expect(sellerFinal - sellerBefore, 'the seller is paid the payment in MPMT').toBe(payment);
-            expect(buyerBefore - buyerFinal, 'the buyer spent exactly the payment in MPMT').toBe(payment);
-            expect(coreFinal, 'the Core returned to its baseline').toBe(coreBefore);
+            await balances.expectSettled(payment, 'in MPMT: ');
         } finally {
             await setVenueRate(rateNumBefore, rateDenBefore);
         }

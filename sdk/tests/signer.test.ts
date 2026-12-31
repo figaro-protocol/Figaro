@@ -1,8 +1,9 @@
 /**
- * The sandboxed signer's gate discipline — every refusal the design names
- * (sdk/README.md § "`@figaro-protocol/sdk/signer` — The Policy Signer"): domain
- * refusal, selector refusal, ceiling refusal (per-action and rolling),
- * simulation veto, audit log — plus keystore custody, window persistence
+ * The sandboxed signer's gate discipline (sdk/README.md §
+ * "`@figaro-protocol/sdk/signer` — The Policy Signer"): the two domains,
+ * selector refusal, ceiling refusal (per-action and rolling), audit log — each
+ * refusal at its edge is `signerGate.test.ts`, each defect of a policy
+ * `signerPolicy.test.ts` — plus keystore custody, window persistence
  * across a restart, and the full daemon ↔ socket-account round-trip with the
  * key held in the daemon only.
  */
@@ -12,14 +13,12 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { createWalletClient, custom, encodeFunctionData, type Address, type Hex } from "viem";
+import { createWalletClient, custom, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import {
-    validatePolicy,
     evaluateTypedData,
     evaluateTransaction,
-    evaluateSimulation,
     decryptKeystore,
     SpendJournal,
     createSignerDaemon,
@@ -29,13 +28,16 @@ import {
     resolveSignerPaths,
     signerHealth,
     reviveTypedMessage,
-    APPROVE_SELECTOR,
 } from "../src/signer/index.js";
-import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
+import { buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
-import { narrow } from "../../test/fixtures/narrow.js";
-import { word } from "./hex.js";
-import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, COMMIT_TX, converse, freshSignerDir, policy, sealScrypt } from "./signerFixtures.js";
+import { SIMULATE_UNSERVED, simulatedCall } from "./ethCallNode.js";
+import { word, addressWord } from "./hex.js";
+import {
+    CHECKOUT_HASH, COMMIT_DATA, COMMIT_DEADLINE, COMMIT_TX, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, PASS, PROCESS, RAW_POLICY,
+    SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, converse, policy, sealScrypt, standDaemon,
+} from "./signerFixtures.js";
+import { ZERO_ADDRESS } from "./parties.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -59,63 +61,20 @@ function tx(overrides: Record<string, unknown> = {}): Record<string, unknown> {
  *  gate that took one for the other is caught. */
 function commitmentMessage(payment: bigint, buyer: Address, seller: Address, runningTotal: bigint = payment) {
     return {
-        processId: "0x" + "00".repeat(32),
+        processId: word(0),
         buyer, seller,
         token: TOKEN,
         payment: payment.toString(),
         runningTotal: runningTotal.toString(),
-        checkoutHash: "0x" + "11".repeat(32),
+        checkoutHash: CHECKOUT_HASH,
         salt: "1",
-        commitDeadline: "9999999999",
+        commitDeadline: COMMIT_DEADLINE.toString(),
     };
 }
 
 function typedReq(vc: Address, message: Record<string, unknown>, primaryType = "Commitment") {
     return { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: vc }, primaryType, message };
 }
-
-// ── Policy validation ───────────────────────────────────────────────────────
-
-describe("policy validation", () => {
-    it("accepts the reference policy and lowercases identities", () => {
-        const p = policy();
-        expect(p.verifyingContracts).toContain(CORE.toLowerCase());
-        expect(p.contracts[TOKEN.toLowerCase() as Address]).toContain(APPROVE_SELECTOR);
-    });
-
-    it("refuses to start on malformed policies — never defaults open", () => {
-        for (const broken of [
-            {},
-            { ...RAW_POLICY, chainId: "11155111" },
-            { ...RAW_POLICY, verifyingContracts: [] },
-            { ...RAW_POLICY, contracts: {} },
-            { ...RAW_POLICY, ceilings: { perAction: "-1", perPeriod: "5", periodSecs: 60 } },
-            { ...RAW_POLICY, ceilings: { perAction: "9", perPeriod: "5", periodSecs: 60 } },
-            { ...RAW_POLICY, surprise: true },
-            { ...RAW_POLICY, rpcUrl: "unix:///tmp/x" },
-        ]) {
-            expect(validatePolicy(broken).ok, JSON.stringify(broken)).toBe(false);
-        }
-    });
-
-    it("refuses a token selector the gate cannot price — approve alone moves the denomination", () => {
-        // transfer, increaseAllowance and permit each move the token at a
-        // risk the gate would count as zero.
-        for (const selector of ["0xa9059cbb", "0x39509351", "0xd505accf"]) {
-            const r = validatePolicy({
-                ...RAW_POLICY,
-                contracts: { ...RAW_POLICY.contracts, [TOKEN]: [APPROVE_SELECTOR, selector] },
-            });
-            expect(r.ok, selector).toBe(false);
-            expect(narrow(r, "ok", false).errors.join("; ")).toContain(`selector ${selector} on the denomination token`);
-        }
-        // The same selector on another contract is that contract's business.
-        expect(validatePolicy({
-            ...RAW_POLICY,
-            contracts: { ...RAW_POLICY.contracts, [OTHER]: ["0xa9059cbb"] },
-        }).ok).toBe(true);
-    });
-});
 
 // ── Domain refusal ──────────────────────────────────────────────────────────
 
@@ -125,34 +84,6 @@ describe("domain binding", () => {
             const d = evaluateTypedData(policy(), WALLET, typedReq(vc, commitmentMessage(1000n, WALLET, OTHER)), NOTHING_SPENT);
             expect(d.allow, d.reason).toBe(true);
         }
-    });
-
-    it("refuses a foreign verifyingContract outright", () => {
-        const d = evaluateTypedData(policy(), WALLET, typedReq(OTHER, commitmentMessage(1000n, WALLET, OTHER)), NOTHING_SPENT);
-        expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/domain allowlist/);
-    });
-
-    it("refuses a foreign chainId", () => {
-        const req = { ...typedReq(CORE, commitmentMessage(1000n, WALLET, OTHER)), domain: { chainId: 1, verifyingContract: CORE } };
-        expect(evaluateTypedData(policy(), WALLET, req, NOTHING_SPENT).allow).toBe(false);
-    });
-
-    it("refuses an unknown primaryType — never signed blind", () => {
-        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, {}, "Permit"), NOTHING_SPENT);
-        expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/unknown primaryType/);
-    });
-
-    it("refuses a Commitment the wallet is not a party of", () => {
-        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(1000n, OTHER, OTHER)), NOTHING_SPENT);
-        expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/neither buyer nor seller/);
-    });
-
-    it("refuses a Commitment in a foreign token", () => {
-        const msg = { ...commitmentMessage(1000n, WALLET, OTHER), token: OTHER };
-        expect(evaluateTypedData(policy(), WALLET, typedReq(CORE, msg), NOTHING_SPENT).allow).toBe(false);
     });
 });
 
@@ -229,11 +160,11 @@ describe("ceilings", () => {
         // The messages are the ones a wallet is asked to sign on the batch
         // path, built by the SDK's own builder for a real order.
         const target = buildCommitment({
-            processId: ("0x" + "00".repeat(32)) as Hex,
+            processId: word(0),
             buyer: OTHER, seller: WALLET, token: TOKEN,
             payment: SECOND_PAYMENT, runningTotal: SECOND_PAYMENT,
-            checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-            salt: 3n, commitDeadline: 9_999_999_999n,
+            checkoutHash: CHECKOUT_HASH,
+            salt: 3n, commitDeadline: COMMIT_DEADLINE,
         }, buildDomain(SIGNER_CHAIN_ID, VERIFIER)).commitment;
         const at = { target, clauseId: ("0x" + "22".repeat(32)) as Hex, stage: 1, contentRef: ("0x" + "33".repeat(32)) as Hex, clauseDataHash: ("0x" + "44".repeat(32)) as Hex, proof: [] };
         for (const role of ["seller", "buyer"] as const) {
@@ -249,7 +180,7 @@ describe("ceilings", () => {
     it("a resolve carries zero risk and names its process and value", () => {
         // A ResolveProcess pays the sellers from bonds counted at commit: a
         // wallet whose window is full is never refused its own resolve.
-        const processId = `0x${"ab".repeat(32)}`;
+        const processId = PROCESS;
         const d = evaluateTypedData(
             policy(), WALLET,
             typedReq(VERIFIER, { processId, runningTotal: "9000000" }, "ResolveProcess"),
@@ -262,7 +193,7 @@ describe("ceilings", () => {
     });
 
     it("refuses a resolve that names no process or no value", () => {
-        const processId = `0x${"ab".repeat(32)}`;
+        const processId = PROCESS;
         const noValue = evaluateTypedData(policy(), WALLET, typedReq(VERIFIER, { processId }, "ResolveProcess"), NOTHING_SPENT);
         expect(noValue.allow).toBe(false);
         expect(noValue.reason).toMatch(/runningTotal/);
@@ -321,12 +252,6 @@ describe("transaction fee", () => {
         expect(d.reason).toMatch(/perActionNative/);
     });
 
-    it("refuses when fees would overflow the rolling native window", () => {
-        const d = evaluateTransaction(withNative(), tx(), { token: 0n, native: 4_500_000n });
-        expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/perPeriodNative/);
-    });
-
     it("refuses every transaction under a policy that grants no ETH — a fee is ETH", () => {
         const d = evaluateTransaction(policy(), tx(), NOTHING_SPENT);
         expect(d.allow).toBe(false);
@@ -350,17 +275,6 @@ describe("transaction fee", () => {
             expect(d.allow, missing).toBe(false);
             expect(d.reason, missing).toMatch(/fee/);
         }
-    });
-
-    it("refuses a transaction for another chain, or for none", () => {
-        const other = evaluateTransaction(withNative(), tx({ chainId: 1 }), NOTHING_SPENT);
-        expect(other.allow).toBe(false);
-        expect(other.reason).toMatch(/chainId/);
-        const t = tx();
-        delete t.chainId;
-        const none = evaluateTransaction(withNative(), t, NOTHING_SPENT);
-        expect(none.allow).toBe(false);
-        expect(none.reason).toMatch(/chainId/);
     });
 
     it("refuses a quantity it cannot read — the serializer reads more spellings than the gate", () => {
@@ -425,49 +339,6 @@ describe("transaction allowlist", () => {
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/selector/);
     });
-
-    it("refuses contract creation", () => {
-        const creation = tx({ data: "0x60006000" });
-        delete creation.to;
-        expect(evaluateTransaction(withNative(), creation, NOTHING_SPENT).allow).toBe(false);
-    });
-
-    it("counts an approve at its amount and pins the spender to the allowlist", () => {
-        const toAllowed = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [CORE, 1_999_999n] });
-        const allowed = evaluateTransaction(withNative(), tx({ to: TOKEN, data: toAllowed }), NOTHING_SPENT);
-        expect(allowed.allow, allowed.reason).toBe(true);
-        expect(allowed.risk.token).toBe(1_999_999n);
-
-        const overCeiling = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [CORE, 2_000_001n] });
-        expect(evaluateTransaction(withNative(), tx({ to: TOKEN, data: overCeiling }), NOTHING_SPENT).allow).toBe(false);
-
-        const strangerSpender = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [OTHER, 1n] });
-        const refused = evaluateTransaction(withNative(), tx({ to: TOKEN, data: strangerSpender }), NOTHING_SPENT);
-        expect(refused.allow).toBe(false);
-        expect(refused.reason).toMatch(/spender/);
-    });
-});
-
-// ── Simulation veto ─────────────────────────────────────────────────────────
-
-describe("simulation veto", () => {
-    it("refuses a revert", () => {
-        const d = evaluateSimulation(policy(), { reverted: true, revertReason: "InsufficientAllowance" });
-        expect(d.allow).toBe(false);
-        expect(d.reason).toMatch(/InsufficientAllowance/);
-    });
-
-    it("refuses a traced outflow beyond the per-action ceiling", () => {
-        expect(evaluateSimulation(policy(), { reverted: false, tokenDelta: -2_000_001n }).allow).toBe(false);
-        expect(evaluateSimulation(policy(), { reverted: false, tokenDelta: -2_000_000n }).allow).toBe(true);
-        expect(evaluateSimulation(policy(), { reverted: false }).allow).toBe(true);
-    });
-
-    it("refuses a trace that ran and failed, whatever delta it carries", () => {
-        const d = evaluateSimulation(policy(), { reverted: false, traceError: "no balance", tokenDelta: 0n });
-        expect(d.allow).toBe(false);
-        expect(d.reason).toBe("asset trace failed: no balance");
-    });
 });
 
 // ── Keystore custody ────────────────────────────────────────────────────────
@@ -478,8 +349,8 @@ describe("keystore", () => {
 
     it("round-trips a scrypt V3 keystore", () => {
         // A salt and an IV of this run, so the ones the file states are what opens it.
-        const crypto = sealScrypt(Buffer.from(KEY.slice(2), "hex"), "open sesame", 8192, 8, 32, randomBytes(32), randomBytes(16));
-        expect(decryptKeystore({ version: 3, crypto }, "open sesame")).toBe(KEY);
+        const crypto = sealScrypt(Buffer.from(KEY.slice(2), "hex"), PASS, 8192, 8, 32, randomBytes(32), randomBytes(16));
+        expect(decryptKeystore({ version: 3, crypto }, PASS)).toBe(KEY);
     });
 
     it("refuses a wrong passphrase via the MAC — never returns a garbage key", () => {
@@ -568,20 +439,13 @@ describe("spend journal", () => {
 // ── Daemon ↔ account round-trip ─────────────────────────────────────────────
 
 describe("daemon and socket account", () => {
-    const { socketPath, auditPath, journalPath } = freshSignerDir("signer-daemon-");
     const p = policy();
+    let socketPath: string;
+    let auditPath: string;
     let daemon: ReturnType<typeof createSignerDaemon>;
 
     beforeAll(async () => {
-        daemon = createSignerDaemon({
-            policy: p,
-            privateKey: KEY,
-            socketPath,
-            auditPath,
-            journalPath,
-            simulate: async () => ({ reverted: false }),
-        });
-        await daemon.listen();
+        ({ socketPath, auditPath, daemon } = await standDaemon({ policy: p }));
     });
 
     afterAll(async () => {
@@ -634,8 +498,8 @@ describe("daemon and socket account", () => {
             processId: ("0x" + "44".repeat(32)) as Hex,
             buyer: OTHER, seller: WALLET, token: TOKEN,
             payment: 400_000n, runningTotal: 900_000n,
-            checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-            salt: 8n, commitDeadline: 9_999_999_999n,
+            checkoutHash: CHECKOUT_HASH,
+            salt: 8n, commitDeadline: COMMIT_DEADLINE,
         }, buildDomain(p.chainId, CORE));
         await account.signTypedData(typedData);
         const lines = fs.readFileSync(auditPath, "utf-8").trim().split("\n").map((l) => JSON.parse(l));
@@ -675,13 +539,8 @@ describe("daemon rolling ceiling under pipelined requests", () => {
         // clause; this pins that. perPeriod admits one commitment's 2×payment
         // bond (1_000_000) but not two.
         const { wireStringify } = await import("../src/signer/wire.js");
-        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-toctou-");
         const p = policy({ ceilings: { perAction: "1000000", perPeriod: "1500000", periodSecs: 86400 } });
-        const d = createSignerDaemon({
-            policy: p, privateKey: KEY, socketPath, auditPath, journalPath,
-            simulate: async () => ({ reverted: false }),
-        });
-        await d.listen();
+        const { daemon: d, socketPath } = await standDaemon({ policy: p });
         try {
             const line = (id: number, salt: bigint) => wireStringify({ id, op: "signTypedData", params: commitmentTypedData(salt) });
             const { replies: responses } = await converse(socketPath, [`${line(1, 1n)}\n${line(2, 2n)}\n`], 2);
@@ -698,15 +557,9 @@ describe("daemon rolling ceiling under pipelined requests", () => {
 
 describe("daemon signs transactions under the fee bound", () => {
     it("records each fee in the window and refuses the transaction that would pass it", async () => {
-        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-fee-");
         // One fee of FEE fits the period; a second does not.
         const p = policy({ ceilings: { ...RAW_POLICY.ceilings, perActionNative: "1000000", perPeriodNative: "1500000" } });
-        const d = createSignerDaemon({
-            policy: p, privateKey: KEY, socketPath, auditPath, journalPath,
-            simulate: async () => ({ reverted: false }),
-            nowSecs: () => 1000,
-        });
-        await d.listen();
+        const { daemon: d, socketPath, journalPath } = await standDaemon({ policy: p, nowSecs: () => 1000 });
         try {
             const account = socketSignerAccount({ socketPath, address: WALLET });
             const signed = await account.signTransaction(COMMIT_TX);
@@ -727,13 +580,8 @@ describe("daemon signs transactions under the fee bound", () => {
         // the fees, the nonce and the chain, and hands the prepared request
         // to the account. The gate refuses a field it does not evaluate, so
         // this pins that viem's prepared request carries none.
-        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-wallet-");
         const p = policy({ ceilings: { ...RAW_POLICY.ceilings, perActionNative: "10000000000000000", perPeriodNative: "10000000000000000" } });
-        const d = createSignerDaemon({
-            policy: p, privateKey: KEY, socketPath, auditPath, journalPath,
-            simulate: async () => ({ reverted: false }),
-        });
-        await d.listen();
+        const { daemon: d, socketPath } = await standDaemon({ policy: p });
         const sent: Hex[] = [];
         try {
             const account = socketSignerAccount({ socketPath, address: WALLET });
@@ -755,7 +603,7 @@ describe("daemon signs transactions under the fee bound", () => {
                     },
                 }),
             });
-            const hash = await wallet.sendTransaction({ to: CORE, data: `${COMMIT_SELECTOR}00` as Hex });
+            const hash = await wallet.sendTransaction({ to: CORE, data: COMMIT_DATA });
             expect(hash).toMatch(/^0x(ab){32}$/);
             expect(sent).toHaveLength(1);
             expect(sent[0]).toMatch(/^0x02/);
@@ -817,14 +665,14 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
             case "eth_simulateV1": {
                 const failure = scenario.simulate;
                 if (scenario.tokenBalance === undefined && failure === undefined) {
-                    return { error: { code: -32601, message: "the method eth_simulateV1 does not exist" } };
+                    return { error: SIMULATE_UNSERVED };
                 }
                 if (failure !== undefined && "error" in failure) return { error: failure.error };
                 // The one block the daemon sends: the wallet's balance of the
                 // denomination, the transaction, the balance again, each from
                 // the wallet. Any other request is answered as a bad input.
                 const { blockStateCalls } = params[0] as { blockStateCalls: { calls: { from?: string; to?: string; data?: string }[] }[] };
-                const balanceOf = `0x70a08231${WALLET.slice(2).toLowerCase().padStart(64, "0")}`;
+                const balanceOf = `0x70a08231${addressWord(WALLET).slice(2)}`;
                 const isBalanceRead = (c: { from?: string; to?: string; data?: string } | undefined) =>
                     c?.from?.toLowerCase() === WALLET.toLowerCase() && c.to?.toLowerCase() === TOKEN.toLowerCase()
                     && c.data?.toLowerCase() === balanceOf;
@@ -834,18 +682,17 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
                     return { error: { code: -32000, message: "the double answers only the daemon's balance trace" } };
                 }
                 balanceTraces.push(calls[1]!.data ?? "");
-                const ok = (returnData: string) => ({ status: "0x1", returnData, gasUsed: "0x5208", logs: [] });
                 const reverted = (message: string) => ({ status: "0x0", returnData: "0x", gasUsed: "0x5208", logs: [], error: { code: 3, message } });
                 const { pre, post } = scenario.tokenBalance ?? { pre: 10_000_000n, post: 10_000_000n };
-                let answers = [ok(word(pre)), ok("0x"), ok(word(post))];
-                if (failure !== undefined && "transactionReverts" in failure) answers = [ok(word(pre)), reverted(failure.transactionReverts), ok(word(pre))];
+                let answers = [simulatedCall(word(pre)), simulatedCall("0x"), simulatedCall(word(post))];
+                if (failure !== undefined && "transactionReverts" in failure) answers = [simulatedCall(word(pre)), reverted(failure.transactionReverts), simulatedCall(word(pre))];
                 if (failure !== undefined && "balanceCall" in failure) {
-                    answers[2] = failure.balanceCall === "reverts" ? reverted("execution reverted") : ok("0x01");
+                    answers[2] = failure.balanceCall === "reverts" ? reverted("execution reverted") : simulatedCall("0x01");
                 }
                 const block = {
                     number: word(2n), hash: word(100n), parentHash: word(99n),
                     timestamp: "0x6553f100", gasLimit: "0x1c9c380", gasUsed: "0x5208", baseFeePerGas: "0x1",
-                    miner: `0x${"00".repeat(20)}`, transactions: [],
+                    miner: ZERO_ADDRESS, transactions: [],
                     calls: answers,
                 };
                 if (failure !== undefined && "nullBlock" in failure) return { result: [null] };
@@ -876,12 +723,10 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
     /** Ask the daemon, with no injected simulation, to sign one commit transaction. */
     async function signUnder(scenario: NodeScenario) {
         const node = await nodeDouble(scenario);
-        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-sim-");
-        const d = createSignerDaemon({
+        const { daemon: d, socketPath } = await standDaemon({
             policy: policy({ ceilings: NATIVE_CEILINGS, egress: [node.url], rpcUrl: node.url }),
-            privateKey: KEY, socketPath, auditPath, journalPath,
+            simulate: undefined,
         });
-        await d.listen();
         try {
             const account = socketSignerAccount({ socketPath, address: WALLET });
             const outcome = await account.signTransaction(COMMIT_TX).then((signed) => ({ signed }), (error: Error) => ({ refused: error.message }));
@@ -903,20 +748,20 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
         const { outcome, methods, balanceTraces } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 7_000_000n } });
         expect(outcome).toEqual({ refused: expect.stringMatching(/simulated token outflow 3000000 exceeds perAction ceiling 2000000/) });
         expect(methods).toEqual(expect.arrayContaining(["eth_call", "eth_simulateV1"]));
-        expect(balanceTraces).toEqual([`${COMMIT_SELECTOR}00`]);
+        expect(balanceTraces).toEqual([COMMIT_DATA]);
     });
 
     it("signs a transaction whose traced outflow stays within perAction", async () => {
         const { outcome, balanceTraces } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 8_000_000n } });
         expect(outcome).toEqual({ signed: expect.stringMatching(/^0x02/) });
         // The signature followed a trace that ran, never a trace skipped.
-        expect(balanceTraces).toEqual([`${COMMIT_SELECTOR}00`]);
+        expect(balanceTraces).toEqual([COMMIT_DATA]);
     });
 
     it("signs a clean call whose balance does not move", async () => {
         const { outcome, balanceTraces } = await signUnder({ tokenBalance: { pre: 10_000_000n, post: 10_000_000n } });
         expect(outcome).toEqual({ signed: expect.stringMatching(/^0x02/) });
-        expect(balanceTraces).toEqual([`${COMMIT_SELECTOR}00`]);
+        expect(balanceTraces).toEqual([COMMIT_DATA]);
     });
 
     it("signs on a node that serves no eth_simulateV1: the eth_call is the bound that always runs", async () => {
@@ -1146,13 +991,7 @@ describe("daemon bounds the request line", () => {
         const net = await import("node:net");
         const { MAX_REQUEST_LINE_CHARS } = await import("../src/signer/wire.js");
         const { strippingReviver } = await import("../src/safeJson.js");
-        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-line-");
-        const d = createSignerDaemon({
-            policy: policy(), privateKey: KEY, socketPath,
-            auditPath, journalPath,
-            simulate: async () => ({ reverted: false }),
-        });
-        await d.listen();
+        const { daemon: d, socketPath } = await standDaemon({ policy: policy() });
         try {
             // An endless line: written in chunks, never terminated.
             const refusal = await new Promise<{ reply: string; closed: boolean }>((resolve, reject) => {

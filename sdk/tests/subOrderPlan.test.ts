@@ -91,8 +91,8 @@ const catalogs = [
 
 const orderById = (id: string) =>
     planSubOrderSellers(processDesign).map((p) => p.node).find((o) => o.nodeId === id)!;
-const payArgs = (node: { clauses: Record<string, Record<string, unknown>> }, seller: `0x${string}`) => ({
-    node, seller, sellerCatalogs: catalogs, tokenDecimals: 18, specs: NO_SPECS,
+const payArgs = (node: { clauses: Record<string, Record<string, unknown>> }, seller: `0x${string}`, sellerCatalogs = catalogs) => ({
+    node, seller, sellerCatalogs, tokenDecimals: 18, specs: NO_SPECS,
 });
 
 describe("planSubOrderSellers", () => {
@@ -186,10 +186,7 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
 
     it("named and available: prices from the named item, not the first available one", () => {
         const { node, seller, itemId } = planned("B");
-        const p = resolveSubOrderPricing({
-            node, seller: seller!, itemId: itemId ?? undefined,
-            sellerCatalogs: twoItemCatalogs, tokenDecimals: 18, specs: NO_SPECS,
-        });
+        const p = resolveSubOrderPricing({ ...payArgs(node, seller!, twoItemCatalogs), itemId: itemId ?? undefined });
         expect(p.item?.id).toBe("kit-rivets");
         expect(p.payment).toBe(900000000000000000n);
         expect(p.issue).toBeUndefined();
@@ -199,10 +196,7 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
         const gone = [
             { address: SWIFT, items: [{ id: "kit-rivets-v2", name: "Rivets", price: "0.9", available: true }] },
         ] as unknown as PricingCatalog[];
-        const p = resolveSubOrderPricing({
-            node: planned("B").node, seller: SWIFT, itemId: "kit-rivets",
-            sellerCatalogs: gone, tokenDecimals: 18, specs: NO_SPECS,
-        });
+        const p = resolveSubOrderPricing({ ...payArgs(planned("B").node, SWIFT, gone), itemId: "kit-rivets" });
         expect(p.issue).toBe("named-item-not-offered");
         expect(p.item).toBeNull();
         expect(p.payment).toBe(0n);
@@ -218,10 +212,7 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
                 ],
             },
         ] as unknown as PricingCatalog[];
-        const p = resolveSubOrderPricing({
-            node: planned("B").node, seller: SWIFT, itemId: "kit-rivets",
-            sellerCatalogs: off, tokenDecimals: 18, specs: NO_SPECS,
-        });
+        const p = resolveSubOrderPricing({ ...payArgs(planned("B").node, SWIFT, off), itemId: "kit-rivets" });
         expect(p.issue).toBe("named-item-not-offered");
         expect(p.payment).toBe(0n);
     });
@@ -233,19 +224,13 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
         };
         const { node, seller, itemId } = planSubOrderSellers(emptyName).find((p) => p.node.nodeId === "B")!;
         expect(itemId).toBe("");
-        const p = resolveSubOrderPricing({
-            node, seller: seller!, itemId: itemId!,
-            sellerCatalogs: twoItemCatalogs, tokenDecimals: 18, specs: NO_SPECS,
-        });
+        const p = resolveSubOrderPricing({ ...payArgs(node, seller!, twoItemCatalogs), itemId: itemId! });
         expect(p.issue).toBe("named-item-not-offered");
         expect(p.payment).toBe(0n);
     });
 
     it("unnamed: prices from the first available item, as before", () => {
-        const p = resolveSubOrderPricing({
-            node: planned("B").node, seller: SWIFT,
-            sellerCatalogs: twoItemCatalogs, tokenDecimals: 18, specs: NO_SPECS,
-        });
+        const p = resolveSubOrderPricing(payArgs(planned("B").node, SWIFT, twoItemCatalogs));
         expect(p.item?.id).toBe("kit-fastening");
         expect(p.payment).toBe(600000000000000000n);
     });
@@ -266,7 +251,7 @@ describe("resolveSubOrderPricing — fixed items", () => {
     });
 
     it("returns 0 + no-item when the seller publishes no component item", () => {
-        const p = resolveSubOrderPricing({ ...payArgs(orderById("B"), SWIFT), sellerCatalogs: [] });
+        const p = resolveSubOrderPricing(payArgs(orderById("B"), SWIFT, []));
         expect(p.payment).toBe(0n);
         expect(p.item).toBeNull();
         expect(p.issue).toBe("no-item");
@@ -289,6 +274,8 @@ describe("resolveSubOrderPricing — fixed items", () => {
 
 const GEO = keyOf("figaro-geolocation");
 const SCHEDULE = keyOf("figaro-schedule");
+const NINE = "2026-07-22T09:00:00Z";
+const HALF_PAST_TWELVE = "2026-07-22T12:30:00Z";
 // 9q8yy ≈ San Francisco, 9q5ct ≈ Los Angeles — several hundred km apart.
 const SF = "9q8yy";
 const LA = "9q5ct";
@@ -392,7 +379,7 @@ describe("resolveSubOrderPricing — rate items", () => {
 
     it("booking-window: payment = rate × ceil(hours), from the order's committed window", () => {
         // A 3.5-hour window (09:00 → 12:30) bills 4 started hours.
-        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T12:30:00Z" } });
+        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: NINE, windowEnd: HALF_PAST_TWELVE } });
         expect(p.resolvedUnits).toBeCloseTo(3.5, 6);
         expect(p.billedQuantity).toBe(4); // per started hour
         expect(p.unitPrice).toBe(500000000000000000n);
@@ -400,14 +387,14 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("booking-window bills min 1 hour for a sub-hour window", () => {
-        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T09:20:00Z" } });
+        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: NINE, windowEnd: "2026-07-22T09:20:00Z" } });
         expect(p.billedQuantity).toBe(1);
         expect(p.payment).toBe(500000000000000000n);
     });
 
     it("booking-window with a reversed or malformed window is unresolvable, never junk-priced", () => {
         for (const window of [
-            { windowStart: "2026-07-22T12:00:00Z", windowEnd: "2026-07-22T09:00:00Z" }, // reversed
+            { windowStart: "2026-07-22T12:00:00Z", windowEnd: NINE }, // reversed
             { windowStart: "not-a-date", windowEnd: "2026-07-22T12:00:00Z" },            // malformed
             {},                                                                          // no window
         ]) {
@@ -418,15 +405,11 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("an unregistered quantity source is unresolvable — never silently fixed-priced", () => {
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({}),
-            seller: SWIFT,
+        const p = priceRate("checkout-quantity", {}, {
             sellerCatalogs: rateCatalog({
                 id: "x", name: "X", price: "0.5", available: true,
                 pricingPolicy: "rate", rateUnit: "unit", rateQuantitySource: "never-seen-source",
             }),
-            tokenDecimals: 18,
-            specs: GEO_SPECS,
         });
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
@@ -636,8 +619,6 @@ const RENTAL = strangerView("acme-rental", [instantField("returnBy"), instantFie
     { timeWindow: { start: "pickUpAt", end: "returnBy" } });
 const bookingHours = (clauses: Record<string, Record<string, unknown>>, specs: ReturnType<typeof specSourceOf>) =>
     getRateQuantityResolver("booking-window")!({ clauses, specs });
-const NINE = "2026-07-22T09:00:00Z";
-const HALF_PAST_TWELVE = "2026-07-22T12:30:00Z";
 
 describe("booking-window — the window the spec marks", () => {
     it("prices hours on a stranger's clause that marks its window under its own field names", () => {

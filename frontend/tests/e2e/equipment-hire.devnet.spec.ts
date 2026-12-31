@@ -37,13 +37,12 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, parseUnits, type Hex } from 'viem';
-import { anchorAgreement } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
-    publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
+    referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, 
+    publishSealingKeys, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE, anchoredProcessDesign, pinnedAgreement, soleCheckoutField,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller, readTranslation } from './devnet-steps';
+import { committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller, readTranslation, acceptCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -58,22 +57,18 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 // freelancer-chain's lead seller: that spec publishes the wallet's profile
 // again on every run, so each spec replaced the other's bindings and catalog.
 const SELLER_KEY = ANVIL_KEYS[34] as Hex;
-const SELLER = ANVIL_ACCOUNTS[34] as Hex;
 
-async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<string> {
+async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<Hex> {
     // Identity, never a clause-shape heuristic (several single-order
     // compositions share the pos/freelancer/equipment-hire shape) — the
     // slug is hashed from the SUBSTITUTED process design, mirroring exactly what
     // populate-test-data anchored under.
     const slug = referenceProcessDesignSlugWithLiveToken('equipment-hire.json', tokenAddress);
-    const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
-    expect(anchored, 'the equipment-hire reference (process-designs/equipment-hire.json) is anchored — run populate-test-data').toBe(true);
-    return slug;
+    return (await anchoredProcessDesign(slug, 'the equipment-hire reference (process-designs/equipment-hire.json) is anchored — run populate-test-data')).processDesignHash;
 }
 
 async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Promise<Hex> {
-    const slug = await findEquipmentHireProcessDesign(mockToken);
-    const processDesignHash = await anchoredProcessDesignHash(slug);
+    const processDesignHash = await findEquipmentHireProcessDesign(mockToken);
     return ensureBoundSeller(SELLER_KEY, {
         name: 'Focal Point Rentals',
         description: 'Equipment-hire reference seller — seeded by equipment-hire.devnet.spec.ts',
@@ -84,7 +79,6 @@ async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Prom
             price: '1',
             category: 'equipment',
         },
-        symbol: 'MOCK',
         bindingId: 'equipment-hire-reference',
         processDesignHash,
         extra: {
@@ -107,7 +101,6 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
 
     test('no picker renders; the pin drives commerce, the commitment, and resolution', async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
         const mockToken = config.tokenAddress as Hex;
         const permitToken = config.permitTokenAddress as Hex;
         const SELLER_ADDR = await ensureEquipmentHireSeller(mockToken, permitToken);
@@ -117,8 +110,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // MockERC20.mint). Without this the accept reverts on the bond pull.
         await mintTestTokens([SELLER_ADDR], parseEther('1000'), mockToken);
 
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = await queryCommitted();
+        const committedBefore = (await committedOrders(BUYER)).length;
         // Bond escrow baseline, in the PIN's token — the token every leg
         // below must move in, regardless of what the seller's accepted array
         // or default happens to be.
@@ -155,9 +147,9 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // The equipment-hire reference's transaction particulars: pickup —
         // the renter collects, origin = destination. The design has one
         // agreement, so each control renders once (a strict locator).
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).check();
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).fill(DELIVERY_DEVICE.destination);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).fill(DELIVERY_DEVICE.destination);
+        await soleCheckoutField(page, keyOf('figaro-modalities'), 'modality-pickup').check();
+        await soleCheckoutField(page, keyOf('figaro-geolocation'), 'origin').fill(DELIVERY_DEVICE.destination);
+        await soleCheckoutField(page, keyOf('figaro-geolocation'), 'destination').fill(DELIVERY_DEVICE.destination);
         await placeOrder(page);
         await confirmPreview(page);
         await sendSealed(page);
@@ -165,10 +157,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // ── Seller accepts on /orders ──
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await acceptNextOrder(page, SELLER_ADDR, { only: true });
-
-        const event = await nextCommitted(queryCommitted, committedBefore.length);
-        expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
+        const event = await acceptCommitted(page, BUYER, SELLER_ADDR, committedBefore, 'committed against the equipment-hire seller', { only: true });
 
         // ── (b) THE COMMITMENT'S TOKEN, read back from chain, is the pin. ──
         expect(
@@ -200,14 +189,9 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         //    IPFS-pinned) carries the commerce leaf AND the figaro-utility-token
         //    leaf, both with the SAME token as the pin. ──
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER_ADDR]);
-        const agreement = JSON.parse(agreementJson) as {
-            clauses: { clause: string; data: Record<string, unknown> }[];
-        };
-        expect(anchorAgreement(agreement, checkoutHash), 'the pinned agreement rehashes to the checkoutHash the commit event carries')
-            .not.toBeNull();
-        const commerceLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-commerce'));
-        const pinLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-utility-token'));
+        const { leaf } = await pinnedAgreement(page, checkoutHash, [BUYER, SELLER_ADDR]);
+        const commerceLeaf = leaf(keyOf('figaro-commerce'));
+        const pinLeaf = leaf(keyOf('figaro-utility-token'));
         expect(commerceLeaf, 'the commerce leaf is committed under checkoutHash').toBeTruthy();
         expect(pinLeaf, 'the figaro-utility-token leaf is committed under checkoutHash').toBeTruthy();
         expect(commerceLeaf!.data.token, 'the commerce leaf restates no token').toBeUndefined();

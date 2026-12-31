@@ -34,7 +34,7 @@ import { jwsVerifies, processedSdJwtPayload, readCompactJws, sdJwtDigest } from 
 import type { PresentationRequestV1 } from "../src/clauses/index.js";
 import { narrow } from "../../test/fixtures/narrow.js";
 import {
-    CONTRACT, D_CLASS, digest, enc, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, OVERFLOW, p256Jwk, refusal, serve, uncheckedReason, VCT,
+    CONTRACT, D_CLASS, digest, enc, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, OVERFLOW, p256Jwk, refusal, serve, uncheckedReason, VCT, credential, keyBound, licenseQuery, issuerMetadata, CHECKED_AT, BEFORE_CHECK,
 } from "./sdJwtVcIssuer.js";
 import { CHAIN_ID } from "./parties.js";
 
@@ -63,20 +63,14 @@ interface Opts {
     noKb?: true;
 }
 function issuerJwt(opts: Opts = {}): string {
-    const payload = {
-        iss: ISS, vct: VCT, iat: 1_700_000_000,
-        _sd: [digest(D_CLASS), digest(D_NAME)], _sd_alg: "sha-256", cnf: { jwk: HOLDER_JWK }, ...opts.issuerPayload,
-    };
+    const payload = credential({ _sd: [digest(D_CLASS), digest(D_NAME)], ...opts.issuerPayload });
     return jwsEs256({ alg: "ES256", typ: "dc+sd-jwt", kid: "k1", ...opts.issuerHeader }, payload, opts.issuerSk ?? ISSUER_SK);
-}
-function kbJwt(body: string, challenge: string, audience: string, opts: Opts = {}): string {
-    return jwsEdDsa({ alg: "EdDSA", typ: "kb+jwt", ...opts.kbHeader }, {
-        iat: 1_700_000_100, nonce: challenge, aud: audience, sd_hash: opts.sdHash ?? digest(body), ...opts.kbPayload,
-    }, opts.kbSk ?? HOLDER_SK);
 }
 function present(challenge: string, audience: string, opts: Opts = {}): string {
     const body = `${opts.issued ?? issuerJwt(opts)}~${(opts.disclosures ?? [D_CLASS]).map((d) => `${d}~`).join("")}`;
-    return opts.noKb ? body : `${body}${kbJwt(body, challenge, audience, opts)}`;
+    if (opts.noKb) return body;
+    const payload = { ...(opts.sdHash !== undefined && { sd_hash: opts.sdHash }), ...opts.kbPayload };
+    return keyBound(body, { challenge, audience }, { header: opts.kbHeader, payload, sk: opts.kbSk });
 }
 
 const CORE = CONTRACT;
@@ -85,14 +79,14 @@ const A = presentationChallenge(order(1n), CHAIN_ID, CORE);
 const B = presentationChallenge(order(2n), CHAIN_ID, CORE);
 const A_ELSEWHERE = presentationChallenge(order(1n), CHAIN_ID, OTHER_CONTRACT);
 
-const QUERY = { id: "license", format: "dc+sd-jwt", meta: { vct_values: [VCT] }, claims: [{ path: ["license_class"], values: ["C", "CE"] }] };
+const QUERY = licenseQuery(["C", "CE"]);
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STANDARD, issuers: [ISS], query: QUERY };
 
-const METADATA: Record<string, unknown> = { [METADATA_URL]: { issuer: ISS, jwks: { keys: [ISSUER_JWK] } } };
+const METADATA = issuerMetadata([ISSUER_JWK]);
 const input = (text: string, at = A, over: Partial<PresentationCheckInput> = {}): PresentationCheckInput => ({
     request: REQUEST,
     presentation: { standard: STANDARD, presentation: text, issuerMaterial: { keys: [FORGER_JWK] } },
-    challenge: at.challenge, audience: at.audience, fetchJson: serve(METADATA), now: 1_700_000_200, ...over,
+    challenge: at.challenge, audience: at.audience, fetchJson: serve(METADATA), now: CHECKED_AT, ...over,
 });
 const withQuery = (query: unknown) => ({ request: { ...REQUEST, query } });
 const check = (i: PresentationCheckInput) => checkPresentation(i);
@@ -244,7 +238,7 @@ describe("verifySdJwtVcPresentation: refused presentations", () => {
     });
 
     it("an expired credential does not verify; a credential not yet valid does not verify; an expiry with no time of check is unchecked", async () => {
-        const text = present(A.challenge, A.audience, { issuerPayload: { exp: 1_700_000_150 } });
+        const text = present(A.challenge, A.audience, { issuerPayload: { exp: BEFORE_CHECK } });
         expect(await refusal(input(text))).toMatch(/exp/);
         expect(await refusal(input(present(A.challenge, A.audience, { issuerPayload: { nbf: 1_700_000_300 } })))).toMatch(/nbf/);
         const { now: _now, ...noTime } = input(text);
@@ -252,7 +246,7 @@ describe("verifySdJwtVcPresentation: refused presentations", () => {
     });
 
     it("an expired Key Binding JWT does not verify", async () => {
-        expect(await refusal(input(present(A.challenge, A.audience, { kbPayload: { exp: 1_700_000_150 } })))).toMatch(/Key Binding JWT's exp/);
+        expect(await refusal(input(present(A.challenge, A.audience, { kbPayload: { exp: BEFORE_CHECK } })))).toMatch(/Key Binding JWT's exp/);
     });
 
     it("a digest met twice in the credential does not verify, whether it is disclosed or a decoy", async () => {

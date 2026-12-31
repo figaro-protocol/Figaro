@@ -27,7 +27,7 @@ import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodePac
 import type { SequencerQuote } from "./agent/sequencer.js";
 import { BATCH_VERIFIER_ABI } from "./abis.js";
 import { orderFee, type OrderFeePaid } from "./orderFee.js";
-import { hexEqual, isPlainRecord, type Address, type Hex } from "./types.js";
+import { hexEqual, isBytesHex, isPlainRecord, type Address, type Hex } from "./types.js";
 
 /** What an order costs its party on the batch path, in wei. */
 export interface BatchOrderCost {
@@ -142,10 +142,10 @@ export async function requestOrderAllowance(
     if (Array.isArray(granted.dependencies) && granted.dependencies.length > 0) {
         throw new Error("the wallet's account is not on this chain yet: the relay cannot draw on it");
     }
-    if (typeof granted.context !== "string" || !/^0x([0-9a-fA-F]{2})+$/.test(granted.context)) {
+    if (!isBytesHex(granted.context) || granted.context === "0x") {
         throw new Error("the wallet's answer carries no delegation");
     }
-    return granted.context as Hex;
+    return granted.context;
 }
 
 // ── Signing it with a key of one's own ──────────────────────────────────────

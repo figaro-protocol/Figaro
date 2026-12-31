@@ -28,7 +28,7 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import { createPublicClient, createWalletClient, http, type Hex, type Address } from "viem";
+import { createPublicClient, http, type Hex, type Address } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 
@@ -45,7 +45,6 @@ import {
     buildCommitment,
     buildDomain,
     calculateBonds,
-    COMMITMENT_TYPES,
     OrderState,
     parseOrderCommittedLogs,
 } from "../src/index.js";
@@ -58,20 +57,20 @@ import {
     InProcessChannel,
     type OfferPolicy,
 } from "../src/agent/index.js";
-import { jobLine } from "./offerHandshake.js";
+import { COMMERCE_DESIGN as processDesign, SPECS as GATE_SPECS, jobLine, signCommitment } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import {
     ANVIL_URL, MOCK_ERC20_ABI, REGISTRATION_DEPOSIT, deployContract, deployKeyRegistry, fundBonds, installDaoCode, installMulticall3, loadBytecode, requireAnvil,
-    signRootOrder, tokenBalances,
+    signRootOrder, tokenBalances, walletOn,
 } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { keyOf } from "./specFixtures.js";
+import { profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, ZERO_ADDRESS } from "./parties.js";
 
 // ── The chain, or the file fails ────────────────────────────────────────────
 
@@ -101,20 +100,19 @@ describe("SDK Integration (Anvil)", () => {
     // Every read here must see the chain's actual current tip.
     const publicClient = createPublicClient({ chain: foundry, transport, cacheTime: 0 });
 
-    const buyerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: buyerAccount,
-    });
-    const sellerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: sellerAccount,
-    });
+    const buyerWallet = walletOn(buyerAccount);
+    const sellerWallet = walletOn(sellerAccount);
 
     let coreAddress: Address;
     let tokenAddress: Address;
     let addresses: FigaroAddresses;
+
+    /** The topology of every event the Core has emitted so far. */
+    const topologyNow = async () => {
+        const topology = new Topology();
+        topology.applyEvents(await fetchCoreEvents(publicClient, addresses, 0n));
+        return topology;
+    };
 
     beforeAll(async () => {
         // Deploy MockERC20
@@ -125,8 +123,8 @@ describe("SDK Integration (Anvil)", () => {
 
         addresses = {
             core: coreAddress,
-            attestationCoordinator: "0x0000000000000000000000000000000000000000" as Address,
-            keyRegistry: "0x0000000000000000000000000000000000000000" as Address,
+            attestationCoordinator: ZERO_ADDRESS,
+            keyRegistry: ZERO_ADDRESS,
         };
     }, 30_000);
 
@@ -150,7 +148,7 @@ describe("SDK Integration (Anvil)", () => {
 
         const { commitment, typedData } = buildCommitment(
             {
-                processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
+                processId: word(0),
                 buyer: buyerAccount.address,
                 seller: sellerAccount.address,
                 token: tokenAddress,
@@ -182,9 +180,7 @@ describe("SDK Integration (Anvil)", () => {
         expect(commitReceipt.logs.map((l) => l.topics[0])).toEqual(generatedPlain.map((l) => l.topics[0]));
 
         // ── 6. Fetch events and reconstruct state via SDK ───────────────
-        const events = await fetchCoreEvents(publicClient, addresses, 0n);
-        const topology = new Topology();
-        topology.applyEvents(events);
+        const topology = await topologyNow();
 
         // There should be exactly one process with one order
         const active = topology.getActiveProcesses();
@@ -206,11 +202,7 @@ describe("SDK Integration (Anvil)", () => {
         expect(resolveReceipt.status).toBe("success");
 
         // ── 8. Reconstruct post-resolution state ────────────────────────
-        const events2 = await fetchCoreEvents(publicClient, addresses, 0n);
-        const topology2 = new Topology();
-        topology2.applyEvents(events2);
-
-        const resolvedProcess = topology2.getProcess(process.processId);
+        const resolvedProcess = (await topologyNow()).getProcess(process.processId);
         expect(resolvedProcess).toBeDefined();
         expect(resolvedProcess!.resolved).toBe(true);
 
@@ -225,7 +217,7 @@ describe("SDK Integration (Anvil)", () => {
         // The LOSING quoter: a wallet with ZERO tokens and ZERO approvals —
         // quoting is signature-only exposure, so it needs nothing to bid.
         const loserAccount = privateKeyToAccount(ANVIL_KEYS[2] as Hex); // anvil[2]
-        const loserWallet = createWalletClient({ chain: foundry, transport, account: loserAccount });
+        const loserWallet = walletOn(loserAccount);
 
         const CEILING = 1000n * 10n ** 18n;
         const WINNING_QUOTE = 500n * 10n ** 18n;
@@ -235,10 +227,6 @@ describe("SDK Integration (Anvil)", () => {
         // ── 1. The buyer drafts one quote request per candidate at their
         //       ceiling; the priced fields name the buyer's OWN clause. ──
         const chainNow = (await publicClient.getBlock({ blockTag: "latest" })).timestamp;
-        const processDesign = hydrateAuthored({
-            agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
-        });
-        const GATE_SPECS = specSourceFromFixtures(["figaro-commerce"]);
         const pricedFields = [
             { clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" },
         ];
@@ -271,10 +259,7 @@ describe("SDK Integration (Anvil)", () => {
         // ── 4. The buyer signs EXACTLY ONE quote — the selection — and
         //       commits it. The winner's countersignature is already on the
         //       struct; the losing quote expires inert at its deadline. ──
-        const domain = buildDomain(CHAIN_ID, coreAddress);
-        const buyerSig = await buyerWallet.signTypedData({
-            domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: winner!.reply.commitment,
-        });
+        const buyerSig = await signCommitment(buyerWallet, winner!.reply.commitment, buildDomain(CHAIN_ID, coreAddress));
         const commitReceipt = await commitDirect(buyerWallet, publicClient, coreAddress, winner!.reply.commitment, buyerSig, winner!.reply.sellerSig!)
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(commitReceipt.status).toBe("success");
@@ -287,9 +272,7 @@ describe("SDK Integration (Anvil)", () => {
 
         // ── 5. Resolve; resolution at the QUOTE — and the loser is
         //       bit-identically untouched. ──
-        const events = await fetchCoreEvents(publicClient, addresses, 0n);
-        const topology = new Topology();
-        topology.applyEvents(events);
+        const topology = await topologyNow();
         const proc = topology.getActiveProcesses().find((p) =>
             Array.from(p.orders.values()).some((o) => o.payment === WINNING_QUOTE));
         expect(proc, "the quoted order's process is live on-chain").toBeDefined();
@@ -308,7 +291,7 @@ describe("SDK Integration (Anvil)", () => {
         const keyRegistry = await deployKeyRegistry(publicClient, buyerWallet);
 
         // The design's designer: an account that receives nothing but its share.
-        const designerWallet = createWalletClient({ chain: foundry, transport, account: privateKeyToAccount(generatePrivateKey()) });
+        const designerWallet = walletOn(privateKeyToAccount(generatePrivateKey()));
         const design = labelHash("integration-fee-process-design");
         await publicClient.waitForTransactionReceipt({
             hash: await buyerWallet.sendTransaction({ to: designerWallet.account.address, value: 2n * REGISTRATION_DEPOSIT }),

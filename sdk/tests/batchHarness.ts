@@ -11,6 +11,8 @@
 
 import { expect } from "vitest";
 import {
+    createWalletClient,
+    http,
     keccak256,
     parseAbi,
     parseEther,
@@ -27,31 +29,29 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { foundry } from "viem/chains";
 
 import {
-    BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, buildCommitment, buildDomain, computeDeadline, readChainTimestamp, signOrderAllowance,
+    BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, buildCommitment, buildDomain, calculateBonds, computeDeadline, readChainTimestamp, signOrderAllowance,
 } from "../src/index.js";
 import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
-import type { SequencerClient } from "../src/agent/sequencer.js";
+import { SequencerClient } from "../src/agent/sequencer.js";
 import { CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
 /** The chain the suites run against; `ANVIL_URL` points them at another Anvil. */
 export const ANVIL_URL = process.env.ANVIL_URL ?? "http://127.0.0.1:8545";
 
-async function anvilReachable(): Promise<boolean> {
+/** Whether a JSON-RPC node answers `eth_chainId` at `url`, asked once and given up on after `abortMs`. */
+async function answersChainId(url: string, abortMs: number): Promise<boolean> {
     try {
-        const res = await fetch(ANVIL_URL, {
+        const res = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                jsonrpc: "2.0",
-                method: "eth_chainId",
-                params: [],
-                id: 1,
-            }),
-            signal: AbortSignal.timeout(2000),
+            body: JSON.stringify({ jsonrpc: "2.0", method: "eth_chainId", params: [], id: 1 }),
+            signal: AbortSignal.timeout(abortMs),
         });
         return res.ok;
     } catch {
@@ -64,7 +64,7 @@ async function anvilReachable(): Promise<boolean> {
  * skips: a run with no chain is a failure that names the chain it looked for.
  */
 export async function requireAnvil(): Promise<void> {
-    if (!(await anvilReachable())) {
+    if (!(await answersChainId(ANVIL_URL, 2000))) {
         throw new Error(
             `Anvil is not reachable at ${ANVIL_URL}: start one (\`anvil --port 8545\`) or point ANVIL_URL at one`,
         );
@@ -88,17 +88,7 @@ export function requireAnvilBinary(): void {
 async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        try {
-            const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ jsonrpc: "2.0", method: "eth_chainId", params: [], id: 1 }),
-                signal: AbortSignal.timeout(1000),
-            });
-            if (res.ok) return true;
-        } catch {
-            // not up yet
-        }
+        if (await answersChainId(url, 1000)) return true;
         await new Promise((r) => setTimeout(r, 200));
     }
     return false;
@@ -136,7 +126,7 @@ export function loadRuntimeBytecode(contractPath: string): Hex {
 
 export function computeGenesisRoot(): Hex {
     // The guest's state tree over no entries (`prover/lib/src/state_tree.rs`).
-    return `0x${"00".repeat(32)}`;
+    return word(0);
 }
 
 // ── The stack ───────────────────────────────────────────────────────────────
@@ -161,6 +151,10 @@ export interface BatchStack {
 
 /** A wallet client that holds its chain and its account. */
 export type Wallet = WalletClient<Transport, Chain, Account>;
+
+/** `account`'s wallet on the chain at `url`. */
+export const walletOn = <A extends Account>(account: A, url = ANVIL_URL) =>
+    createWalletClient({ chain: foundry, transport: http(url), account });
 
 /** Deploy a contract from `wallet` and return its address. `abi` holds the
  *  constructor the arguments are encoded by. */
@@ -228,6 +222,10 @@ export async function deployBatchStack(
 
     return { tokenAddress, coreAddress, batchVerifierAddress, keyRegistryAddress };
 }
+
+/** What an order of the suites pays, and the bonds of a process of that one order. */
+export const PAYMENT = 100n * 10n ** 18n;
+export const bonds = calculateBonds(PAYMENT, PAYMENT);
 
 // ── What the orders pay by ──────────────────────────────────────────────────
 
@@ -386,7 +384,7 @@ export function startSequencer(
     return child;
 }
 
-export function attachLogs(child: ChildProcess): void {
+function attachLogs(child: ChildProcess): void {
     child.stderr?.on("data", (chunk: Buffer) => {
         const line = chunk.toString().trim();
         if (line) console.error("[sequencer:err]", line);
@@ -407,7 +405,7 @@ export async function stopSequencer(child: ChildProcess): Promise<void> {
     clearTimeout(timer);
 }
 
-export async function waitForSequencer(url: string, timeoutMs = 15000): Promise<void> {
+async function waitForSequencer(url: string, timeoutMs: number): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         try {
@@ -421,6 +419,18 @@ export async function waitForSequencer(url: string, timeoutMs = 15000): Promise<
         await new Promise((r) => setTimeout(r, 300));
     }
     throw new Error(`Sequencer at ${url} did not become ready within ${timeoutMs}ms`);
+}
+
+/** Start a relay whose lines go to the run's log: its process, a client of it,
+ *  and the wait until it answers. The caller holds the process before it
+ *  waits, so a relay that never answers is still stopped. */
+export function startRelay(relay: RelayConfig, overrides: Record<string, string> = {}): { child: ChildProcess; client: SequencerClient; ready: () => Promise<void> } {
+    const child = startSequencer(relay, overrides);
+    attachLogs(child);
+    const url = `http://127.0.0.1:${relay.port}`;
+    // The sequencer derives its guest fingerprint at startup (minutes on
+    // a first run, cached per guest after).
+    return { child, client: new SequencerClient({ url }), ready: () => waitForSequencer(url, 10 * 60_000) };
 }
 
 export async function waitForBatchCount(
@@ -473,7 +483,7 @@ export async function signRootOrder(
     const { verifier, token, payment, checkoutHash, salt } = order;
     const { commitment, typedData } = buildCommitment(
         {
-            processId: `0x${"00".repeat(32)}`,
+            processId: word(0),
             buyer: buyer.account.address,
             seller: seller.account.address,
             token,
@@ -511,10 +521,10 @@ export function removeRelayState(...statePaths: string[]): void {
 /** Mint each wallet its bond from `minter`, and have it approve `spender` for that amount. */
 export async function fundBonds(
     publicClient: PublicClient,
-    minter: WalletClient<Transport, Chain, Account>,
+    minter: Wallet,
     token: Address,
     spender: Address,
-    bonds: ReadonlyArray<readonly [WalletClient<Transport, Chain, Account>, bigint]>,
+    bonds: ReadonlyArray<readonly [Wallet, bigint]>,
 ): Promise<void> {
     for (const [wallet, amount] of bonds) {
         await sendCall(publicClient, minter, token, MOCK_ERC20_ABI, "mint", [wallet.account.address, amount]);

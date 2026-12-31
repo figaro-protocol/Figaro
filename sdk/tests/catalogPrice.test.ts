@@ -7,26 +7,13 @@
 import { describe, expect, it } from "vitest";
 import { isDecimalAmountString } from "../src/types.js";
 import { parseMemberCatalogDocument } from "../src/memberCatalog.js";
-import { listedPriceInSmallestUnit, resolveSubOrderPricing, type PricingCatalog } from "../src/checkoutPlan.js";
-import { specSourceFromFixtures } from "./specFixtures.js";
+import { listedPriceInSmallestUnit } from "../src/checkoutPlan.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { priceOne } from "./priceOne.js";
 
 const SELLER = ANVIL_ACCOUNTS[7];
-const NO_SPECS = specSourceFromFixtures([]);
-
-function priceOne(price: string, tokenDecimals: number, rate = false) {
-    const catalogs = [{
-        address: SELLER,
-        items: [{
-            id: "i1", name: "Rivets", price, available: true,
-            ...(rate ? { pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "checkout-quantity" } : {}),
-        }],
-    }] as unknown as PricingCatalog[];
-    return resolveSubOrderPricing({
-        node: { clauses: {} }, seller: SELLER, sellerCatalogs: catalogs, tokenDecimals,
-        specs: NO_SPECS, checkoutQuantity: rate ? 3 : undefined,
-    });
-}
+/** An item priced by the kilometre, three of them asked for. */
+const THREE_KM = { rate: { rateUnit: "km", rateQuantitySource: "checkout-quantity" }, checkoutQuantity: 3 };
 
 describe("isDecimalAmountString", () => {
     it.each(["0", "180", "0.25", "1000.000001", "007"])("accepts %s", (v) => {
@@ -101,13 +88,13 @@ describe("resolveSubOrderPricing: an unpriceable price", () => {
     });
 
     it("refuses a rate item's unpriceable rate the same way", () => {
-        const p = priceOne("2,5", 18, true);
+        const p = priceOne("2,5", 18, THREE_KM);
         expect(p.issue).toBe("unpriceable-price");
         expect(p.payment).toBe(0n);
     });
 
     it("prices a rate item's exact rate times its billed quantity", () => {
-        const p = priceOne("2.5", 6, true);
+        const p = priceOne("2.5", 6, THREE_KM);
         expect(p.issue).toBeUndefined();
         expect(p.unitPrice).toBe(2_500_000n);
         expect(p.payment).toBe(7_500_000n);
@@ -116,8 +103,8 @@ describe("resolveSubOrderPricing: an unpriceable price", () => {
 
 describe("resolveSubOrderPricing: a listed price of zero", () => {
     it.each(["0", "0.00"])("refuses %j with unpriceable-price, fixed and by rate: the Core refuses a payment of zero", (price) => {
-        for (const rate of [false, true]) {
-            expect(priceOne(price, 6, rate)).toMatchObject({ issue: "unpriceable-price", payment: 0n });
+        for (const over of [{}, THREE_KM]) {
+            expect(priceOne(price, 6, over)).toMatchObject({ issue: "unpriceable-price", payment: 0n });
         }
     });
 });

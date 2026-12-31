@@ -10,6 +10,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
+/** The text a fixture holding `value` is committed as. */
+export const fixtureText = (value: unknown): string => `${JSON.stringify(value, null, 4)}\n`;
+
 export function writeHarvestedFixture(file: string, text: string): void {
     const before = existsSync(file) ? readFileSync(file, "utf8") : null;
     mkdirSync(path.dirname(file), { recursive: true });
@@ -24,7 +27,7 @@ export function writeHarvestedFixture(file: string, text: string): void {
  * to the committed ones and the answer is false.
  */
 export function frozenFixture(file: string, envVar: string, title: string, build: () => unknown): boolean {
-    const bytes = () => `${JSON.stringify(build(), null, 4)}\n`;
+    const bytes = () => fixtureText(build());
     if (process.env[envVar] === "1") {
         it(title, () => writeHarvestedFixture(file, bytes()));
         return true;

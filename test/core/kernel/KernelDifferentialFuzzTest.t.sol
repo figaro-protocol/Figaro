@@ -13,6 +13,7 @@ import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title KernelDifferentialFuzzTest — the seeded operation stream FigaroCore
 ///        and its Rust mirror must agree on
@@ -84,7 +85,9 @@ contract KernelDifferentialFuzzTest is Test {
     MockPermitToken internal tokenB;
     VerifierSteps internal reader;
 
-    uint256[KEY_COUNT] internal keys = [uint256(0xB0B), 0x5E11, 0x5E12, 0x5E13, 0xB0B2];
+    uint256[KEY_COUNT] internal keys = [
+        TestConstants.BUYER_KEY, TestConstants.SELLER1_KEY, TestConstants.SELLER2_KEY, TestConstants.SELLER3_KEY, 0xB0B2
+    ];
     address[KEY_COUNT] internal wallets;
 
     struct Proc {

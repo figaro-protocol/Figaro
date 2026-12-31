@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
+import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
+
 interface IBalanceOf {
     function balanceOf(address who) external view returns (uint256);
 }
@@ -23,8 +25,8 @@ interface IBalanceOf {
 ///         burns every unit of gas it is given. NEVER deploy this on a real
 ///         network: anyone can approve.
 contract MockERC1271Wallet {
-    /// @dev ERC-1271's magic value, `isValidSignature.selector`.
-    bytes4 internal constant MAGIC_VALUE = 0x1626ba7e;
+    /// @dev ERC-1271's magic value.
+    bytes4 internal constant MAGIC_VALUE = IERC1271.isValidSignature.selector;
 
     /// @notice digest => keccak256(signature bytes) => validated.
     mapping(bytes32 => mapping(bytes32 => bool)) public approved;

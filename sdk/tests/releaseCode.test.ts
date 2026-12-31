@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { Hex } from "viem";
 import { maskImmutables, splitMetadata } from "../src/index.js";
 import fixture from "../../test/fixtures/release-code-artifact.json" with { type: "json" };
+import { upperHex } from "./hex.js";
 
 const code = fixture.deployedBytecode.object as Hex;
 
@@ -56,6 +57,6 @@ describe("splitMetadata", () => {
     });
 
     it("reads uppercase hex as the same code", () => {
-        expect(splitMetadata(`0x${code.slice(2).toUpperCase()}`)).toEqual(splitMetadata(code));
+        expect(splitMetadata(upperHex(code))).toEqual(splitMetadata(code));
     });
 });

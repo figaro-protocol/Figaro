@@ -12,8 +12,9 @@
  * byte carries, runs every sink over it, and fails when any sink's output holds
  * a private value, plain or hex-encoded.
  *
- * The relay's door is enumerated against the client itself: a new `submit*`
- * method fails here until it is added to the sweep.
+ * The relay's door is swept through `RELAY_SENDS` (`relayClient.ts`), which
+ * `sequencer.test.ts` holds to the client's own `submit*` methods: a new one
+ * fails there until it is added, and is swept here once it is.
  */
 import { describe, expect, it } from "vitest";
 import { encodeFunctionData, stringToHex } from "viem";
@@ -21,17 +22,14 @@ import { labelHash } from "./hex.js";
 import { buildBuyerOffer } from "../src/agent/originate.js";
 import { candidateForm } from "../src/agent/dispatchRace.js";
 import { serializeCommitmentPayload, type CommitmentPayload } from "../src/agent/coordination.js";
-import { SequencerClient, toSequencerSig } from "../src/agent/sequencer.js";
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "../src/abis.js";
 import { buildSignedClauseInclusionProof, hashClauseData } from "../src/agreement.js";
 import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
-import { hydrateAuthored } from "./hydrate.js";
-import { DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
-import { MADE_UP_SIG as SIG } from "./madeUpCommitment.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
-
+import { specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
+import { buyerW, offerWithClause } from "./offerHandshake.js";
+import { MADE_UP_SIG as SIG, entryOf } from "./madeUpCommitment.js";
+import { recordingRelay, RELAY_SENDS } from "./relayClient.js";
 
 /** A clause no one has seen, whose committed set is private: the code that
  *  opens the gate where the goods are handed over. */
@@ -46,23 +44,12 @@ const HANDOVER = viewOf({
     ],
 });
 const PRIVATE_KEY = HANDOVER.clauseKey;
-const COMMERCE = keyOf("figaro-commerce");
 const SPECS = specSourceWithRegistrations(specSourceFromFixtures(["figaro-commerce"]), [HANDOVER]);
 /** The private value: a string no other byte of a payload carries. */
 const GATE_CODE = "Gate code 4471, behind the bakery";
 
 async function signedOffer(): Promise<CommitmentPayload> {
-    const design = hydrateAuthored({
-        agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
-    });
-    return buildBuyerOffer(buyerW, {
-        processDesign: design, seller: SELLER.address, token: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
-        deadline: DEADLINE, specs: SPECS,
-        overrides: {
-            [COMMERCE]: itemLine(500n),
-            [PRIVATE_KEY]: { gateCode: GATE_CODE },
-        },
-    });
+    return buildBuyerOffer(buyerW, offerWithClause(PRIVATE_KEY, { gateCode: GATE_CODE }, 500n, SPECS));
 }
 
 /** Every value the agreement carries in a field its spec marks private
@@ -89,7 +76,7 @@ type Sink = (offer: CommitmentPayload) => Promise<string>;
 /** The private clause's attestation inputs, as the SDK builds them: its
  *  fingerprint, its inclusion proof, and a report's fingerprint. */
 function attestationInputs(offer: CommitmentPayload) {
-    const clauseEntry = offer.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE_KEY.toLowerCase())!;
+    const clauseEntry = entryOf(offer.agreement, PRIVATE_KEY);
     return {
         target: offer.commitment,
         clauseId: PRIVATE_KEY,
@@ -100,36 +87,12 @@ function attestationInputs(offer: CommitmentPayload) {
     };
 }
 
-/** Each relay operation, by the client method that sends it. */
-const RELAY_SENDS: Record<string, (c: SequencerClient, offer: CommitmentPayload) => Promise<unknown>> = {
-    submit: (c, o) => c.submit({
-        type: "Resolve", process_id: o.commitment.processId, running_total: o.commitment.runningTotal.toString(),
-        commitments: [], buyer_sig: toSequencerSig(SIG),
-    }),
-    submitCommit: (c, o) => c.submitCommit(o.commitment, SIG, SIG),
-    submitResolve: (c, o) => c.submitResolve(o.commitment.processId, o.commitment.runningTotal, [o.commitment], SIG),
-    submitResolveByWalletCode: (c, o) => c.submitResolveByWalletCode(o.commitment.processId, o.commitment.runningTotal, [o.commitment], "0x01"),
-    submitAttestAsSeller: (c, o) => c.submitAttestAsSeller({ ...attestationInputs(o), sellerSig: SIG }),
-    submitAttestAsBuyer: (c, o) => c.submitAttestAsBuyer({ ...attestationInputs(o), buyerSig: SIG }),
-    submitSignedAttestation: (c, o) => {
-        const { inclusionProof, ...at } = attestationInputs(o);
-        return c.submitSignedAttestation("seller", { ...at, proof: inclusionProof }, SIG);
-    },
-    submitAttestByWalletCode: (c, o) => c.submitAttestByWalletCode({ ...attestationInputs(o), role: "Buyer", authorization: "0x01" }),
-};
-
-/** The request bodies `send` makes the relay client post. */
-async function relayBodies(send: (c: SequencerClient) => Promise<unknown>): Promise<string[]> {
-    const bodies: string[] = [];
-    const client = new SequencerClient({
-        url: "http://relay.test",
-        fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-            bodies.push(String(init?.body));
-            return new Response(JSON.stringify({ id: 1, pending: 1 }), { status: 200 });
-        }) as typeof globalThis.fetch,
-    });
-    await send(client);
-    return bodies;
+/** The request bodies `method` makes the relay client post for `offer`. */
+async function relayBodies(method: string, offer: CommitmentPayload): Promise<string[]> {
+    const { client, sent } = recordingRelay();
+    const { target, ...at } = attestationInputs(offer);
+    await RELAY_SENDS[method](client, target, at);
+    return sent.map((r) => r.body);
 }
 
 const SINKS: Record<string, Sink> = {
@@ -143,9 +106,9 @@ const SINKS: Record<string, Sink> = {
         return ["attestAsSeller", "attestAsBuyer"].map((functionName) =>
             encodeFunctionData({ abi: ATTESTATION_COORDINATOR_ABI, functionName: functionName as "attestAsSeller", args })).join("\n");
     },
-    ...Object.fromEntries(Object.entries(RELAY_SENDS).map(([method, send]): [string, Sink] => [
+    ...Object.fromEntries(Object.keys(RELAY_SENDS).map((method): [string, Sink] => [
         `the relay request of SequencerClient.${method}`,
-        async (o) => (await relayBodies((c) => send(c, o))).join("\n"),
+        async (o) => (await relayBodies(method, o)).join("\n"),
     ])),
 };
 
@@ -158,11 +121,6 @@ describe("no public place carries a private field's value", () => {
         expect(needles).toContain(GATE_CODE.toLowerCase());
         const whole = serializeCommitmentPayload(offer).toLowerCase();
         expect(needles.some((n) => whole.includes(n))).toBe(true);
-    });
-
-    it("the relay part of the sweep names every method the client sends with", () => {
-        const methods = Object.getOwnPropertyNames(SequencerClient.prototype).filter((n) => n.startsWith("submit")).sort();
-        expect(Object.keys(RELAY_SENDS).sort()).toEqual(methods);
     });
 
     it("every public sink holds no private value, plain or hex-encoded", async () => {
@@ -184,7 +142,7 @@ describe("an attestation sent to the relay carries fingerprints only", () => {
         const a = attestationInputs(offer);
         const sends = ["submitAttestAsSeller", "submitAttestAsBuyer", "submitSignedAttestation", "submitAttestByWalletCode"];
         for (const method of sends) {
-            const [raw] = await relayBodies((c) => RELAY_SENDS[method](c, offer));
+            const [raw] = await relayBodies(method, offer);
             const body = JSON.parse(raw) as { operation: Record<string, Record<string, unknown>> };
             expect(Object.keys(body), method).toEqual(["operation"]);
             const [[tag, op]] = Object.entries(body.operation);

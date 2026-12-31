@@ -9,7 +9,7 @@ import type { UniverseAttestationEvent } from "../src/events.js";
 import type { Hex, Address } from "../src/types.js";
 import { keccak256, toHex } from "viem";
 import { word } from "./hex.js";
-import { parsedSpec, specSourceOf } from "./specFixtures.js";
+import { specSourceOf, viewOf } from "./specFixtures.js";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes, provenanceContentRef } from "../src/agreement.js";
 
 const ATTESTER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
@@ -68,9 +68,9 @@ function recovered(clauseKey: Hex, content: Hex | null, overrides: Partial<Unive
 }
 
 describe("extractOverlays", () => {
-    const spec = parsedSpec(NEVER_SEEN_SPEC_JSON);
-    const key = computeClauseKey(NEVER_SEEN_SPEC_JSON);
-    const specs = specSourceOf([{ ...spec, clauseKey: key }]);
+    const spec = viewOf(NEVER_SEEN_SPEC_JSON);
+    const key = spec.clauseKey;
+    const specs = specSourceOf([spec]);
 
     it("a never-seen clause family flows through unchanged and round-trips its content", () => {
         const content = encodeContentFromSpec(spec, {
@@ -153,9 +153,9 @@ describe("extractOverlays", () => {
     });
 
     it("groups families into distinct overlay graphs with entries in block order", () => {
-        const otherJson = { ...NEVER_SEEN_SPEC_JSON, clauseId: "acme-hull-inspection" };
-        const otherKey = computeClauseKey(otherJson);
-        const both = specSourceOf([{ ...spec, clauseKey: key }, { ...parsedSpec(otherJson), clauseKey: otherKey }]);
+        const other = viewOf({ ...NEVER_SEEN_SPEC_JSON, clauseId: "acme-hull-inspection" });
+        const otherKey = other.clauseKey;
+        const both = specSourceOf([spec, other]);
         const content = encodeContentFromSpec(spec, { position: "u09tvw", altitudeMeters: 0 });
 
         const graphs = extractOverlays(
@@ -216,7 +216,7 @@ describe("extractOverlays — the edges of each check", () => {
         description: "Third-party clause family invented for this test.",
         fields: [{ name: "count", type: "integer", required: true, min: 0, max: 10 }],
     };
-    const spec = parsedSpec(COUNT_SPEC_JSON);
+    const spec = viewOf(COUNT_SPEC_JSON);
 
     it("a clause key that sorts before the provenance leaf's is an ordinary clause, read by its spec", () => {
         const lowKey = word(1);
@@ -229,10 +229,9 @@ describe("extractOverlays — the edges of each check", () => {
     });
 
     it("decodes a content whose every byte is zero", () => {
-        const key = computeClauseKey(COUNT_SPEC_JSON);
         const content = encodeContentFromSpec(spec, { count: 0 });
         expect(BigInt(content)).toBe(0n);
-        const [graph] = extractOverlays([recovered(key, content)], specSourceOf([{ ...spec, clauseKey: key }]));
+        const [graph] = extractOverlays([recovered(spec.clauseKey, content)], specSourceOf([spec]));
         expect(graph.entries[0].decoded).toEqual({ count: 0 });
     });
 });

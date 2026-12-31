@@ -66,12 +66,11 @@ import { type Hex } from 'viem';
 import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
-    openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
-    registryClause, composeHandoffProximity,
+    openOrderRegistry, pinnedCatalogOf,
+    registryClause, composeHandoffProximity, pinnedAgreement, fillCoSellers, findOrAuthor, forEachCheckoutField, soleCheckoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, coreTokenBalances } from './devnet-steps';
+import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -115,15 +114,8 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
     test.setTimeout(480_000);
 
     test('canvas diamond (select-add-parent) → 4-order checkout → walk-order accepts (exact cumulative bonds) → atomic resolve → full audit', async ({ page }) => {
-
-        const { core, token, balanceOf } = coreTokenBalances();
-        const publicClient = localPublicClient();
-
         // ── AUTHOR (idempotent): draw the diamond on the real canvas. ──
-        let kitSlug = await findDiamondProcessDesign();
-        // The canvas steps run only when the chain does not hold the design yet;
-        // the check after them runs on every run.
-        const authorDiamondProcessDesign = async (): Promise<string> => {
+        const kitSlug = await findOrAuthor(findDiamondProcessDesign, async () => {
             await openFreshDesigner(page);
 
             const canvas = canvasOrders(page);
@@ -141,26 +133,22 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
             // Compose the branches. B and D: hand-off + the single-band
             // proximity witness; C: the emissions disclosure.
-            const openNode = async (nodeId: string) => {
-                await openOrderRegistry(page, nodeId);
-            };
             // Design time is STRUCTURAL: select the clauses
             // and the nesting; the mode/band CHOICES are the buyer's, at checkout.
-            await page.getByTestId(`order-node-${rootId}`).click();
-            await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+            await canvas.openRoot();
             // Each order composes the commerce clause, as any clause.
             await composeCommerceOn(page, [rootId, bId, cId, dId]);
             // B — component supplier: merchant PROCESS ladder (the designation
             // key) + hand-off + the proximity witness.
-            await openNode(bId);
+            await openOrderRegistry(page, bId);
             await registryClause(page, DELIVERY_CLAUSES.merchant).check();
             await composeHandoffProximity(page);
             // C — component supplier: merchant PROCESS ladder + emissions.
-            await openNode(cId);
+            await openOrderRegistry(page, cId);
             await registryClause(page, DELIVERY_CLAUSES.merchant).check();
             await registryClause(page, EMISSIONS_CLAUSE).check();
             // D — the final leg: courier PROCESS ladder + hand-off + proximity.
-            await openNode(dId);
+            await openOrderRegistry(page, dId);
             await registryClause(page, DELIVERY_CLAUSES.courier).check();
             await composeHandoffProximity(page);
 
@@ -170,13 +158,10 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
                 summary: 'A kit from two component suppliers; the final leg depends on both branches.',
                 description: 'Multi-parent topology: the leaf order carries two parents — the DAG join FigaroCore never sees, committed in the topology leaf.',
             });
-            return await publishOrAdoptReviewed(page, handle);
-        };
-        const receiptSlug = kitSlug ?? await authorDiamondProcessDesign();
-        kitSlug = await findDiamondProcessDesign();
-        expect(kitSlug, 'the published diamond is discoverable by shape').toBe(receiptSlug);
+            return publishOrAdoptReviewed(page, handle);
+        }, 'the published diamond is discoverable by shape');
 
-        const kitHash = await anchoredProcessDesignHash(kitSlug!);
+        const kitHash = await anchoredProcessDesignHash(kitSlug);
 
         // ── BIND (idempotent): the lead registers through the wizard, binds the
         //    diamond, and designates the seeded co-sellers per clause. ──
@@ -193,23 +178,18 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             name: LEAD.name,
             specialty: LEAD.specialty,
             geohash: LEAD.geohash,
-            slugs: [kitSlug!],
+            slugs: [kitSlug],
             product: LEAD.product,
             onProcesses: async () => {
                 // The co-seller editor keys on the sub-orders' PROCESS clauses
                 // (the sovereign-log clause marks which KIND of off-chain seller a
-                // node needs): TWO merchant-process nodes (B, C — the per-clause
-                // cursor hands them out by commit order) and ONE courier-process
-                // node (D).
-                const coSellers = page.getByTestId(`seller-process-design-co-sellers-${kitSlug}`);
-                await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-0`).fill(SUPPLIER_B);
-                // A second address row appears via the editor's "+ Add another";
-                // ORDER is significant — the per-clause cursor hands B the first
-                // address, C the second, by commit order.
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-add`).click();
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-1`).fill(SUPPLIER_C);
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.courier}-input-0`).fill(SUPPLIER_D);
+                // node needs): TWO merchant-process nodes and ONE courier-process
+                // node (D). ORDER is significant: the per-clause cursor hands B the
+                // first address, C the second, by commit order.
+                await fillCoSellers(page, kitSlug, {
+                    [DELIVERY_CLAUSES.merchant]: [SUPPLIER_B, SUPPLIER_C],
+                    [DELIVERY_CLAUSES.courier]: [SUPPLIER_D],
+                });
             },
         });
         if (!isConformant(await memberProfileBindings(LEAD.address))) await onboardLead();
@@ -219,17 +199,15 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         ).toBe(true);
 
         // Each co-seller pins the process design it participates in (even-surfacing).
-        await ensureDesignBound(page, SUPPLIER_B, kitSlug!);
-        await ensureDesignBound(page, SUPPLIER_C, kitSlug!);
-        await ensureDesignBound(page, SUPPLIER_D, kitSlug!);
+        await ensureDesignBound(page, SUPPLIER_B, kitSlug);
+        await ensureDesignBound(page, SUPPLIER_C, kitSlug);
+        await ensureDesignBound(page, SUPPLIER_D, kitSlug);
 
         // ── BASELINES (deltas, never absolutes). ──
         const committedBefore = (await committedOrders(BUYER)).length;
-        const [buyer0, lead0, b0, c0, d0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(SUPPLIER_B),
-            balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, LEAD.address);
+        const balances = await processBalances(BUYER, {
+            'the lead': LEAD.address, 'supplier B': SUPPLIER_B, 'supplier C': SUPPLIER_C, 'the leaf seller': SUPPLIER_D,
+        });
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -241,7 +219,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         const leadItemId = (await pinnedCatalogOf(LEAD.address)).catalog?.items?.find((i) => i.name === LEAD.product.name)?.id;
         expect(leadItemId, "the lead's pinned catalog lists its product").toBeTruthy();
         await cartToCheckout(page, leadItemId);
-        await chooseMethod(page, kitSlug!);
+        await chooseMethod(page, kitSlug);
         await expect(
             contributorBreakdown(page),
             'the P&L renders one row per contributor, each priced from its own catalog',
@@ -251,14 +229,9 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         // fill EVERY matching control, per node (process designs arrive value-free).
         // One control per composing node: two for hand-off and proximity (B, D),
         // one for emissions (C).
-        const checkAllFields = async (suffix: string, nodes: number) => {
-            const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="${suffix}"]`);
-            await expect(controls, `one "${suffix}" control per node that composes it`).toHaveCount(nodes, { timeout: 30000 });
-            for (let i = 0; i < nodes; i++) await controls.nth(i).check();
-        };
-        await checkAllFields(`-${DELIVERY_CLAUSES.handoff}-handoff-face-to-face`, 2);
-        await checkAllFields(`-${DELIVERY_CLAUSES.proximity}-bands-zone-wifi`, 2);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${EMISSIONS_CLAUSE}-standard"]`).fill('ISO 14064');
+        await forEachCheckoutField(page, DELIVERY_CLAUSES.handoff, 'handoff-face-to-face', (c) => c.check(), 2);
+        await forEachCheckoutField(page, DELIVERY_CLAUSES.proximity, 'bands-zone-wifi', (c) => c.check(), 2);
+        await soleCheckoutField(page, EMISSIONS_CLAUSE, 'standard').fill('ISO 14064');
         await placeOrder(page);
         await confirmAgreementPreviews(page, 4);
         await sendSealed(page);
@@ -269,47 +242,29 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
         const rootEvent = await acceptAs(LEAD.address, 'lead');
         const processId = rootEvent.args.processId!;
-        const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
+        await balances.expectBonded(rootEvent.args);
 
         const bEvent = await acceptAs(SUPPLIER_B, 'supplier B');
         expect(bEvent.args.processId, 'B extends the SAME process').toBe(processId);
-        const bBonds = calculateBonds(bEvent.args.runningTotal!, bEvent.args.payment!);
+        await balances.expectBonded(bEvent.args);
 
         const cEvent = await acceptAs(SUPPLIER_C, 'supplier C');
         expect(cEvent.args.processId, 'C extends the SAME process').toBe(processId);
-        const cBonds = calculateBonds(cEvent.args.runningTotal!, cEvent.args.payment!);
+        await balances.expectBonded(cEvent.args);
 
         // The LEAF: its seller bonds 2× the ENTIRE upstream value — the
         // cumulative accumulator is linear; the diamond never reaches FigaroCore.
         const dEvent = await acceptAs(SUPPLIER_D, 'supplier D (the leaf)');
         expect(dEvent.args.processId, 'D extends the SAME process').toBe(processId);
-        const total = rootEvent.args.payment! + bEvent.args.payment! + cEvent.args.payment! + dEvent.args.payment!;
-        const dBonds = calculateBonds(dEvent.args.runningTotal!, dEvent.args.payment!);
-        {
-            const [b, dd, k] = await Promise.all([balanceOf(BUYER), balanceOf(SUPPLIER_D), balanceOf(core)]);
-            expect(buyer0 - b, 'after the leaf: buyer down by all four buyer bonds')
-                .toBe(rootBonds.buyerBond + bBonds.buyerBond + cBonds.buyerBond + dBonds.buyerBond);
-            expect(d0 - dd, 'after the leaf: its seller down by the cumulative-scaled bond').toBe(dBonds.sellerBond);
-            expect(k - core0, 'the escrow holds every bond in the diamond').toBe(
-                rootBonds.buyerBond + rootBonds.sellerBond + bBonds.buyerBond + bBonds.sellerBond
-                + cBonds.buyerBond + cBonds.sellerBond + dBonds.buyerBond + dBonds.sellerBond,
-            );
-        }
+        await balances.expectBonded(dEvent.args);
         expect((await queryCommitted()).length, 'exactly four orders committed').toBe(committedBefore + 4);
 
         // ── THE DIAMOND, merkle-bound: the leaf's pinned agreement commits
         //    BOTH parents' REAL order hashes in its topology leaf. ──
         await openOrderPage(page, BUYER, processId);
-        const dAgreement = JSON.parse(await pinnedAgreementText(
-            page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D],
-            "the leaf's committed agreement has a network (IPFS) locator",
-        )) as {
-            clauses: { clause: string; data: Record<string, unknown> }[];
-            follows?: string[];
-        };
-        expect(anchorAgreement(dAgreement, dEvent.args.checkoutHash as Hex), "the leaf's pinned agreement rehashes to the checkoutHash its commit event carries")
-            .not.toBeNull();
+        const { agreement: dAgreement } = await pinnedAgreement(
+            page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D], "the leaf's committed agreement",
+        );
         // The edges are the agreement format's topology leaf, never a clause.
         const parents = (dAgreement.follows ?? []).map((h) => h.toLowerCase());
         expect(parents, 'the leaf commits exactly TWO parents').toHaveLength(2);
@@ -322,27 +277,17 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await resolveOpenProcess(page, BUYER, processId);
 
         // ── RESOLUTION: every party paid by the one signature. ──
-        const [buyerF, leadF, bF, cF, dF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(SUPPLIER_B),
-            balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid exactly the diamond total').toBe(total);
-        expect(leadF - lead0, 'lead net earned exactly its payment').toBe(rootEvent.args.payment!);
-        expect(bF - b0, 'supplier B net earned exactly its payment').toBe(bEvent.args.payment!);
-        expect(cF - c0, 'supplier C net earned exactly its payment').toBe(cEvent.args.payment!);
-        expect(dF - d0, 'the leaf seller net earned exactly its payment').toBe(dEvent.args.payment!);
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
+        await balances.expectSettled();
 
         // ── AUDIT: the full four-order record. ──
         await openAuditFinancials(page, processId);
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial-statements document per seller (lead + three suppliers)',
         ).toHaveCount(4, { timeout: 30000 });
         const cashflowRows = auditCashflowRows(page);
         await expect(cashflowRows, 'per order, one cash-flow row per FigaroCore transfer and one for the order fee its commit paid (4 orders × 5)').toHaveCount(20, { timeout: 30000 });
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await auditEvidence(page);
         // Each clause is read under the order that committed it: commerce on all
         // four, the emissions disclosure on C, the proximity policy on B and D.
         const expected: [string, Hex, string][] = [

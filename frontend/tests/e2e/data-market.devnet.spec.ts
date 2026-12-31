@@ -38,7 +38,8 @@
  *     DISTINCT processDesignHash — regime variants are sibling process designs.
  *
  * Everything consumed is DISCOVERED from chain + IPFS (Registered
- * events → pinned process design docs, selected by SHAPE; integrity re-hashed via
+ * events → pinned process design docs, selected by the identity the written
+ * reference hashes to; integrity re-hashed via
  * processDesignHashOf) and realized through the SDK's ONE process design walk
  * (reconstructOrdersFromProcessDesign) — never a hand-coded composition.
  *
@@ -60,10 +61,10 @@ import {
 } from '@figaro-protocol/sdk';
 import { prepareAttestationContent } from '@figaro-protocol/sdk/agent';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { chainProfileReader, discoverAnchoredProcessDesigns, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredProcessDesign, aerialSurveyFills } from './devnet-helpers';
+import { chainProfileReader, localPublicClient, pinJSONToIPFS, keyOf, primeRegisteredClauseSpecs, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug, isRegisteredMember, deployed, sendAs } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
+import { attestDirect, commitDesignOrder, fundDevnetWallets, committedClause, landedAttestation, ensureRegisteredMember } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets (indices 36/37 — see the wallet-allocation
@@ -98,23 +99,11 @@ const CREDENTIAL_BYTES = Buffer.from(JSON.stringify({
 }));
 const CREDENTIAL_HASH = keccak256(new Uint8Array(CREDENTIAL_BYTES));
 
-/** One anchored process design, hydrated: the process design (processDesignClauses included,
- *  which `reconstructOrdersFromProcessDesign` needs) and every agreement's
- *  registered agreement, each verified. */
-type AnchoredProcessDesign = DiscoveredProcessDesign;
-
 test.describe('DATA MARKET — dual-posture value legs over the anchored data process designs (devnet)', () => {
     test.setTimeout(300_000);
 
     test('A flies for B, B streams to A: adopt → commit → resolve twice, every leaf provable against the chain', async () => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const keyRegistry = config.keyRegistry as Hex;
-        const membersRegistry = config.membersRegistry as Hex;
-                expect(core && token && coordinator && keyRegistry && membersRegistry,
-            'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { figaroCore: core, membersRegistry } = deployed('figaroCore', 'tokenAddress', 'attestationCoordinator', 'keyRegistry', 'membersRegistry');
 
         const publicClient = localPublicClient();
         const memberA = privateKeyToAccount(MEMBER_A_KEY);
@@ -130,19 +119,9 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
         // ── LIVE STAKES: both members hold an un-withdrawn MembersRegistry
         //    deposit (registered if absent, idempotent), asserted from the
         //    chain's own registered() view. ──
-        const deposit = await publicClient.readContract({
-            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
-        });
-        const ensureRegistered = async (member: typeof memberA, profile: { name: string; specialty: string }) => {
-            if (await publicClient.readContract({
-                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [member.address],
-            })) return;
-            const { uri } = await pinJSONToIPFS({ subjectAddress: member.address, ...profile });
-            await sendAs(member, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, deposit);
-        };
         const profileA = { name: 'Skyline Survey Works', specialty: 'aerial survey flights' };
-        await ensureRegistered(memberA, profileA);
-        await ensureRegistered(memberB, { name: 'Confluence Data Desk', specialty: 'licensed data streams' });
+        await ensureRegisteredMember(memberA, profileA);
+        await ensureRegisteredMember(memberB, { name: 'Confluence Data Desk', specialty: 'licensed data streams' });
 
         // ── THE SELLER'S DECLARATION: A declares its own credential on its
         //    profile — the register of the institution that issued it, the
@@ -163,43 +142,27 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
         expect(sellerProfile?.profileClauseValues?.[CREDENTIAL], "A's anchored profile carries its credential declaration")
             .toEqual(declaredCredential);
         for (const [member, label] of [[memberA, 'A'], [memberB, 'B']] as const) {
-            expect(
-                await publicClient.readContract({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [member.address],
-                }),
-                `member ${label} holds a LIVE MembersRegistry stake`,
-            ).toBe(true);
+            expect(await isRegisteredMember(member.address), `member ${label} holds a LIVE MembersRegistry stake`).toBe(true);
         }
 
-        // ── ADOPT from chain + IPFS: every anchored process design resolved in
-        //    full — each agreement's agreement read by key from
-        //    the list of keys (agreement kind) and verified — then selected by SHAPE — never
-        //    a hardcoded slug, never a composition authored in the spec. ──
-        const anchored: AnchoredProcessDesign[] = await discoverAnchoredProcessDesigns();
-        const singleOrderWith = (a: AnchoredProcessDesign, clauseKey: Hex) =>
-            a.agreements.length === 1 && clauseKey in a.agreements[0].clauses;
-        const aerialSurvey = anchored.find((a) =>
-            singleOrderWith(a, CREDENTIAL)
-            && (a.agreements[0].clauses[DATA_TERMS] as { disclosure?: string } | undefined)?.disclosure === 'each-own');
-        const aerialOpen = anchored.find((a) =>
-            singleOrderWith(a, CREDENTIAL)
-            && (a.agreements[0].clauses[DATA_TERMS] as { disclosure?: string } | undefined)?.disclosure === 'open');
-        const dataStream = anchored.find((a) =>
-            singleOrderWith(a, DATA_LICENSE) && CONTENT_HANDOFF in a.agreements[0].clauses);
-        expect(aerialSurvey, 'the aerial-survey reference (disclosure each-own) is anchored').toBeTruthy();
-        expect(aerialOpen, 'the open-record sibling (disclosure open) is anchored').toBeTruthy();
-        expect(dataStream, 'the data-stream-subscription reference is anchored').toBeTruthy();
+        // ── ADOPT from chain + IPFS: the three references, each found by the
+        //    identity its written file hashes to and resolved in full: its
+        //    registered agreement is read by key and verified. No composition
+        //    is authored in the spec. ──
+        const aerialSurvey = await anchoredProcessDesign(referenceProcessDesignSlug('aerial-survey.json'), 'the aerial-survey reference (disclosure each-own) is anchored');
+        const aerialOpen = await anchoredProcessDesign(referenceProcessDesignSlug('aerial-survey-open-data.json'), 'the open-record sibling (disclosure open) is anchored');
+        const dataStream = await anchoredProcessDesign(referenceProcessDesignSlug('data-stream-subscription.json'), 'the data-stream-subscription reference is anchored');
         // Reader-side integrity (OUTSIDE the fetch loop's tolerance, so a
         // mismatch FAILS instead of being skipped as unresolvable): the
         // adopted documents re-hash to their anchored identities.
-        for (const adopted of [aerialSurvey!, aerialOpen!, dataStream!]) {
+        for (const adopted of [aerialSurvey, aerialOpen, dataStream]) {
             expect(processDesignHashOf(adopted.hydrated.processDesign), 'the pinned process design re-hashes to its anchored identity')
                 .toBe(adopted.processDesignHash);
         }
         expect(
-            aerialOpen!.processDesignHash,
+            aerialOpen.processDesignHash,
             'one changed design fill = a DIFFERENT process design: regime variants are siblings, not versions',
-        ).not.toBe(aerialSurvey!.processDesignHash);
+        ).not.toBe(aerialSurvey.processDesignHash);
 
         // ── One bonded single-order process, chain-driven end to end
         //    (`commitDesignOrder`): reconstruct through the SDK's ONE process design
@@ -220,8 +183,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
                 args: { buyer: committed.event.args.buyer }, fromBlock: committed.event.blockNumber,
             });
             const chainRoot = eventBack.args.checkoutHash as Hex;
-            const clauseEntry = committed.order.agreement.clauses.find((s) => s.clause.toLowerCase() === clauseKey)!;
-            expect(clauseEntry, `${label}: the agreement carries the ${clauseKey} clauseEntry`).toBeTruthy();
+            const clauseEntry = committedClause(committed.order.agreement, clauseKey);
             const { leaf, proof } = buildSignedClauseInclusionProof(committed.order.agreement, clauseEntry.clause);
             expect(
                 leaf,
@@ -250,12 +212,12 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
         //    checkout folds it (`fillProfileClauses`), and the buyer fills
         //    none of its fields. ──
         const credentialLeaf = fillProfileClauses(
-            { [CREDENTIAL]: aerialSurvey!.agreements[0].clauses[CREDENTIAL] ?? {} },
+            { [CREDENTIAL]: aerialSurvey.agreements[0].clauses[CREDENTIAL] ?? {} },
             sellerProfile?.profileClauseValues,
             specSource(),
         )[CREDENTIAL];
         expect(credentialLeaf, "the credential leaf is A's declaration, folded from its profile").toEqual(declaredCredential);
-        const flight = await commitDesignOrder(aerialSurvey!, memberB, memberA, parseEther('1'), aerialSurveyFills(
+        const flight = await commitDesignOrder(aerialSurvey, memberB, memberA, parseEther('1'), aerialSurveyFills(
             { windowStart: '2026-08-15T09:00:00Z', windowEnd: '2026-08-15T13:00:00Z' }, credentialLeaf,
         ), 'flight');
         // The committed credential leaf proves against the chain's root and
@@ -278,7 +240,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
         //    the adopted data-stream-subscription process design; sourceProcesses
         //    anchors the license to process 1's RESOLVED processId — exactly
         //    what the clause's provenance field exists for. ──
-        const stream = await commitDesignOrder(dataStream!, memberA, memberB, parseEther('2'), {
+        const stream = await commitDesignOrder(dataStream, memberA, memberB, parseEther('2'), {
             [keyOf('figaro-commerce')]: {
                 lineItems: [{ itemId: 'telemetry-stream', name: 'Flight telemetry stream — 30 days', quantity: 1, unitPrice: parseEther('2').toString() }],
             },
@@ -310,14 +272,10 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
             'the same credential under another attestation gives another public fingerprint',
         ).not.toBe(expectedContentRef);
         await attestDirect(memberB, 'seller', stream.order, CONTENT_HANDOFF, 1, expectedContentRef);
-        const handoffEvents = await attestations({ processId: stream.event.args.processId });
-        expect(
-            handoffEvents.some((log) =>
-                Number(log.args.stage) === 1
-                && (log.args.contentRef as string).toLowerCase() === expectedContentRef.toLowerCase()
-                && (log.args.attester as string).toLowerCase() === memberB.address.toLowerCase()),
-            "the seller's stage-1 hand-off evidence — keccak over the ENCODED credential hash — lands on-chain",
-        ).toBe(true);
+        await landedAttestation(
+            stream.event.args.processId!, CONTENT_HANDOFF, 1, memberB.address,
+            "the seller's stage-1 hand-off evidence — keccak over the ENCODED credential hash — lands on-chain", { contentRef: expectedContentRef },
+        );
 
         // The license leaf is self-authenticating, and its committed data
         // carries the provenance anchor to process 1's resolved processId.

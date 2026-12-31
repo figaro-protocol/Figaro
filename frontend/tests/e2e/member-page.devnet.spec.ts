@@ -34,26 +34,11 @@
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import {
-    keyRegistryAddress, registeredKeys,
+    anchoredProcessDesignHash, referenceProcessDesignSlug,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { seedOneItemSeller } from './devnet-steps';
 
-
-/** Discover an anchored process design slug from chain (never a roster) — the
- *  seeded profile binds one so the page offers an order under it. */
-async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
-    const registry = keyRegistryAddress();
-    if (!registry || registry.length !== 42) {
-        throw new Error('NEXT_PUBLIC_KEY_REGISTRY not set — run ./deploy-local.sh');
-    }
-    const events = await registeredKeys(PROCESS_DESIGN_KIND);
-    if (events.length === 0) {
-        throw new Error('no anchored process designs on this devnet — run frontend/scripts/populate-test-data.mjs first');
-    }
-    return events[events.length - 1].args.key as Hex;
-}
 
 const SELLER_KEY = ANVIL_KEYS[35];
 const SELLER_ADDR = ANVIL_ACCOUNTS[35];
@@ -77,9 +62,9 @@ async function seedRegisteredMemberWithCatalog(): Promise<SeededSeller> {
         name: `Devnet Seller ${Date.now()}`,
         description: 'Seller seeded by member-page.devnet.spec.ts',
         item: { id: itemId, name: itemName, description: 'Seeded by member-page.devnet.spec.ts', price: '0.01', category: 'Test', image: '🍕' },
-        symbol: 'MOCK',
         bindingId: `seller-page-binding-${Date.now()}`,
-        processDesignHash: await discoverAnchoredProcessDesignHash(),
+        // The design the page offers an order under: a reference the seeding anchored.
+        processDesignHash: await anchoredProcessDesignHash(referenceProcessDesignSlug('pos.json')),
     });
 
     return { address: SELLER_ADDR as Hex, itemId, itemName };

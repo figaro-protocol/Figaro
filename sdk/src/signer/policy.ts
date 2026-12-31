@@ -10,7 +10,7 @@
  */
 
 import type { Address, Hex } from "viem";
-import { isAddressHex, isPlainRecord as isRecord, isQuantityString } from "../types.js";
+import { isAddressHex, isPlainRecord, isQuantityString } from "../types.js";
 
 /** Value ceilings, all amounts as decimal strings in base units.
  *
@@ -128,7 +128,7 @@ export function parseAmount(v: unknown): bigint | null {
  */
 export function validatePolicy(raw: unknown): PolicyResult {
     const errors: string[] = [];
-    if (!isRecord(raw)) return { ok: false, errors: ["policy must be a JSON object"] };
+    if (!isPlainRecord(raw)) return { ok: false, errors: ["policy must be a JSON object"] };
 
     const KNOWN = new Set([
         "chainId", "verifyingContracts", "retiredBatchVerifiers", "contracts", "token", "ceilings", "egress", "rpcUrl", "primaryTypes",
@@ -173,7 +173,7 @@ export function validatePolicy(raw: unknown): PolicyResult {
     }
 
     const contracts: Record<Address, Hex[]> = {};
-    if (!isRecord(raw.contracts) || Object.keys(raw.contracts).length === 0) {
+    if (!isPlainRecord(raw.contracts) || Object.keys(raw.contracts).length === 0) {
         errors.push("contracts must be a non-empty object of address → selectors");
     } else {
         for (const [addr, sels] of Object.entries(raw.contracts)) {
@@ -220,7 +220,7 @@ export function validatePolicy(raw: unknown): PolicyResult {
     }
 
     let ceilings: SignerCeilings | null = null;
-    if (!isRecord(raw.ceilings)) {
+    if (!isPlainRecord(raw.ceilings)) {
         errors.push("ceilings must be an object");
     } else {
         const c = raw.ceilings;

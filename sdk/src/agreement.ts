@@ -32,7 +32,7 @@
 
 import { keccak256, toHex, concat, numberToHex, hexToBytes, type Hex } from "viem";
 import { ZERO_BYTES32 } from "./commitments.js";
-import { hexEqual, isPlainRecord, isBytes32Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isBytes32Hex, isBytesHex } from "./types.js";
 import { hasLoneSurrogate, type ClauseSpec } from "./clauses/spec.js";
 import { validateContent } from "./clauses/validate.js";
 
@@ -168,7 +168,7 @@ export function provenanceContentRef(agreementHash: Hex, processDesignHash: Hex)
  *  not the format's own (`provenanceLeafBytes` of two 32-byte hashes,
  *  byte for byte). The leaf has no clause spec; this is its one decoder. */
 export function decodeProvenanceContent(content: Hex): AgreementProvenance | null {
-    if (!/^0x([0-9a-fA-F]{2})*$/.test(content)) return null;
+    if (!isBytesHex(content)) return null;
     let text: string;
     try {
         // The content is whole bytes of hex (checked above); a value that
@@ -415,11 +415,16 @@ function fieldNameHash(name: string): Hex {
     return keccak256(toHex(name));
 }
 
+/** Whether a `bytes32-hex` blinding value is zero, which blinds nothing. */
+export function isZeroBlindingValue(value: string): boolean {
+    return /^0x0{64}$/i.test(value);
+}
+
 /** Whether a set's blinding value can seed a field tree: 32 bytes of hex,
  *  never zero. */
 function assertSeed(seed: unknown): asserts seed is Hex {
     if (!isBytes32Hex(seed)) throw new Error(`the blinding field's value is not a 32-byte hex value: ${String(seed)}`);
-    if (/^0x0{64}$/i.test(seed)) throw new Error("the blinding field's value is zero, which blinds nothing; draw a fresh value (withClauseBlinding)");
+    if (isZeroBlindingValue(seed)) throw new Error("the blinding field's value is zero, which blinds nothing; draw a fresh value (withClauseBlinding)");
 }
 
 /** One field's own blinding value in a private set's field tree:

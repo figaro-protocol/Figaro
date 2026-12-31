@@ -24,15 +24,15 @@ import {
     readUtilityTokenPin,
     readUtilityTokenPins,
     registerCheckoutDerivation,
-    resolveSubOrderPricing,
     type ProcessDesignCheckoutLineItem,
 } from "../src/checkoutPlan.js";
 import { fillWalkProvenance } from "../src/reconstructOrders.js";
 import type { Agreement } from "../src/agreement.js";
 import type { HydratedProcessDesign } from "../src/process.js";
 import { specDesignFills, specPricedLines, specProfileFills, withSpecDefaults } from "../src/projection.js";
-import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
-import { SELLER } from "./parties.js";
+import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, DECLARED_CREDENTIAL } from "./specFixtures.js";
+import { upperHex } from "./hex.js";
+import { priceOne } from "./priceOne.js";
 
 type ClauseFields = Record<string, Record<string, unknown>>;
 
@@ -40,13 +40,29 @@ const line = (over: Partial<ProcessDesignCheckoutLineItem>): ProcessDesignChecko
     itemId: "i", name: "Item", quantity: 1, unitPrice: "1", ...over,
 });
 
-/** A reference spec with `checkout` attributes added to its `block`. The
- *  clause key leaves `block` out, so the view keeps the reference key. */
-function withCheckout(name: string, checkout: Record<string, unknown>) {
-    const raw = rawSpecOf(name);
-    const block = raw.block as Record<string, Record<string, unknown>>;
-    return viewOf({ ...raw, block: { ...block, checkout: { ...block.checkout, ...checkout } } });
+/** What an edit of a reference spec changes: its title, fields after its own,
+ *  and attributes laid over its block's `design` and `checkout`. */
+interface SpecEdit {
+    title?: string;
+    fields?: readonly object[];
+    design?: Record<string, unknown>;
+    checkout?: Record<string, unknown>;
 }
+
+/** The reference spec `name`, edited. The clause key leaves `block` out, so an
+ *  edit of the block alone keeps the reference key. */
+function edited(name: string, { title, fields = [], design, checkout }: SpecEdit) {
+    const raw = rawSpecOf(name) as { fields: object[]; block: Record<string, object> };
+    return viewOf({
+        ...raw,
+        ...(title !== undefined && { title }),
+        fields: [...raw.fields, ...fields],
+        block: { ...raw.block, design: { ...raw.block.design, ...design }, checkout: { ...raw.block.checkout, ...checkout } },
+    });
+}
+
+/** The first field of the reference spec `name`, once under each of `names`. */
+const firstFieldAs = (name: string, ...names: string[]) => names.map((n) => ({ ...(rawSpecOf(name).fields as object[])[0], name: n }));
 
 /** A reference spec with the named `checkout` attributes taken out of its
  *  `block`, whatever `clauses/` declares: the same key, no such mark. */
@@ -57,26 +73,15 @@ function withoutCheckout(name: string, attributes: readonly string[]) {
     return viewOf({ ...raw, block: { ...block, checkout } });
 }
 
-/** The marks `clauses/figaro-commerce.json` and `clauses/figaro-dimweight.json`
- *  declare in `block.checkout`. */
-const COMMERCE_PRICED_LINES = { field: "lineItems", item: "itemId", name: "name", quantity: "quantity", unitPrice: "unitPrice" };
-const DIMWEIGHT_DERIVES = {
-    billedMassGrams: {
-        rule: "dimensional-weight",
-        inputs: {
-            mass: { from: "massGrams", combine: "sum" },
-            length: { from: "lengthMm", combine: "single-unit" },
-            width: { from: "widthMm", combine: "single-unit" },
-            height: { from: "heightMm", combine: "single-unit" },
-            divisor: { field: "divisor" },
-        },
-    },
-};
+/** What the reference spec `name` declares in `block.checkout`. */
+const checkoutOf = (name: string) => (rawSpecOf(name).block as { checkout: Record<string, object> }).checkout;
+const COMMERCE_PRICED_LINES = checkoutOf("figaro-commerce").pricedLines;
+const DIMWEIGHT_DERIVES = checkoutOf("figaro-dimweight").derives;
 
 const CARGO = specSourceFromFixtures(["figaro-cargo"]);
-const COMMERCE = specSourceOf([withCheckout("figaro-commerce", { pricedLines: COMMERCE_PRICED_LINES })]);
+const COMMERCE = specSourceFromFixtures(["figaro-commerce"]);
 const FREIGHT = specSourceFromFixtures(["figaro-freight-class"]);
-const CARGO_DIM = specSourceOf([viewOf(rawSpecOf("figaro-cargo")), withCheckout("figaro-dimweight", { derives: DIMWEIGHT_DERIVES })]);
+const CARGO_DIM = specSourceFromFixtures(["figaro-cargo", "figaro-dimweight"]);
 
 /** A stranger's clause: its own field names for the lines and their roles,
  *  no item id and no name. */
@@ -152,22 +157,17 @@ describe("fillCatalogueMeasures — the measures a spec declares, read from each
     });
 
     it("routes on the declaration, never on a field name: any clause declaring a sum takes it", () => {
-        const raw = rawSpecOf("figaro-geolocation");
-        const fields = raw.fields as Record<string, unknown>[];
-        const rawBlock = raw.block as Record<string, Record<string, unknown>>;
         // A stranger's clause naming its field otherwise, summed from the
         // item's mass — and a clause that only declares a field named
         // `massGrams`, with no declaration, which nothing fills.
-        const summing = viewOf({
-            ...raw,
+        const summing = edited("figaro-geolocation", {
             title: "a stranger's shipment weight",
-            fields: [...fields, { name: "shipmentWeight", type: "integer", required: true, min: 1 }],
-            block: { ...rawBlock, checkout: { ...rawBlock.checkout, catalogueMeasures: { shipmentWeight: { from: "massGrams", combine: "sum" } } } },
+            fields: [{ name: "shipmentWeight", type: "integer", required: true, min: 1 }],
+            checkout: { catalogueMeasures: { shipmentWeight: { from: "massGrams", combine: "sum" } } },
         });
-        const undeclared = viewOf({
-            ...raw,
+        const undeclared = edited("figaro-geolocation", {
             title: "a stranger's mass, undeclared",
-            fields: [...fields, { name: "massGrams", type: "integer", required: true, min: 1 }],
+            fields: [{ name: "massGrams", type: "integer", required: true, min: 1 }],
         });
         const specs = specSourceWithRegistrations(specSourceFromFixtures([]), [summing, undeclared]);
         const lines = [line({ quantity: 3, catalogItem: { massGrams: 250 } })];
@@ -300,8 +300,8 @@ describe("fillPricedLines — the order's lines, written where the spec marks th
     });
 
     it("a mark the spec's fields contradict marks nothing", () => {
-        const wrongType = withCheckout("figaro-commerce", { pricedLines: { ...COMMERCE_PRICED_LINES, quantity: "name" } });
-        const noSuchField = withCheckout("figaro-commerce", { pricedLines: { ...COMMERCE_PRICED_LINES, field: "rows" } });
+        const wrongType = edited("figaro-commerce", { checkout: { pricedLines: { ...COMMERCE_PRICED_LINES, quantity: "name" } } });
+        const noSuchField = edited("figaro-commerce", { checkout: { pricedLines: { ...COMMERCE_PRICED_LINES, field: "rows" } } });
         expect(specPricedLines(wrongType)).toBeUndefined();
         expect(specPricedLines(noSuchField)).toBeUndefined();
         expect(fillPricedLines({ [wrongType.clauseKey]: {} }, specSourceOf([wrongType]), [line({})])).toEqual({ [wrongType.clauseKey]: {} });
@@ -342,8 +342,8 @@ describe("readUtilityTokenPin — routed on the spec's denomination shape, never
         const specs = specSourceOf([stranger]);
         expect(readUtilityTokenPin({ [stranger.clauseKey]: { settlementAsset: TOKEN } }, specs)).toBe(TOKEN);
         // A designer-filled `token` of another article, or at agreement scope, is no pin.
-        const otherArticle = viewOf({ ...raw, title: "other article", block: { ...block, design: { ...block.design, article: "coordination" } } });
-        const agreementScope = viewOf({ ...raw, title: "agreement scope", block: { ...block, design: { ...block.design, scope: "agreement" } } });
+        const otherArticle = edited("figaro-utility-token", { title: "other article", design: { article: "coordination" } });
+        const agreementScope = edited("figaro-utility-token", { title: "agreement scope", design: { scope: "agreement" } });
         const both = specSourceOf([otherArticle, agreementScope]);
         expect(readUtilityTokenPin({ [otherArticle.clauseKey]: { token: TOKEN } }, both)).toBeUndefined();
         expect(readUtilityTokenPin({ [agreementScope.clauseKey]: { token: TOKEN } }, both)).toBeUndefined();
@@ -406,7 +406,7 @@ describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated 
     });
 
     it("names one token once, whatever its casing in each design", () => {
-        const upper = `0x${TOKEN.slice(2).toUpperCase()}` as const;
+        const upper = upperHex(TOKEN);
         expect(pinsOf(
             design({ processDesignClauses: { [PIN]: { token: TOKEN } }, composed: {} }),
             design({ processDesignClauses: { [PIN]: { token: upper } }, composed: {} }),
@@ -538,15 +538,6 @@ describe("the catalog's and the profile's values: every clause, as stored, under
 });
 
 const CREDENTIAL = specSourceFromFixtures(["figaro-credential"]);
-const REGISTER = "https://data.cityofnewyork.us/resource/xjfq-wh2d.json?license_number={id}";
-// The holder's declaration: the register of the institution that issued its
-// credential, the credential's name and its identifier there. No agreement
-// names the institution; each seller names its own.
-const DECLARED = {
-    credentialRegisterUri: REGISTER,
-    credentialTitle: "NYC TLC For-Hire Vehicle Driver License",
-    credentialId: "500458",
-};
 
 describe("figaro-credential — the seller declares the register, the title and the identifier", () => {
     const spec = CREDENTIAL.get(keyOf("figaro-credential"))!;
@@ -564,19 +555,19 @@ describe("fillProfileClauses — member profile master data folded onto their le
     it("folds the seller's register, title and identifier onto a leaf no agreement pinned", () => {
         const out = fillProfileClauses(
             { [keyOf("figaro-credential")]: {} },
-            { [keyOf("figaro-credential")]: DECLARED },
+            { [keyOf("figaro-credential")]: DECLARED_CREDENTIAL },
             CREDENTIAL,
         );
-        expect(out[keyOf("figaro-credential")]).toEqual(DECLARED);
+        expect(out[keyOf("figaro-credential")]).toEqual(DECLARED_CREDENTIAL);
     });
 
     it("folds ONLY the spec's declared subset — stored values outside it never land", () => {
         const out = fillProfileClauses(
             { [keyOf("figaro-credential")]: {} },
-            { [keyOf("figaro-credential")]: { ...DECLARED, verified: "yes" } },
+            { [keyOf("figaro-credential")]: { ...DECLARED_CREDENTIAL, verified: "yes" } },
             CREDENTIAL,
         );
-        expect(out[keyOf("figaro-credential")]).toEqual(DECLARED);
+        expect(out[keyOf("figaro-credential")]).toEqual(DECLARED_CREDENTIAL);
     });
 
     it("no-ops for clauses that are not profile-sourced, absent stores, and undeclared fields", () => {
@@ -592,18 +583,13 @@ describe("the profile fill and the mechanical field set read the spec each key n
     // A lookalike registration (same clauseId and version, other bytes) is
     // another clause with its own key: it never changes what an order that
     // composed the real key takes from a profile, or what it marks mechanical.
-    const rawCredential = rawSpecOf("figaro-credential");
-    const fakeCredential = viewOf({
-        ...rawCredential,
-        title: "a stranger's registration",
-        block: { ...(rawCredential.block as object), checkout: { profileFills: ["credentialId"] } },
-    });
+    const fakeCredential = edited("figaro-credential", { title: "a stranger's registration", checkout: { profileFills: ["credentialId"] } });
     const credentials = specSourceWithRegistrations(CREDENTIAL, [fakeCredential]);
-    const stored = { [keyOf("figaro-credential")]: DECLARED, [fakeCredential.clauseKey]: DECLARED };
+    const stored = { [keyOf("figaro-credential")]: DECLARED_CREDENTIAL, [fakeCredential.clauseKey]: DECLARED_CREDENTIAL };
 
     it("the real key folds the real spec's declared subset, whatever else is loaded", () => {
         const out = fillProfileClauses({ [keyOf("figaro-credential")]: {} }, stored, credentials);
-        expect(out[keyOf("figaro-credential")]).toEqual(DECLARED);
+        expect(out[keyOf("figaro-credential")]).toEqual(DECLARED_CREDENTIAL);
     });
 
     it("the lookalike's key folds the lookalike's declared subset", () => {
@@ -613,15 +599,13 @@ describe("the profile fill and the mechanical field set read the spec each key n
 
     it("fillDerivedClauses reads each clause by its key", () => {
         expect(fillDerivedClauses({ [keyOf("figaro-credential")]: {} }, [], credentials, stored)[keyOf("figaro-credential")])
-            .toEqual(DECLARED);
+            .toEqual(DECLARED_CREDENTIAL);
     });
 
     it("mechanicallyFilledFieldNames reads the spec's declarations, never a field name", () => {
-        const rawGeo = rawSpecOf("figaro-geolocation");
-        const fakeGeo = viewOf({
-            ...rawGeo,
+        const fakeGeo = edited("figaro-geolocation", {
             title: "a stranger's registration",
-            fields: [...(rawGeo.fields as object[]), { ...(rawGeo.fields as object[])[0], name: "billedMassGrams" }, { ...(rawGeo.fields as object[])[0], name: "processDesignHash" }],
+            fields: firstFieldAs("figaro-geolocation", "billedMassGrams", "processDesignHash"),
         });
         // A field named billedMassGrams that the spec does not derive is the buyer's.
         expect(mechanicallyFilledFieldNames(fakeGeo).has("billedMassGrams")).toBe(false);
@@ -802,45 +786,24 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
     // declares the field a fill routes on, beside the real spec: a
     // composition of the real key stays untouched, and only a composition of
     // the lookalike's key is routed through it.
-    const lookalike = (
-        names: readonly string[],
-        name: string,
-        fieldNames: readonly string[],
-        block: { design?: Record<string, unknown>; checkout?: Record<string, unknown> } = {},
-    ) => {
-        const raw = rawSpecOf(name);
-        const rawBlock = (raw.block ?? {}) as Record<string, Record<string, unknown>>;
-        const fields = raw.fields as Record<string, unknown>[];
-        const fake = viewOf({
-            ...raw,
-            title: `${name} (a stranger's registration)`,
-            fields: [...fields, ...fieldNames.map((n) => ({ ...fields[0], name: n }))],
-            block: {
-                ...rawBlock,
-                ...(block.design && { design: { ...(rawBlock.design ?? {}), ...block.design } }),
-                ...(block.checkout && { checkout: { ...(rawBlock.checkout ?? {}), ...block.checkout } }),
-            },
-        });
-        return { specs: specSourceWithRegistrations(specSourceFromFixtures(names), [fake]), fake: fake.clauseKey };
-    };
     const GEO = "figaro-geolocation";
     const REAL = keyOf(GEO);
     const HASH = `0x${"ab".repeat(32)}` as const;
+    const lookalike = (edit: SpecEdit, name = GEO) => {
+        const fake = edited(name, { title: `${name} (a stranger's registration)`, ...edit });
+        return { specs: specSourceWithRegistrations(specSourceFromFixtures([name]), [fake]), fake: fake.clauseKey };
+    };
+    const massLookalike = () => lookalike({
+        fields: firstFieldAs(GEO, "massGrams"),
+        checkout: { catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" } } },
+    });
 
     /** The lookalike with the commerce clause's line-items field and the
      *  priced-lines mark over it. */
-    const pricedLookalike = () => {
-        const raw = rawSpecOf(GEO);
-        const rawBlock = raw.block as Record<string, Record<string, unknown>>;
-        const lineItems = (rawSpecOf("figaro-commerce").fields as Record<string, unknown>[])[0];
-        const fake = viewOf({
-            ...raw,
-            title: `${GEO} (a stranger's registration)`,
-            fields: [...(raw.fields as Record<string, unknown>[]), lineItems],
-            block: { ...rawBlock, checkout: { ...rawBlock.checkout, pricedLines: COMMERCE_PRICED_LINES } },
-        });
-        return { specs: specSourceWithRegistrations(specSourceFromFixtures([GEO]), [fake]), fake: fake.clauseKey };
-    };
+    const pricedLookalike = () => lookalike({
+        fields: [(rawSpecOf("figaro-commerce").fields as object[])[0]!],
+        checkout: { pricedLines: COMMERCE_PRICED_LINES },
+    });
 
     it("fillPricedLines", () => {
         const { specs, fake } = pricedLookalike();
@@ -861,20 +824,13 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
     });
 
     it("readUtilityTokenPin", () => {
-        const { specs, fake } = lookalike([GEO], GEO, [], { design: { article: "denomination", scope: "process-design", fills: ["token"] } });
+        const DENOMINATION = { article: "denomination", scope: "process-design", fills: ["token"] };
+        const { specs, fake } = lookalike({ design: DENOMINATION });
         // The lookalike declares no address-hex field yet: no pin.
         expect(readUtilityTokenPin({ [fake]: { token: TOKEN } }, specs)).toBeUndefined();
-        const raw = rawSpecOf(GEO);
-        const rawBlock = raw.block as Record<string, Record<string, unknown>>;
-        const pin = viewOf({
-            ...raw,
-            title: `${GEO} (a stranger's denomination)`,
-            fields: [...(raw.fields as Record<string, unknown>[]), { name: "token", type: "string", format: "address-hex", required: true }],
-            block: { ...rawBlock, design: { ...rawBlock.design, article: "denomination", scope: "process-design", fills: ["token"] } },
-        });
-        const withPin = specSourceWithRegistrations(specSourceFromFixtures([GEO]), [pin]);
-        expect(readUtilityTokenPin({ [REAL]: { token: TOKEN } }, withPin)).toBeUndefined();
-        expect(readUtilityTokenPin({ [pin.clauseKey]: { token: TOKEN } }, withPin)).toBe(TOKEN);
+        const pin = lookalike({ fields: [{ name: "token", type: "string", format: "address-hex", required: true }], design: DENOMINATION });
+        expect(readUtilityTokenPin({ [REAL]: { token: TOKEN } }, pin.specs)).toBeUndefined();
+        expect(readUtilityTokenPin({ [pin.fake]: { token: TOKEN } }, pin.specs)).toBe(TOKEN);
     });
 
     it("the walk's guarded fillWalkProvenance writes agreement.provenance, never a clause", () => {
@@ -885,7 +841,7 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
         expect(filled.provenance).toEqual(P);
         expect(filled.clauses).toEqual(agreement.clauses);
         // An identical claim passes (case-insensitive); a different key or hash is a forgery.
-        const upper = HASH.toUpperCase().replace("0X", "0x") as `0x${string}`;
+        const upper = upperHex(HASH);
         expect(fillWalkProvenance({ ...agreement, provenance: { agreementHash: KEY, processDesignHash: upper } }, P, "n").provenance).toEqual(P);
         expect(() => fillWalkProvenance({ ...agreement, provenance: { agreementHash: KEY, processDesignHash: `0x${"cd".repeat(32)}` } }, P, "n"))
             .toThrow(/refusing to claim a different provenance/);
@@ -894,30 +850,30 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
     });
 
     it("fillCatalogueMeasures", () => {
-        const { specs, fake } = lookalike([GEO], GEO, ["massGrams"], { checkout: { catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" } } } });
+        const { specs, fake } = massLookalike();
         const lines = [line({ catalogItem: { massGrams: 500 } })];
         expect(fillCatalogueMeasures({ [REAL]: {} }, lines, specs)).toEqual({ [REAL]: {} });
         expect(fillCatalogueMeasures({ [fake]: {} }, lines, specs)[fake]).toEqual({ massGrams: 500 });
     });
 
     it("fillClassClauses", () => {
-        const { specs, fake } = lookalike([GEO], GEO, ["hazmatClass"], { checkout: { catalogueFills: ["hazmatClass"] } });
+        const { specs, fake } = lookalike({ fields: firstFieldAs(GEO, "hazmatClass"), checkout: { catalogueFills: ["hazmatClass"] } });
         const lines = [line({ clauseValues: { [REAL]: { hazmatClass: "3" }, [fake]: { hazmatClass: "3" } } })];
         expect(fillClassClauses({ [REAL]: {} }, lines, specs)).toEqual({ [REAL]: {} });
         expect(fillClassClauses({ [fake]: {} }, lines, specs)[fake]).toEqual({ hazmatClass: "3" });
     });
 
     it("fillCheckoutDerivations, and fillDerivedClauses reaching every fill", () => {
-        const { specs, fake } = lookalike([GEO], GEO, ["billedMassGrams", "divisor"], { checkout: { derives: DIMWEIGHT_DERIVES } });
+        const { specs, fake } = lookalike({ fields: firstFieldAs(GEO, "billedMassGrams", "divisor"), checkout: { derives: DIMWEIGHT_DERIVES } });
         const dims = [line({ catalogItem: { massGrams: 500, lengthMm: 300, widthMm: 200, heightMm: 150 } })];
         const real = { [REAL]: { divisor: 5000 } };
         expect(fillCheckoutDerivations(real, dims, specs)).toEqual(real);
         expect(fillCheckoutDerivations({ [fake]: { divisor: 5000 } }, dims, specs)[fake])
             .toMatchObject({ billedMassGrams: 1800 });
-        const massLookalike = lookalike([GEO], GEO, ["massGrams"], { checkout: { catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" } } } });
+        const mass = massLookalike();
         const lines = [line({ catalogItem: { massGrams: 500 } })];
-        expect(fillDerivedClauses({ [REAL]: {} }, lines, massLookalike.specs)).toEqual({ [REAL]: {} });
-        expect(fillDerivedClauses({ [massLookalike.fake]: {} }, lines, massLookalike.specs)[massLookalike.fake])
+        expect(fillDerivedClauses({ [REAL]: {} }, lines, mass.specs)).toEqual({ [REAL]: {} });
+        expect(fillDerivedClauses({ [mass.fake]: {} }, lines, mass.specs)[mass.fake])
             .toEqual({ massGrams: 500 });
     });
 
@@ -927,53 +883,29 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
         // order-geodistance reads the endpoints a spec marks
         // (`block.checkout.endpoints`): the lookalike carries the geolocation
         // spec's standard and endpoint fields and its mark, under its own key.
-        const cargoRaw = rawSpecOf(CARGO_ID);
-        const cargoBlock = cargoRaw.block as Record<string, Record<string, unknown>>;
-        const markedAs = (checkout: Record<string, unknown>) => ({ ...cargoBlock, checkout: { ...cargoBlock.checkout, ...checkout } });
         const geoFields = (rawSpecOf(GEO).fields as Record<string, unknown>[])
             .filter((f) => f.name === "geocodeStandard" || typeof f.formatFromField === "string");
-        const geoFake = viewOf({
-            ...cargoRaw,
-            title: `${CARGO_ID} (a stranger's registration)`,
-            fields: [...(cargoRaw.fields as Record<string, unknown>[]), ...geoFields],
-            block: markedAs({ endpoints: { from: "origin", to: "destination" } }),
-        });
-        const geoSpecs = specSourceWithRegistrations(specSourceFromFixtures([CARGO_ID]), [geoFake]);
+        const geo = lookalike({ fields: geoFields, checkout: { endpoints: { from: "origin", to: "destination" } } }, CARGO_ID);
         const endpoints = { geocodeStandard: "geohash", origin: "u4pruydqqvj", destination: "u4pruydqqvm" };
         const geodistance = getRateQuantityResolver("order-geodistance")!;
-        expect(geodistance({ clauses: { [CARGO_KEY]: endpoints }, specs: geoSpecs })).toBeNull();
-        expect(geodistance({ clauses: { [geoFake.clauseKey]: endpoints }, specs: geoSpecs })).not.toBeNull();
+        expect(geodistance({ clauses: { [CARGO_KEY]: endpoints }, specs: geo.specs })).toBeNull();
+        expect(geodistance({ clauses: { [geo.fake]: endpoints }, specs: geo.specs })).not.toBeNull();
 
         // booking-window reads the window a spec marks
         // (`block.checkout.timeWindow`): the lookalike carries the schedule
         // spec's fields and its mark, under its own key.
-        const windowFake = viewOf({
-            ...cargoRaw,
-            title: `${CARGO_ID} (a stranger's registration)`,
-            fields: [...(cargoRaw.fields as Record<string, unknown>[]), ...(rawSpecOf("figaro-schedule").fields as Record<string, unknown>[])],
-            block: markedAs({ timeWindow: { start: "windowStart", end: "windowEnd" } }),
-        });
-        const window = {
-            specs: specSourceWithRegistrations(specSourceFromFixtures([CARGO_ID]), [windowFake]),
-            fake: windowFake.clauseKey,
-        };
+        const window = lookalike({
+            fields: rawSpecOf("figaro-schedule").fields as object[],
+            checkout: { timeWindow: { start: "windowStart", end: "windowEnd" } },
+        }, CARGO_ID);
         const span = { windowStart: "2026-01-01T09:00:00Z", windowEnd: "2026-01-01T12:00:00Z" };
         const bookingWindow = getRateQuantityResolver("booking-window")!;
         expect(bookingWindow({ clauses: { [CARGO_KEY]: span }, specs: window.specs })).toBeNull();
         expect(bookingWindow({ clauses: { [window.fake]: span }, specs: window.specs })).toBe(3);
 
         // resolveSubOrderPricing hands the resolver the node's own clauses.
-        const catalogs = [{
-            address: SELLER,
-            items: [{
-                id: "hour", name: "Hour", price: "1", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "booking-window",
-            }],
-        }] as unknown as Parameters<typeof resolveSubOrderPricing>[0]["sellerCatalogs"];
-        const priced = (clauses: Record<string, Record<string, unknown>>) => resolveSubOrderPricing({
-            node: { clauses },
-            seller: SELLER, sellerCatalogs: catalogs, tokenDecimals: 0, specs: window.specs,
-        });
+        const priced = (clauses: Record<string, Record<string, unknown>>) =>
+            priceOne("1", 0, { clauses, specs: window.specs, rate: { rateUnit: "hour", rateQuantitySource: "booking-window" } });
         expect(priced({ [CARGO_KEY]: span }).issue).toBe("unresolvable-quantity");
         expect(priced({ [window.fake]: span }).payment).toBe(3n);
     });

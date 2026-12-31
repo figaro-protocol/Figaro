@@ -16,6 +16,7 @@ import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {MockDelegatingWallet} from "src/mocks/MockDelegatingWallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {WalletCode} from "test/helpers/WalletCode.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @dev Unit tests for the batch verifier: eight-word public values,
 ///      net-position reconciliation and the re-emitted attestations. Hash
@@ -580,7 +581,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// stays unlisted.
     function test_permissionless_anUnregisteredClauseKeyIsAttestedThroughABatch() public {
         bytes32 novelKey = keccak256(bytes('{"clauseId":"acme-cold-brew-terms","version":1}'));
-        (, uint64 registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
+        (, uint64 registeredAt,,) = registry.bindings(TestConstants.CLAUSE_KIND, novelKey);
         assertEq(registeredAt, 0, "no registry holds the key");
 
         Batch memory b = _canonicalBatch();
@@ -597,7 +598,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         for (uint256 i = 0; i < accesses.length; i++) {
             assertTrue(accesses[i].account != address(registry), "nothing calls the list of keys");
         }
-        (, registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
+        (, registeredAt,,) = registry.bindings(TestConstants.CLAUSE_KIND, novelKey);
         assertEq(registeredAt, 0, "the clause key is still unlisted");
         assertEq(verifier.stateRoot(), b.newRoot);
     }
@@ -1020,7 +1021,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         verifier.settleBatch(hex"", b.pv, b.positions, b.events, other);
         // And a stream the proof committed cannot be withheld.
         bytes memory committed =
-            vm.parseJsonBytes(vm.readFile("test/fixtures/operation-stream-vectors.json"), ".streams[0].stream");
+            vm.parseJsonBytes(vm.readFile(TestConstants.OPERATION_STREAM_VECTORS), ".streams[0].stream");
         bytes memory pvCommitted = _pvWithOperations(b.positions, b.events, keccak256("next-root"), committed);
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
         verifier.settleBatch(hex"", pvCommitted, b.positions, b.events, hex"");

@@ -27,10 +27,10 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-    createPublicClient, createWalletClient, http, parseAbi,
+    createPublicClient, http, parseAbi,
     type Account, type Address,
 } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import {
@@ -44,7 +44,8 @@ import {
 } from "../src/index.js";
 import { commitDirect } from "./commitDirect.js";
 import { APPROVE_SELECTOR, evaluateTypedData, validatePolicy } from "../src/signer/index.js";
-import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil, sendCall, type Wallet } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, fundBonds, loadBytecode, requireAnvil, sendCall, tokenBalances, walletOn } from "./batchHarness.js";
+import { NOTHING_SPENT } from "./signerFixtures.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID } from "./parties.js";
 
@@ -67,7 +68,6 @@ const DESIGN = labelHash("direct-readers process design");
 describe("the direct path's events, read by the SDK's readers", () => {
     const transport = http(ANVIL_URL);
     const publicClient = createPublicClient({ chain: foundry, transport, cacheTime: 0 });
-    const wallet = (account: Account): Wallet => createWalletClient({ chain: foundry, transport, account });
 
     let fromBlock: bigint;
     let token: Address;
@@ -77,9 +77,9 @@ describe("the direct path's events, read by the SDK's readers", () => {
     let members: Address;
 
     const send = (account: Account, address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[], value?: bigint) =>
-        sendCall(publicClient, wallet(account), address, abi, functionName, args, value);
+        sendCall(publicClient, walletOn(account), address, abi, functionName, args, value);
     const deploy = (path: string, abi: readonly unknown[], args: readonly unknown[] = []) =>
-        deployContract(publicClient, wallet(deployer), abi, loadBytecode(path), args);
+        deployContract(publicClient, walletOn(deployer), abi, loadBytecode(path), args);
 
     beforeAll(async () => {
         await requireAnvil();
@@ -100,10 +100,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
             await send(account, members, MEMBERS_REGISTRY_ABI, "register", [uri], 0n);
         }
 
-        for (const account of [buyer, sellerOne, sellerTwo]) {
-            await send(deployer, token, MOCK_ERC20_ABI, "mint", [account.address, 10_000n]);
-            await send(account, token, MOCK_ERC20_ABI, "approve", [core, 10_000n]);
-        }
+        await fundBonds(publicClient, walletOn(deployer), token, core, [buyer, sellerOne, sellerTwo].map((account) => [walletOn(account), 10_000n]));
     }, 120_000);
 
     it("carries one process through every contract and reads each event back through the SDK", async () => {
@@ -119,7 +116,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
             clauses: [{ clause: CLAUSE_KEY, data: { note: "second order" } }],
         };
         const c1 = buildCommitment({
-            processId: `0x${"00".repeat(32)}`, buyer: buyer.address, seller: sellerOne.address, token,
+            processId: word(0), buyer: buyer.address, seller: sellerOne.address, token,
             payment: PAY_ONE, runningTotal: PAY_ONE, checkoutHash: computeCheckoutHash(first), salt: 11n, commitDeadline: deadline,
         }, domain);
         const processId = computeCommitmentProcessId(c1.commitment, CHAIN_ID, core);
@@ -133,7 +130,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
         const sign = async (c: typeof c1, seller: typeof sellerOne) =>
             [await buyer.signTypedData(c.typedData), await seller.signTypedData(c.typedData)] as const;
         const [b1, s1] = await sign(c1, sellerOne);
-        await commitDirect(wallet(buyer), publicClient, core, c1.commitment, b1, s1).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
+        await commitDirect(walletOn(buyer), publicClient, core, c1.commitment, b1, s1).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
 
         // ── The signer gate's bond against the Core's pull, second order ──
         // The gate reads the message as the signer daemon receives it, every
@@ -150,14 +147,15 @@ describe("the direct path's events, read by the SDK's readers", () => {
         if (!policy.ok) throw new Error(policy.errors.join("; "));
         const asSent = Object.fromEntries(Object.entries(c2.typedData.message).map(([k, v]) => [k, typeof v === "bigint" ? v.toString() : v]));
         const request = { domain: c2.typedData.domain, primaryType: "Commitment", message: asSent };
-        const gateSeller = evaluateTypedData(policy.policy, sellerTwo.address, request, { token: 0n, native: 0n });
-        const gateBuyer = evaluateTypedData(policy.policy, buyer.address, request, { token: 0n, native: 0n });
-        const balance = (a: Address) => publicClient.readContract({ address: token, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [a] });
-        const [buyerBefore, sellerBefore] = [await balance(buyer.address), await balance(sellerTwo.address)];
+        const gateSeller = evaluateTypedData(policy.policy, sellerTwo.address, request, NOTHING_SPENT);
+        const gateBuyer = evaluateTypedData(policy.policy, buyer.address, request, NOTHING_SPENT);
+        const balances = () => tokenBalances(publicClient, token, buyer.address, sellerTwo.address);
+        const [buyerBefore, sellerBefore] = await balances();
         const [b2, s2] = await sign(c2, sellerTwo);
-        await commitDirect(wallet(buyer), publicClient, core, c2.commitment, b2, s2).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
-        const pulledFromSeller = sellerBefore - await balance(sellerTwo.address);
-        const pulledFromBuyer = buyerBefore - await balance(buyer.address);
+        await commitDirect(walletOn(buyer), publicClient, core, c2.commitment, b2, s2).then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
+        const [buyerAfter, sellerAfter] = await balances();
+        const pulledFromSeller = sellerBefore - sellerAfter;
+        const pulledFromBuyer = buyerBefore - buyerAfter;
         // Worked by hand: the seller bonds 2×500, the buyer 2×200.
         expect([pulledFromSeller, pulledFromBuyer]).toEqual([1000n, 400n]);
         expect([gateSeller.risk.token, gateBuyer.risk.token]).toEqual([pulledFromSeller, pulledFromBuyer]);
@@ -186,7 +184,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
             c.payment, c.runningTotal, c.checkoutHash, c.salt, c.commitDeadline,
         ];
         expect(fields(r1)).toEqual([
-            `0x${"00".repeat(32)}`, buyer.address.toLowerCase(), sellerOne.address.toLowerCase(), token.toLowerCase(),
+            word(0), buyer.address.toLowerCase(), sellerOne.address.toLowerCase(), token.toLowerCase(),
             PAY_ONE, PAY_ONE, computeCheckoutHash(first), 11n, deadline,
         ]);
         expect(fields(r2)).toEqual([

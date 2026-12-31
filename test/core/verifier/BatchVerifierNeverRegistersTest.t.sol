@@ -13,12 +13,13 @@ import {MockSP1Verifier} from "src/mocks/MockSP1Verifier.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {FigaroBatchVerifierFixture} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
 import {WalletCode} from "test/helpers/WalletCode.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// A contract that does call a registry's register function: the control that
 /// shows the recording below catches such a call.
 contract CallsRegister {
     function go(address registry) external payable {
-        KeyRegistry(registry).register{value: msg.value}(keccak256("figaro:clause"), bytes32(uint256(1)), "ipfs://x");
+        KeyRegistry(registry).register{value: msg.value}(TestConstants.CLAUSE_KIND, bytes32(uint256(1)), "ipfs://x");
     }
 }
 

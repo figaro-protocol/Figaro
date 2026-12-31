@@ -57,12 +57,12 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign, pinnedAgreement, fillBoxedItem, nestedRegistryClause, processDesignClause, composeProcessDesignClause } from './devnet-helpers';
 import { keccak256 } from 'viem';
-import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
+import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder } from './devnet-steps';
+import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded, landedAttestation, expectEvidenceLeaves } from './devnet-steps';
 
 
 
@@ -141,7 +141,7 @@ const checkoutPick = (name: string, field: string, option: string) =>
  *  checkout, once for every agreement of the process. */
 const processDesignClausesCompose = (name: string) =>
     async (page: Page) =>
-        page.getByTestId(`process-design-clauses-clause-${keyOf(name)}`).check();
+        composeProcessDesignClause(page, keyOf(name));
 /** Wizard catalog clause-values input (suffix-matched — the item uid is dynamic). */
 const catalogFill = (name: string, field: string, value: string) =>
     async (page: Page) =>
@@ -316,13 +316,7 @@ const RUNGS: ClauseRung[] = [
         // The divisor is PROFILE-SOURCED master data — authored in the generic
         // profile clause-values clause (spec-driven, from the live registry).
         profile: async (page) => page.getByTestId(`profile-clause-${keyOf('figaro-dimweight')}-divisor`).fill('5000'),
-        catalog: async (page) => {
-            await page.locator('[id^="item-"][id$="-mass"]').first().fill('500');
-            await page.locator('[id^="item-"][id$="-volume"]').first().fill('1000');
-            await page.locator('[id^="item-"][id$="-length"]').first().fill('300');
-            await page.locator('[id^="item-"][id$="-width"]').first().fill('200');
-            await page.locator('[id^="item-"][id$="-height"]').first().fill('150');
-        },
+        catalog: (page) => fillBoxedItem(page, { mass: 500, volume: 1000, length: 300, width: 200, height: 150 }),
         auditTexts: ['Dimensional weight', '1800'],
         leaf: (data) => {
             expect(data.billedMassGrams).toBe(1800);
@@ -505,9 +499,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                     await registryClause(page, keyOf(host)).check();
                 }
                 return rung.nestedUnder
-                    ? page
-                        .getByTestId(`drawer-nested-${rung.nestedUnder}-${rungKey}`)
-                        .getByTestId(`drawer-registry-clause-${rungKey}`)
+                    ? nestedRegistryClause(page, rung.nestedUnder, rungKey)
                     : registryClause(page, rungKey);
             };
             const processDesignScoped = clauseIsProcessDesignScoped(rungKey);
@@ -526,7 +518,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 description: `Single-node process design composing ${rung.clauseId} for the coverage suite.`,
             }, async () => {
                 const checkbox = processDesignScoped
-                    ? page.getByTestId(`process-design-clauses-clause-${rungKey}`)
+                    ? processDesignClause(page, rungKey)
                     : await drawerCheckbox();
                 await expect(
                     checkbox,
@@ -574,8 +566,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
             const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the coverage seller');
             const processId = event.args.processId!;
-            const receiptTx = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-            expect(receiptTx.status, 'the commit transaction succeeded').toBe('success');
+            await expectCommitSucceeded(event);
 
             // ── Funds actually moved: buyer↓ buyerBond, seller↓ sellerBond,
             //    FigaroCore escrow↑ both — the asymmetric-bonding mechanism,
@@ -623,13 +614,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
                 // Out-of-band: the Attestation event landed at the declared
                 // stage, attested by the seller — read fresh from the chain.
-                await expect.poll(async () => {
-                    const events = await attestations({ processId });
-                    return events.length > attestationsBefore
-                        && events.slice(attestationsBefore).some((e) =>
-                            e.args.stage === witnessStage
-                            && (e.args.attester as string).toLowerCase() === SELLER.toLowerCase());
-                }, { timeout: 60000, message: 'the witness Attestation event lands at the declared stage' }).toBe(true);
+                await landedAttestation(processId, rungKey, witnessStage, SELLER, 'the witness Attestation event lands at the declared stage', { after: attestationsBefore });
             };
             if (declaredStages.length > 0) await fileWitness();
 
@@ -677,22 +662,14 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
                 // Out-of-band: THIS clause's stage-0 Attestation, attested by
                 // the seller, read fresh from the chain.
-                const rungClauseKey = rungKey.toLowerCase();
-                let reassertTxHash: Hex | undefined;
-                await expect.poll(async () => {
-                    const events = await attestations({ processId });
-                    const fresh = events.slice(reassertBaseline).find((e) =>
-                        e.args.stage === 0
-                        && (e.args.clauseId as string).toLowerCase() === rungClauseKey
-                        && (e.args.attester as string).toLowerCase() === SELLER.toLowerCase());
-                    reassertTxHash = fresh?.transactionHash;
-                    return !!fresh;
-                }, { timeout: 60000, message: 'the re-assert Attestation lands at stage 0' }).toBe(true);
+                const reassertTxHash = (await landedAttestation(
+                    processId, rungKey, 0, SELLER, 'the re-assert Attestation lands at stage 0', { after: reassertBaseline },
+                )).transactionHash;
 
                 // The wire truth: decode the transaction the UI sent —
                 // attest args carry (…, clauseData, proof, content); the
                 // re-assert's content IS the committed clauseData bytes.
-                const reassertTx = await publicClient.getTransaction({ hash: reassertTxHash! });
+                const reassertTx = await publicClient.getTransaction({ hash: reassertTxHash });
                 const decoded = decodeFunctionData({ abi: ATTESTATION_COORDINATOR_ABI, data: reassertTx.input });
                 const dArgs = decoded.args as readonly unknown[];
                 const clauseDataArg = dArgs[dArgs.length - 3] as Hex;
@@ -729,12 +706,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    on-chain checkoutHash. ──
             const evidence = await openAuditEvidence(page, processId);
             await expect(evidence.getByText('Commerce terms'), 'the commerce leaf value surfaces').toBeVisible({ timeout: 30000 });
-            for (const text of rung.auditTexts) {
-                await expect(
-                    evidence.getByText(text).first(),
-                    `the audit surfaces "${text}" for ${rung.clauseId}, read from its registered spec`,
-                ).toBeVisible({ timeout: 15000 });
-            }
+            await expectEvidenceLeaves(evidence, rung.auditTexts);
             const auditWitnessRecord = async () => {
                 // The witness's structured values, DECODED from transaction
                 // calldata against the declared stage's fields and rendered
@@ -757,12 +729,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // audit resolves (IPFS, pinned), assert the target leaf's DATA, then
             // drive the hash verifier (Mode A) to tie every leaf to the chain.
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER]);
-            expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), 'the IPFS agreement rehashes, out of band, to the on-chain checkoutHash').not.toBeNull();
-            const agreement = JSON.parse(agreementJson) as {
-                clauses: { clause: string; data: Record<string, unknown> }[];
-                follows?: string[];
-            };
+            const { text: agreementJson, agreement, leaf } = await pinnedAgreement(page, checkoutHash, [BUYER, SELLER]);
             expect(Array.isArray(agreement.follows), 'the committed agreement carries its topology leaf (`follows`)').toBe(true);
             const leafClauses = agreement.clauses.map((s) => s.clause.toLowerCase());
             expect(leafClauses, 'the committed merkle tree carries the commerce leaf the designer composed and the target leaves')
@@ -770,9 +737,9 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                     keyOf('figaro-commerce'),
                     ...(rung.composeFirst ?? []).map((name) => keyOf(name)), rungKey,
                 ]));
-            const targetLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === rungKey);
+            const targetLeaf = leaf(rungKey);
             expect(targetLeaf, `the ${rung.clauseId} clause is a committed leaf`).toBeTruthy();
-            await rung.leaf(targetLeaf!.data, agreement.clauses);
+            await rung.leaf(targetLeaf!.data, agreement.clauses.map(({ clause, data = {} }) => ({ clause, data })));
 
             await verifyAgreementOnAudit(page, agreementJson, checkoutHash);
         });

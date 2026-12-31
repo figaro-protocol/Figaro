@@ -20,7 +20,7 @@ import {
     parseAbiParameters,
     toHex,
 } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import {
     DISABLED_SWAP_FUNDING_LEG,
     SWAP_WITNESS_PERMIT_TYPES,
@@ -34,7 +34,7 @@ import {
     type CommitmentPayload,
 } from "../src/agent/coordination.js";
 import type { Commitment } from "../src/types.js";
-import { CHAIN_ID, PERMIT2 } from "./parties.js";
+import { CHAIN_ID, PERMIT2, DEADLINE } from "./parties.js";
 import { SEPOLIA_SWAP_ROUTER } from "../../test/fixtures/tradeAddresses.js";
 
 /** A string constant of a Solidity source, read from the file itself: the
@@ -77,7 +77,7 @@ const ROUTER = "0x2222222222222222222222222222222222222222" as const;
 const INPUT_TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
+    processId: word(0),
     buyer: "0x9F8A75F6dd73353e1E10E1D517dAD1b9bc3ff353",
     seller: "0xA7CD1b7B8C1EC831d40bC6310CBCb95803028D2F",
     token: "0x4444444444444444444444444444444444444444",
@@ -85,7 +85,7 @@ const COMMITMENT: Commitment = {
     runningTotal: 1000n,
     checkoutHash: labelHash("agreement"),
     salt: 7n,
-    commitDeadline: 1_900_000_000n,
+    commitDeadline: DEADLINE,
 };
 
 const ARGS = {
@@ -96,7 +96,7 @@ const ARGS = {
     inputToken: INPUT_TOKEN,
     maxInput: 2_000_000_000_000_000_000_000n,
     nonce: 42n,
-    deadline: 1_900_000_000n,
+    deadline: DEADLINE,
     swapData: "0xdeadbeef" as const,
     commitment: COMMITMENT,
     role: "buyer" as const,

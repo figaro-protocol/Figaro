@@ -22,10 +22,9 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { calculateBonds } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, LOCAL_ANVIL, publishSealingKeys, localPublicClient, spentAllowance } from './devnet-helpers';
+import { LOCAL_ANVIL, publishSealingKeys } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { openCheckout, sendSealed, tradeBalances, nextCommitted, tokenAllowance, committedOrders, confirmPreview, authorizeIfAsked, openSign, noteOrderCommitted } from './devnet-steps';
+import { openCheckout, sendSealed, tradeBalances, nextCommitted, committedOrders, confirmPreview, openSign, bondAllowance, counterSign, expectCommitSucceeded } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 
@@ -39,16 +38,11 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
     test.setTimeout(180_000);
 
     test('the seller reviews the verified agreement on /sign, counter-signs, and the order commits', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const publicClient = localPublicClient();
         // `seller` is NOT indexed in OrderCommitted — filter on the indexed `buyer`.
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = await queryCommitted();
         const balances = await tradeBalances(BUYER, SELLER);
-        const allowanceOf = () => tokenAllowance(token, SELLER, core);
-        const allowanceBefore = await allowanceOf();
+        const allowance = await bondAllowance(SELLER);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -106,21 +100,16 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         //    TokenApprovalFlow auto-completes when the allowance already
         //    suffices (it renders no button and flips approvalDone), so the
         //    authorize click is conditional on the button appearing. ──
-        const counterSign = page.getByTestId('btn-counter-sign');
-        await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
-        await counterSign.click();
-        await confirmPreview(page, async (sellerModal) => {
-            await expect(sellerModal, 'the seller gate words itself as a SIGN review')
-                .toContainText('Review before signing');
+        await counterSign(page, {
+            onPreview: (sellerModal) => expect(sellerModal, 'the seller gate words itself as a SIGN review')
+                .toContainText('Review before signing'),
         });
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
         const event = await nextCommitted(queryCommitted, committedBefore.length);
         expect(event.args.seller?.toLowerCase(), 'committed against the bound seller')
             .toBe(SELLER.toLowerCase());
-        const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-        expect(receipt.status, 'the commit transaction succeeded').toBe('success');
-        noteOrderCommitted(event, receipt);
+        await expectCommitSucceeded(event);
 
         // ── UI reaction on the SAME page: /sign reaches its success state ──
         await expect(page.getByText('Commitment submitted on-chain.'), 'the /sign page confirms the commit')
@@ -138,11 +127,6 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the
         //    payment-token deltas are the bonds only. ──
         await balances.expectBonded(event.args);
-        const { sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        // The authorize step approved exactly the seller bond, or an allowance
-        // that already covered it was spent down by the bond.
-        expect(await allowanceOf(),
-            'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
-            .toBe(spentAllowance(allowanceBefore, sellerBond));
+        await allowance.expectSpent(event.args);
     });
 });

@@ -24,7 +24,7 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { anchorAgreement } from "../src/anchored.js";
-import { labelHash } from "./hex.js";
+import { labelHash, upperHex } from "./hex.js";
 
 const P1 = `0x${"a1".repeat(32)}` as Hex;
 const P2 = `0x${"b2".repeat(32)}` as Hex;
@@ -42,7 +42,7 @@ describe("the topology leaf's shape", () => {
     });
 
     it("commits the edges as canonical JSON, lowercase hex, in the order given", () => {
-        const upper = P1.toUpperCase().replace("0X", "0x") as Hex;
+        const upper = upperHex(P1);
         expect(topologyLeafBytes([upper, P2])).toBe(
             toHex(new TextEncoder().encode(`{"follows":["${P1}","${P2}"]}`)),
         );
@@ -101,7 +101,7 @@ describe("the topology leaf's shape", () => {
 
     it("refuses an edge that is not a 32-byte hash, and an edge named twice", () => {
         expect(() => topologyLeafBytes(["0x1234" as Hex])).toThrow(/32-byte/);
-        expect(() => topologyLeafBytes([P1, P1.toUpperCase().replace("0X", "0x") as Hex])).toThrow(/twice/);
+        expect(() => topologyLeafBytes([P1, upperHex(P1)])).toThrow(/twice/);
         expect(() => topologyLeafBytes("nope" as unknown as Hex[])).toThrow(/list/);
     });
 });

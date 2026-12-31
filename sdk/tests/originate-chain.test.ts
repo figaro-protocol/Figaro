@@ -3,15 +3,14 @@ import type { PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     buildChainOffers, originateChain, counterSignOffer, buildBuyerOffer, originateProcess,
-    type ChainNodeSpec, type OfferPolicy,
-} from "../src/agent/originate.js";
+    type ChainNodeSpec, } from "../src/agent/originate.js";
 import { InProcessChannel, type CommitmentPayload } from "../src/agent/coordination.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { buildDomain, computeCommitmentProcessId, computeOrderHash, COMMITMENT_TYPES, ZERO_PROCESS_ID } from "../src/commitments.js";
+import { computeCommitmentProcessId, computeOrderHash, ZERO_PROCESS_ID } from "../src/commitments.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, CTX, DEADLINE, buyerW, walletOf as w } from "./offerHandshake.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { BUYER, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, signCommitment, walletOf as w } from "./offerHandshake.js";
+import { CORE, TOKEN, CHAIN_ID, BAD_TOKEN } from "./parties.js";
 
 const S0 = privateKeyToAccount(ANVIL_KEYS[1]);
 const S1 = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -36,9 +35,6 @@ const SPECS = specSourceFromFixtures([
 ]);
 const params = { processDesign: processDesign, token: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
 
-// A chain-tolerant operator policy: no requireRootShape (sub-orders carry the
-// running cumulative value), the chain's token, cap above the 1800 total.
-const policy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
 // Every seller's own profile binds the chain's process design.
 const BOUND = profileBinding(processDesign);
 
@@ -117,7 +113,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
                 ...nodes[0],
                 overrides: {
                     [keyOf("figaro-commerce")]: {
-                        token: "0xdddddddddddddddddddddddddddddddddddddddd",
+                        token: BAD_TOKEN,
                         ...meal("1000"),
                     },
                 },
@@ -170,10 +166,7 @@ describe("the buyer commits only the offer it sent", () => {
         const channel = new InProcessChannel();
         channel.register(S0.address, async (o) => ({
             ...o,
-            sellerSig: await w(S1).signTypedData({
-                account: S1, domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES,
-                primaryType: "Commitment", message: o.commitment,
-            }),
+            sellerSig: await signCommitment(w(S1), o.commitment),
         }));
         await expect(originateProcess(buyerW, explodingPub, { core: CORE } as never, { ...rootParams, channel }))
             .rejects.toThrow(/not the offer sent.*does not recover/);

@@ -134,18 +134,18 @@ contract KernelTransitionVectorsTest is FigaroCoreFixture {
         r.orders = orders;
         r.resolve = resolve;
         r.parties = _parties(orders);
-        r.before = _balances(r.parties);
+        r.before = _balancesOf(r.parties);
         r.coreBefore = token.balanceOf(address(core));
         r.cs = new CommitmentTypes.Commitment[](orders.length);
         r.processIds = new bytes32[](orders.length);
         r.orderHashes = new bytes32[](orders.length);
 
         _commitAll(r);
-        r.afterCommit = _balances(r.parties);
+        r.afterCommit = _balancesOf(r.parties);
         r.afterResolve = r.afterCommit;
         if (resolve) {
             _resolveAll(r);
-            r.afterResolve = _balances(r.parties);
+            r.afterResolve = _balancesOf(r.parties);
         }
 
         vm.serializeString(r.key, "name", name);
@@ -262,12 +262,5 @@ contract KernelTransitionVectorsTest is FigaroCoreFixture {
             parties[i] = tmp[i];
         }
         return parties;
-    }
-
-    function _balances(address[] memory parties) internal view returns (uint256[] memory b) {
-        b = new uint256[](parties.length);
-        for (uint256 i = 0; i < parties.length; i++) {
-            b[i] = token.balanceOf(parties[i]);
-        }
     }
 }

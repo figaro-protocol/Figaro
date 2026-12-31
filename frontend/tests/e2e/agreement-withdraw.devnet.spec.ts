@@ -59,14 +59,13 @@ import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test'
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
-    publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
-    drawerClause,
+    readAgreementBinding, waitForConnected, 
+    canvasOrders, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
+    anchoredProcessDesign, profileBinds, composeClauseOn,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause } from './probeProcessDesign';
+import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause, probeStageField } from './probeProcessDesign';
 import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, registerAgreementFromDrawer, sendSealed, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
+import { committedOrders, registerAgreementFromDrawer, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, seedOneItemSeller, reclaimStake, expectStakeReclaimed, placeSealedOrder, acceptCommitted, expectReclaimHeldInFlight, fundAndAttach } from './devnet-steps';
 
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
@@ -127,9 +126,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         await page.getByTestId('designer-name-input').fill(processDesignName);
 
         await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
-        const probe = await drawerClause(page, clauseKey, 'the drawer surfaces the just-registered probe clause');
-        await probe.check();
+        await composeClauseOn(page, clauseKey, undefined, 'the drawer surfaces the just-registered probe clause');
 
         // ── REGISTER ON ITS OWN (staked intent): the drawer's agreements tab
         //    (AgreementDrawer presentArticles: identity, agreements, registry). ──
@@ -173,33 +170,21 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // ── RECLAIM + VALUE LEG: click twice; WithdrawalRequested, then DepositWithdrawn, land; the registry
         //    escrow drops by exactly the deposit and the designer's ETH rises by
         //    exactly deposit − gas (both read from the chain). ──
-        const reclaimStake = await stakeBaseline(DESIGNER);
+        const stake = await stakeBaseline(DESIGNER);
 
-        await reclaimBtn.click();
-        // Two steps: the request withdraws the entry at once, and on the local
-        // chain, whose wait is zero, the claim is open as soon as it is read.
-        await expect(reclaimBtn, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
-        await reclaimBtn.click();
-        await expect(reclaimBtn, 'the affordance reflects the reclaim').toHaveText('Stake reclaimed', { timeout: 60000 });
-        await expect(reclaimBtn).toBeDisabled();
+        await reclaimStake(reclaimBtn);
         await expect(page.getByTestId('agreement-withdraw-error')).toHaveCount(0);
 
         // The event, from strictly after the pre-click head (pattern 17), keyed
         // by THIS run's agreementHash; the registry escrow, exact and gas-free;
         // the designer wallet, exact and gas-accounted (the request and the claim are
         // its only transactions between the two reads).
-        const { gas: withdrawGas, receipt: withdrawReceipt } = await reclaimStake.expectReclaimed(
-            AGREEMENT_KIND, agreementHash, 'designer received exactly the deposit minus gas',
-        );
+        await stake.expectReclaimed(AGREEMENT_KIND, agreementHash, 'designer received exactly the deposit minus gas');
 
         // The binding is permanent; only the stake moved.
         const after = await readAgreementBinding(agreementHash);
         expect(after?.registeredBy.toLowerCase(), 'the binding stays anchored to the designer').toBe(DESIGNER.toLowerCase());
         expect(after?.stakeWithdrawn, 'the binding records the reclaim').toBe(true);
-        test.info().annotations.push({
-            type: 'DepositWithdrawn',
-            description: `agreement=${agreementHash} deposit=${reclaimStake.deposit} gas=${withdrawGas} tx=${withdrawReceipt.transactionHash}`,
-        });
 
         // ── CHAIN-DERIVED REFLECTION: a fresh read of the landing folds
         //    WithdrawalRequested into the row (the wallet-scoped read keeps
@@ -213,9 +198,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             page.getByTestId(`agreement-reclaim-state-${agreementHash}`),
             'the withdrawn state is chain-derived, not session state',
         ).toHaveText('stake reclaimed', { timeout: 30000 });
-        const reloadedBtn = reloadedRow.getByTestId('agreement-withdraw-button');
-        await expect(reloadedBtn).toHaveText('Stake reclaimed', { timeout: 30000 });
-        await expect(reloadedBtn).toBeDisabled();
+        await expectStakeReclaimed(reloadedRow.getByTestId('agreement-withdraw-button'));
     });
 
     test('a verified in-flight trade composed from the agreement disables the reclaim; the buyer\'s resolution enables it', async ({ page }) => {
@@ -226,10 +209,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // The designer is the buyer: the gate verifies only an order its own
         // wallet took part in (the agreement pointer is that wallet's own).
         const buyer = designer;
-        await fundDevnetWallets([designer.address, seller.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [designer, seller], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
-        });
+        await fundAndAttach(page, [designer, seller]);
 
         // ── PUBLISH: the designer publishes a process design carrying a per-run
         //    probe clause through the canvas; the publish registers the
@@ -241,13 +221,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         const registered = await registeredKeys(AGREEMENT_KIND, { registeredBy: designer.address, fromBlock: publishFrom + 1n });
         expect(registered, 'the publish registered exactly one agreement under the designer').toHaveLength(1);
         const agreementHash = registered[0].args.key as Hex;
-        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-        expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
+        const anchored = await anchoredProcessDesign(slug);
         expect(
-            anchored!.agreements.map((a) => a.agreementHash.toLowerCase()),
+            anchored.agreements.map((a) => a.agreementHash.toLowerCase()),
             "the process design's one order binds the agreement the publish registered",
         ).toEqual([agreementHash.toLowerCase()]);
-        const processDesignHash = anchored!.processDesignHash;
+        const processDesignHash = anchored.processDesignHash;
 
         // ── BIND: the seller's profile binds exactly this run's process design and
         //    lists one item, priced in the devnet token. ──
@@ -255,45 +234,33 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             name: 'Agreement gate seller',
             description: 'Seeded by agreement-withdraw.devnet.spec.ts',
             item: { id: 'agreement-gate-item', name: 'Gate item', description: 'An item sold under the probe process design', price: '1', category: 'digital' },
-            symbol: 'MOCK',
             bindingId: `agreement-gate-${slug}`,
             processDesignHash,
         });
         expect(
-            (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
+            await profileBinds(seller.address, processDesignHash),
             "the seller's pinned profile binds this run's process design",
         ).toBe(true);
 
         // ── COMMIT: the designer, as buyer, checks out (its own wallet keeps
         //    the agreement pointer, so its gate verifies the order); the
         //    seller accepts. ──
-        const queryCommitted = () => committedOrders(buyer.address);
-        const committedBefore = (await queryCommitted()).length;
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [seller.address]);
-        await openCheckout(page, buyer.address, seller.address);
-        await expect(page.getByTestId('method-static'), 'the one binding names the probe process design')
-            .toHaveAttribute('data-method', slug, { timeout: 30000 });
-        // The probe clause's one field names no filler, so the buyer fills it.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
-        await placeOrder(page);
-        await confirmAgreementPreviews(page, 1);
-        await sendSealed(page);
-
-        await acceptNextOrder(page, seller.address);
-        const committed = await nextCommitted(queryCommitted, committedBefore, 'the order commits on-chain');
-        expect(committed.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(seller.address.toLowerCase());
+        const committedBefore = (await committedOrders(buyer.address)).length;
+        await placeSealedOrder(page, buyer.address, seller.address, {
+            fill: async () => {
+                await expect(page.getByTestId('method-static'), 'the one binding names the probe process design')
+                    .toHaveAttribute('data-method', slug, { timeout: 30000 });
+                // The probe clause's one field names no filler, so the buyer fills it.
+                await probeStageField(page, probeClauseKey).check();
+            },
+        });
+        const committed = await acceptCommitted(page, buyer.address, seller.address, committedBefore, 'committed against the bound seller', { landed: 'the order commits on-chain' });
         const processId = committed.args.processId!;
 
         // ── GATE, BLOCKED: the designer's registered-agreements list. The row's
         //    reclaim is disabled and its reason names the one verified trade. ──
         const designerRowButton = async () => (await openReclaimRow(page, designer.address, agreementHash)).getByTestId('agreement-withdraw-button');
-        const blockedBtn = await designerRowButton();
-        await expect(blockedBtn, 'the reason names the one verified in-flight trade').toHaveAttribute(
-            'title', /^Cannot reclaim the stake yet: 1 in-flight trade still composes this registration\./, { timeout: 60000 },
-        );
-        await expect(blockedBtn, 'the reclaim is disabled while the composed trade is in flight').toBeDisabled();
+        await expectReclaimHeldInFlight(await designerRowButton());
         expect((await readAgreementBinding(agreementHash))?.stakeWithdrawn, 'the stake is still held').toBe(false);
 
         // ── RESOLVE: the buyer resolves the process; the trade leaves the

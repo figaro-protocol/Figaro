@@ -46,15 +46,12 @@ import {
     type ClauseFieldDisclosure,
 } from "../src/index.js";
 import { buildBuyerOffer } from "../src/agent/originate.js";
-import { itemLine } from "./offerHandshake.js";
+import { itemLine, offerWithClause, buyerW } from "./offerHandshake.js";
 import type { Commitment } from "../src/types.js";
 import { refFieldTree, refPath, refTreeInOrder, refHex } from "./fieldTreeReference.js";
-import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
-import { createWalletClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { entryOf, rootOrZero } from "./madeUpCommitment.js";
+import { word } from "./hex.js";
 
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
@@ -94,7 +91,9 @@ const GEO = { geohash: "u0yjjd" };
 const SEED = `0x${"ab".repeat(32)}` as Hex;
 const HELD = { grade: "b", lot: "L-7", blinding: SEED };
 
-const entryOf = (agreement: Agreement, key: Hex): AgreementClause => agreement.clauses.find((c) => c.clause === key)!;
+/** An agreement whose one entry is the private clause over `data`, hashed as a field tree. */
+const oneFieldTree = (data: Record<string, unknown>, blindingField = "blinding"): Agreement =>
+    ({ version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data, dataHashFormat: 2, blindingField }] });
 const built = buildOrderAgreement(B, S, { [COMMERCE_KEY]: COMMERCE, [PRIVATE.clauseKey]: HELD }, SPECS);
 const dataHashOf = (agreement: Agreement, key: Hex): Hex => hashClauseData(entryOf(agreement, key));
 
@@ -177,7 +176,7 @@ describe("M1. the field tree's frozen vectors, from a second implementation", ()
         v.names.forEach((name, i) => {
             expect(clauseFieldBlinding(v.data[v.blindingField], name)).toBe(v.blindings[i]);
             if (name === v.blindingField) return;
-            const agreement: Agreement = { version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data: v.data, dataHashFormat: 2, blindingField: v.blindingField }] };
+            const agreement = oneFieldTree(v.data, v.blindingField);
             const d = discloseClauseField(agreement, PRIVATE.clauseKey, name);
             expect(d.names).toEqual(v.names);
             expect(d.fieldProof).toEqual(v.paths[i]);
@@ -313,7 +312,7 @@ describe("B1. a disclosure proves THE value of a field in the entry, to a reader
     it("an internal node presented as a leaf does not verify: the path must be exactly as long as the position asks", () => {
         // Four leaves, so every path is two siblings long.
         const four = { a: "1", c: "2", d: "3", b: SEED };
-        const agreement: Agreement = { version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data: four, dataHashFormat: 2, blindingField: "b" }] };
+        const agreement = oneFieldTree(four, "b");
         const d = discloseClauseField(agreement, PRIVATE.clauseKey, "a");
         const dataHash = dataHashOf(agreement, PRIVATE.clauseKey);
         expect(d.fieldProof).toHaveLength(2);
@@ -529,7 +528,7 @@ describe("2. a disclosed field's siblings cannot be confirmed by hashing guesses
         const dataHash = dataHashOf(agreement, FLAG.clauseKey);
         expect(verifyClauseFieldDisclosure(held, dataHash)).toBe(true);
         expect(verifyClauseFieldDisclosure(shown, dataHash)).toBe(true);
-        const zero = `0x${"00".repeat(32)}` as Hex;
+        const zero = word(0);
         const one = `0x${"00".repeat(31)}01` as Hex;
         const candidates: Hex[] = [shown.blinding, one, clauseFieldBlinding(one, "hazardous"), clauseFieldBlinding(shown.blinding, "hazardous"), zero];
         for (const guess of [true, false]) {
@@ -556,16 +555,9 @@ describe("M2. two entries built from the same input data never share a per-field
     });
 
     it("an offer built from data that carries a seed draws its own", async () => {
-        const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-        const wallet = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
-        const processDesign = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
-        const params = {
-            processDesign, seller: S, token: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
-            core: "0x000000000000000000000000000000000000c0de" as Hex, deadline: 1_900_000_000n, specs: SPECS,
-            overrides: { [COMMERCE_KEY]: COMMERCE, [FLAG.clauseKey]: input },
-        };
-        const one = await buildBuyerOffer(wallet, params);
-        const two = await buildBuyerOffer(wallet, params);
+        const params = offerWithClause(FLAG.clauseKey, input, 1000n, SPECS);
+        const one = await buildBuyerOffer(buyerW, params);
+        const two = await buildBuyerOffer(buyerW, params);
         const a = discloseClauseField(one.agreement, FLAG.clauseKey, "grade").blinding;
         const b = discloseClauseField(two.agreement, FLAG.clauseKey, "grade").blinding;
         expect(a).not.toBe(b);
@@ -612,7 +604,7 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
     });
 
     it("a zero seed makes no tree, wherever the tree is built", () => {
-        const zero = `0x${"00".repeat(32)}`;
+        const zero = word(0);
         expect(() => clauseFieldTree({ grade: "b", blinding: zero }, "blinding")).toThrow(/zero/);
         expect(() => hashClauseData({ clause: PRIVATE.clauseKey, data: { grade: "b", blinding: zero }, dataHashFormat: 2, blindingField: "blinding" })).toThrow(/zero/);
     });
@@ -623,7 +615,7 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
         expect(verifyClauseFieldDisclosure(d, dataHash, PRIVATE)).toBe(true);
         // A tree built by hand under the spec's names with a value its type refuses.
         const bad = { grade: "z", lot: "L-7", blinding: SEED };
-        const agreement: Agreement = { version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data: bad, dataHashFormat: 2, blindingField: "blinding" }] };
+        const agreement = oneFieldTree(bad);
         const zd = discloseClauseField(agreement, PRIVATE.clauseKey, "grade");
         expect(verifyClauseFieldDisclosure(zd, dataHashOf(agreement, PRIVATE.clauseKey))).toBe(true);
         expect(verifyClauseFieldDisclosure(zd, dataHashOf(agreement, PRIVATE.clauseKey), PRIVATE)).toBe(false);
@@ -640,7 +632,7 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
 
 describe("5. the sign gate holds a private clause to the field tree, and a public one to its bytes", () => {
     const COMMITMENT = {
-        processId: `0x${"00".repeat(32)}`,
+        processId: word(0),
         buyer: B,
         seller: S,
         token: "0x000000000000000000000000000000000000dead",
@@ -650,8 +642,7 @@ describe("5. the sign gate holds a private clause to the field tree, and a publi
         commitDeadline: 9999999999n,
     } as unknown as Commitment;
     const gate = (agreement: Agreement) => {
-        let root: Hex = `0x${"00".repeat(32)}`;
-        try { root = computeCheckoutHash(agreement); } catch { /* the material does not hash */ }
+        const root = rootOrZero(agreement);
         return validateCommitmentAgreement(agreement, root, SPECS, { ...COMMITMENT, checkoutHash: root }, null);
     };
     const swap = (agreement: Agreement, key: Hex, entry: AgreementClause): Agreement =>

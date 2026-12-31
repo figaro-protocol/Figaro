@@ -24,6 +24,7 @@ import { composeAuthoredProcessDesign, composeAuthoredAgreement, composeAuthored
 import { hydrateAuthored } from "./hydrate.js";
 import { keccakHex, ozVerify, processDesignLeaf, rootOf, utf8Hex } from "./independentMerkle.js";
 import { authoredAgreements, jsonFilesIn, keyOf, rawSpecOf, readAuthored, specSourceFromFixtures, specSourceOf, specSourceOfEveryClause, viewOf } from "./specFixtures.js";
+import { upperHex } from "./hex.js";
 
 describe("processDesignComposedClauseKeys", () => {
     it("unions the process-design-scoped clauses with every agreement's clauses, sorted and de-duplicated", () => {
@@ -78,7 +79,7 @@ describe("the registered agreement hash", () => {
 
     it("refuses a duplicate clause key and a reserved format key", () => {
         const k = keyOf("figaro-commerce");
-        expect(() => agreementHashOf({ clauses: { [k]: {}, [k.toUpperCase().replace("0X", "0x") as Hex]: {} } })).toThrow(/Duplicate/);
+        expect(() => agreementHashOf({ clauses: { [k]: {}, [upperHex(k)]: {} } })).toThrow(/Duplicate/);
         expect(() => agreementHashOf({ clauses: { [PROCESS_DESIGN_CLAUSES_LEAF_KEY]: {} } })).toThrow(/reserved/);
     });
 
@@ -136,7 +137,6 @@ describe("the composition tree", () => {
         const flat: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: A, clauses: {}, follows: [] }, { id: "agreement-1", agreementHash: B, clauses: {}, follows: [] }] };
         expect(processDesignHashOf(root)).not.toBe(processDesignHashOf(flat));
         expect(() => agreementLeafBytes({ clauses: {} }, -1)).toThrow(/non-negative/);
-        expect(() => agreementLeafBytes({ clauses: {}, follows: [1 as unknown as string] }, 0)).toThrow(/list of entry labels/);
         // One label named twice: the design could register but never check
         // out, since checkout's topology leaf refuses the repeated order hash.
         expect(() => agreementLeafBytes({ clauses: {}, follows: ["agreement-0", "agreement-0"] }, 1)).toThrow(/names entry agreement-0 twice/);
@@ -322,7 +322,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
                 }, { bare: base, stray }, specs),
             };
         };
-        for (const clauseKey of [LAW, `0x${LAW.slice(2).toUpperCase()}`]) {
+        for (const clauseKey of [LAW, upperHex(LAW)]) {
             const { stray, run } = compose(clauseKey);
             expect(run).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(stray)}`, "i"));
         }

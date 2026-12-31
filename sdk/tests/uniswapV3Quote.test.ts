@@ -33,6 +33,7 @@ import {
     type UniswapV3ReadClient,
 } from "../src/uniswap-v3/index.js";
 import { reviveBigints } from "../../test/fixtures/reviveBigints.js";
+import { upperHex } from "./hex.js";
 
 type Address = `0x${string}`;
 
@@ -77,16 +78,14 @@ function replay(r: Recording) {
     return { client, served, blockReads: () => blockReads };
 }
 
-const run = (r: Recording, c: Case, over: { feeTiers?: number[]; readCap?: number } = {}) => {
+/** What a quote of case `c` asks through `router`, but for what `over` gives. */
+type Asked = Partial<{ feeTiers: number[]; readCap: number; amountOut: bigint; tokenOut: Address }>;
+const askedOf = (router: Address, { tokenIn, tokenOut, amountOut, readCap, feeTiers }: Case, over: Asked = {}) =>
+    ({ router, tokenIn, tokenOut, amountOut, readCap, feeTiers, ...over });
+
+const run = (r: Recording, c: Case, over: Asked = {}) => {
     const { client, served, blockReads } = replay(r);
-    const quote = quoteExactOutputFromPools(client, {
-        router: r.router,
-        tokenIn: c.tokenIn,
-        tokenOut: c.tokenOut,
-        amountOut: c.amountOut,
-        readCap: over.readCap ?? c.readCap,
-        feeTiers: over.feeTiers ?? c.feeTiers,
-    });
+    const quote = quoteExactOutputFromPools(client, askedOf(r.router, c, over));
     return { quote, served, blockReads };
 };
 
@@ -138,22 +137,6 @@ describe("quoteExactOutputFromPools equals QuoterV2 at the same block", () => {
 });
 
 describe("quoteExactOutputFromPools gives no answer, never an error", () => {
-    it("when no pool exists for the pair at any tier", async () => {
-        const c = caseOf(sepolia, "no-pool");
-        expect(Object.values(c.perTier).every((t) => t.quoter === null)).toBe(true);
-        const { quote, served } = run(sepolia, c);
-        expect(await quote).toBeNull();
-        expect(served).not.toContain("slot0");
-    });
-
-    it("when the only pool was never given a price (sqrtPriceX96 = 0)", async () => {
-        const c = caseOf(sepolia, "never-priced");
-        const { quote, served } = run(sepolia, c);
-        expect(await quote).toBeNull();
-        expect(served).toContain("slot0");
-        expect(served).not.toContain("tickBitmap");
-    });
-
     it("when the pool's liquidity runs out before the amount is met", async () => {
         const c = caseOf(sepolia, "liquidity-exhausted");
         expect(c.perTier["10000"].quoter).toBeNull();
@@ -176,9 +159,9 @@ describe("quoteExactOutputFromPools gives no answer, never an error", () => {
     it("when a read fails, or the router names no factory", async () => {
         const c = caseOf(sepolia, "weth-in-usdc-out");
         const failing = { getBlockNumber: async () => sepolia.blockNumber, readContract: async () => { throw new Error("endpoint down"); } } as unknown as UniswapV3ReadClient;
-        await expect(quoteExactOutputFromPools(failing, { router: sepolia.router, tokenIn: c.tokenIn, tokenOut: c.tokenOut, amountOut: c.amountOut, readCap: 256 })).resolves.toBeNull();
+        await expect(quoteExactOutputFromPools(failing, askedOf(sepolia.router, c, { readCap: 256 }))).resolves.toBeNull();
         const { client } = replay(sepolia);
-        await expect(quoteExactOutputFromPools(client, { router: c.tokenIn, tokenIn: c.tokenIn, tokenOut: c.tokenOut, amountOut: c.amountOut, readCap: 256 })).resolves.toBeNull();
+        await expect(quoteExactOutputFromPools(client, askedOf(c.tokenIn, c, { readCap: 256 }))).resolves.toBeNull();
     });
 });
 
@@ -204,11 +187,8 @@ describe("quoteExactOutputFromPools — the edges of each check", () => {
         } as unknown as UniswapV3ReadClient;
         return { client, asked, blockReads };
     }
-    const quoteOf = (client: UniswapV3ReadClient, k: Case, over: Partial<{ feeTiers: number[]; readCap: number; amountOut: bigint; tokenOut: Address }> = {}) =>
-        quoteExactOutputFromPools(client, {
-            router: sepolia.router, tokenIn: k.tokenIn, tokenOut: over.tokenOut ?? k.tokenOut,
-            amountOut: over.amountOut ?? k.amountOut, readCap: over.readCap ?? k.readCap, feeTiers: over.feeTiers ?? k.feeTiers,
-        });
+    const quoteOf = (client: UniswapV3ReadClient, k: Case, over: Asked = {}) =>
+        quoteExactOutputFromPools(client, askedOf(sepolia.router, k, over));
 
     it("takes the cheapest tier wherever it stands in the list", async () => {
         expect(cheapest.quoter).toBeLessThan(dearest.quoter);
@@ -244,7 +224,7 @@ describe("quoteExactOutputFromPools — the edges of each check", () => {
     });
 
     it("asks nothing of the chain for one token on both sides, in any case, or for a negative amount", async () => {
-        for (const over of [{ tokenOut: c.tokenIn }, { tokenOut: c.tokenIn.toLowerCase() as Address }, { tokenOut: c.tokenIn.toUpperCase().replace("0X", "0x") as Address }, { amountOut: -1n }]) {
+        for (const over of [{ tokenOut: c.tokenIn }, { tokenOut: c.tokenIn.toLowerCase() as Address }, { tokenOut: upperHex(c.tokenIn) }, { amountOut: -1n }]) {
             const { client, asked, blockReads } = asking(sepolia);
             expect(await quoteOf(client, c, over)).toBeNull();
             expect(blockReads()).toBe(0);
@@ -252,9 +232,11 @@ describe("quoteExactOutputFromPools — the edges of each check", () => {
         }
     });
 
-    it("asks nothing of a pool the factory does not name", async () => {
+    it("gives no answer where no pool exists at any tier, and asks nothing of a pool the factory does not name", async () => {
+        const noPool = caseOf(sepolia, "no-pool");
+        expect(Object.values(noPool.perTier).every((t) => t.quoter === null)).toBe(true);
         const { client, asked } = asking(sepolia);
-        expect(await quoteOf(client, caseOf(sepolia, "no-pool"))).toBeNull();
+        expect(await quoteOf(client, noPool)).toBeNull();
         expect(asked.filter((k) => k.includes("|slot0|") || k.includes("|liquidity|"))).toEqual([]);
     });
 
@@ -267,7 +249,7 @@ describe("quoteExactOutputFromPools — the edges of each check", () => {
         }
     });
 
-    it("asks no word of the bitmap of a pool that was never given a price", async () => {
+    it("gives no answer for a pool that was never given a price (sqrtPriceX96 = 0), and asks no word of its bitmap", async () => {
         const { client, asked } = asking(sepolia);
         expect(await quoteOf(client, caseOf(sepolia, "never-priced"))).toBeNull();
         expect(asked.some((k) => k.includes("|slot0|"))).toBe(true);

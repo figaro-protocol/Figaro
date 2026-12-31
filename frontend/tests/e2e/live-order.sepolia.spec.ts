@@ -34,18 +34,17 @@
 import { expect, test } from '@playwright/test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import {
-    PROCESS_DESIGN_KIND, agreementLeaves, anchorAgreement, calculateBonds, computeProvenanceLeaf, decodeProvenanceContent, deriveProcessDesignSlug, MEMBERS_REGISTRY_ABI,
+    PROCESS_DESIGN_KIND, agreementLeaves, calculateBonds, computeProvenanceLeaf, decodeProvenanceContent, deriveProcessDesignSlug, 
     provenanceLeafBytes,
 } from '@figaro-protocol/sdk';
-import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import {
-    E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents,
-    primeRegisteredClauseSpecs, witnessedAgreementLocator, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding,
+    E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, 
+    primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
-    sellerProcessDesignRows, advanceToReview,
+    sellerProcessDesignRows, advanceToReview, registrationDeposit, fetchPinnedJson, pinnedCatalogOf, pinnedAgreement, wizardNext, uncheckAll, boundDesignBoxes, checkDesignRow, publishProfile, deployed,
 } from './devnet-helpers';
-import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
-import { tokenBalance, mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows } from './devnet-steps';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts, smokeDenomination } from './live-order-shared';
+import { mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows, tradeBalances, committedOrders, resolvedProcesses } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -57,21 +56,14 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
     test.setTimeout(SMOKE_TRADE_TIMEOUT);
 
     test('member registers via the wizard → buyer orders → seller accepts → buyer resolves → audit', async ({}, testInfo) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const membersRegistry = config.membersRegistry as Hex;
-        if (!core || !token || !membersRegistry) {
-            throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${token} members=${membersRegistry}`);
-        }
+        const { tokenAddress: token, membersRegistry } = deployed('figaroCore', 'tokenAddress', 'membersRegistry');
         const { seller, buyer } = smokeParties();
         const publicClient = localPublicClient();
-        const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }));
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const denomination = await smokeDenomination();
+        const { decimals, symbol } = denomination;
         const price = parseUnits(ITEM_PRICE, decimals);
         const { buyerBond, sellerBond } = calculateBonds(price, price);
-        const stake = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' }) as bigint;
+        const stake = await registrationDeposit(membersRegistry);
         const alreadyRegistered = await isRegisteredMember(seller.address);
 
         // ── Funding: devnet self-funds; Sepolia PREFLIGHTS and names the gaps ──
@@ -86,7 +78,6 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await mintTestTokens([seller.address], need.sellerToken * 10n, token);
             await mintTestTokens([buyer.address], need.buyerToken * 10n, token);
         }
-        const denomination = { address: token, decimals, symbol };
         await expectSmokeWalletsFunded('fund the smoke wallets first', [
             { party: 'seller', who: seller.address, needs: need.sellerEth },
             { party: 'buyer', who: buyer.address, needs: need.buyerEth },
@@ -115,7 +106,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             if (alreadyRegistered) {
                 const uri = (await latestMemberProfileURI(seller.address)) ?? '';
                 const doc = uri.startsWith('ipfs://')
-                    ? await fetch(resolveIpfsURI(uri)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { name?: string; processDesignBindings?: Array<{ processDesignHash?: string }> } | null
+                    ? await fetchPinnedJson<{ name?: string; processDesignBindings?: Array<{ processDesignHash?: string }> }>(uri).catch(() => null)
                     : null;
                 alreadyBound = !!doc && doc.name === sellerName && (doc.processDesignBindings ?? []).some((b) => isBindingOf(b, posHash));
             }
@@ -139,25 +130,18 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
                 await page.locator('input[name="defaultTokenAddress"]').first().waitFor({ state: 'visible', timeout: 60_000 });
             }
             await page.locator('input[name="defaultTokenAddress"]').first().check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/processes/);
+            await wizardNext(page, 'processes');
             const rows = sellerProcessDesignRows(page);
             await rows.first().waitFor({ state: 'visible', timeout: 120_000 });
-            const checked = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-            while (await checked.count() > 0) await checked.first().uncheck();
-            const posRow = page.getByTestId(`seller-process-design-row-${posSlug}`);
-            await posRow.waitFor({ state: 'visible', timeout: 120_000 });
-            await posRow.locator('input[type="checkbox"]').first().check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/buyer/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/catalog/);
+            await uncheckAll(boundDesignBoxes(page));
+            await checkDesignRow(page, posSlug, 120_000);
+            await wizardNext(page, 'buyer');
+            await wizardNext(page, 'catalog');
             await page.locator('[id^="item-"][id$="-name"]').first().fill('Smoke espresso');
             await page.locator('[id^="item-"][id$="-price"]').first().fill(ITEM_PRICE);
             await advanceToReview(page, 60_000);
             await expect(page.getByText(sellerName)).toBeVisible();
-            await page.getByTestId('review-confirm-publish').click();
-            await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 300_000 });
+            await publishProfile(page, 300_000);
             };
             if (alreadyBound) {
                 testInfo.annotations.push({ type: 'wizard', description: 'skipped — member already registered and bound to pos (idempotent rerun)' });
@@ -175,9 +159,9 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await assertPinnedInIpfs(profileUri.slice('ipfs://'.length));
             // …and the catalog the profile points at (a second pinned
             // document — the seller page's item list reads it).
-            const profileDoc = await (await fetch(resolveIpfsURI(profileUri))).json() as { catalogURI?: string };
-            expect(String(profileDoc.catalogURI ?? '').startsWith('ipfs://'), 'the profile points at a pinned catalog').toBe(true);
-            await assertPinnedInIpfs(String(profileDoc.catalogURI).slice('ipfs://'.length));
+            const { catalogURI } = await pinnedCatalogOf(seller.address);
+            expect(String(catalogURI ?? '').startsWith('ipfs://'), 'the profile points at a pinned catalog').toBe(true);
+            await assertPinnedInIpfs(String(catalogURI).slice('ipfs://'.length));
 
             // ═══ 2. DISCOVER — the buyer's surface lists the seller ═══════════
             // Poll with reloads: a profile read that 504'd before propagation
@@ -195,9 +179,9 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             }, { timeout: E2E_CHAIN === 'sepolia' ? 420_000 : 60_000, intervals: [1_000], message: 'the seller surfaces on /discover' }).toBe(true);
 
             // ═══ 3. BUYER — order → checkout → sign → relay ═══════════════════
-            const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
+            const queryCommitted = () => committedOrders(buyer.address);
             const committedBefore = (await queryCommitted()).length;
-            const [buyerT0, sellerT0, coreT0] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
+            const balances = await tradeBalances(buyer.address, seller.address, token);
             await switchTo(buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 120_000 });
             const addBtn = addToCartButton(page);
@@ -224,23 +208,16 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
             expect(receipt.status).toBe('success');
             testInfo.annotations.push({ type: 'OrderCommitted', description: `process=${processId} order=${event.args.orderHash} payment=${event.args.payment} tx=${receipt.transactionHash} block=${receipt.blockNumber}` });
-            const [buyerT1, sellerT1, coreT1] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
-            const bonds = calculateBonds(event.args.runningTotal!, event.args.payment!);
-            expect(buyerT0 - buyerT1, 'buyer locked exactly the buyer bond').toBe(bonds.buyerBond);
-            expect(sellerT0 - sellerT1, 'seller locked exactly the seller bond').toBe(bonds.sellerBond);
-            expect(coreT1 - coreT0, 'FigaroCore escrow holds both bonds').toBe(bonds.buyerBond + bonds.sellerBond);
+            await balances.expectBonded(event.args);
             await expect(page.getByTestId(`order-status-${processId}`), 'the order shows Active').toHaveText('Active', { timeout: 60_000 });
 
             // ═══ 5. BUYER — resolve (buyer dominance) ═════════════════════════
-            const resolvedBefore = (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: buyer.address } })).length;
+            const resolvedBefore = (await resolvedProcesses(buyer.address)).length;
             await switchTo(buyer.address, `/orders/view?process=${processId}&e2e=devnet`);
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 120_000 });
             await clickResolve(page, 'the buyer can resolve', 120_000);
-            await expect.poll(async () => (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: buyer.address } })).length, { timeout: 600_000, intervals: [5_000], message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
-            const [buyerT2, sellerT2, coreT2] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
-            expect(buyerT0 - buyerT2, 'buyer net paid exactly the payment').toBe(event.args.payment!);
-            expect(sellerT2 - sellerT0, 'seller net earned exactly the payment').toBe(event.args.payment!);
-            expect(coreT2, 'escrow back to baseline').toBe(coreT0);
+            await expect.poll(async () => (await resolvedProcesses(buyer.address)).length, { timeout: 600_000, intervals: [5_000], message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+            await balances.expectSettled(event.args.payment!);
 
             // ═══ 5b. PROVENANCE — the resolved order names its registered
             //    agreement and its process design, each bound on its registry ═══════
@@ -249,13 +226,10 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             // commitment's checkoutHash; its provenance leaf is one of the
             // tree's leaves, and the leaf's bytes decode back to both keys.
             const checkoutHash = event.args.checkoutHash as Hex;
-            const agreementUri = await witnessedAgreementLocator(page, checkoutHash, [buyer.address, seller.address]);
-            expect(agreementUri, 'the committed agreement has a network (IPFS) locator').toMatch(/^ipfs:\/\//);
-            const committedAgreement = anchorAgreement(await (await fetch(resolveIpfsURI(agreementUri!))).json(), checkoutHash);
-            expect(committedAgreement, 'the pinned agreement hashes to the committed checkoutHash').not.toBeNull();
-            const provenance = committedAgreement!.provenance;
+            const { agreement: committedAgreement } = await pinnedAgreement(page, checkoutHash, [buyer.address, seller.address]);
+            const provenance = committedAgreement.provenance;
             expect(provenance, 'the order names the process design it instantiates').toBeTruthy();
-            expect(agreementLeaves(committedAgreement!), 'the provenance leaf is a leaf of the committed tree')
+            expect(agreementLeaves(committedAgreement), 'the provenance leaf is a leaf of the committed tree')
                 .toContain(computeProvenanceLeaf(provenance!.agreementHash, provenance!.processDesignHash));
             const decoded = decodeProvenanceContent(provenanceLeafBytes(provenance!.agreementHash, provenance!.processDesignHash));
             expect(decoded, 'the provenance leaf decodes to both keys').toEqual(provenance);

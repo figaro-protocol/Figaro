@@ -34,12 +34,12 @@ import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredProcessDesigns, referenceProcessDesignSlug, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
+    referenceProcessDesignSlug, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
     uncheckAll,
     advanceToReview,
-    latestMemberProfile,
+    latestMemberProfile, anchoredProcessDesign, pinnedCatalogOf, wizardNext, sellerProcessDesignRows, boundDesignBoxes, checkDesignRow, publishProfile,
 } from './devnet-helpers';
-import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptNextOrder } from './devnet-steps';
+import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptCommitted } from './devnet-steps';
 
 // anvil[0] — the fixture's default buyer.
 const DATA_BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -92,16 +92,16 @@ interface PublishedDataMember {
  *  catalog. Null when the wallet has published nothing. */
 async function readPublishedDataMember(): Promise<PublishedDataMember | null> {
     const profile = await latestMemberProfile<{
-        catalogURI?: string; processDesignBindings?: unknown; buyerProcessDesigns?: unknown;
+        processDesignBindings?: unknown; buyerProcessDesigns?: unknown;
     }>(DATA_SELLER);
     if (!profile) return null;
-    const catalog = profile.catalogURI ? await (await fetch(resolveIpfsURI(profile.catalogURI))).json() : { items: [] };
+    const { catalog } = await pinnedCatalogOf<{ items?: PublishedDataMember['items'] }>(DATA_SELLER);
     return {
         // A binding names its process design by the full process design hash; the
         // slug it is compared under is derived from it.
         bindings: ((profile.processDesignBindings ?? []) as Array<{ processDesignHash: `0x${string}` }>).map((b) => deriveProcessDesignSlug(b.processDesignHash)),
         subscriptions: ((profile.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>).map((s) => s.processDesignHash),
-        items: (catalog.items ?? []) as PublishedDataMember['items'],
+        items: catalog?.items ?? [],
     };
 }
 
@@ -137,22 +137,14 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     // optional-ui: the quick-add renders only while MOCK is not yet an accepted token
     if (await addMock.isVisible().catch(() => false)) await addMock.click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
+    await wizardNext(page, 'processes');
 
     // Sell through: bind EXACTLY the survey (the member sells surveys) and the
     // data-stream reference (how its data is delivered).
-    const sellRows = page.locator('[data-testid^="seller-process-design-row-"]');
-    await sellRows.first().waitFor({ state: 'visible', timeout: 30000 });
-    const checkedSell = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-    await uncheckAll(checkedSell);
-    for (const slug of [surveySlug, streamSlug]) {
-        const row = page.getByTestId(`seller-process-design-row-${slug}`);
-        await row.waitFor({ state: 'visible', timeout: 30000 });
-        await row.locator('input[type="checkbox"]').first().check();
-    }
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
+    await sellerProcessDesignRows(page).first().waitFor({ state: 'visible', timeout: 30000 });
+    await uncheckAll(boundDesignBoxes(page));
+    for (const slug of [surveySlug, streamSlug]) await checkDesignRow(page, slug);
+    await wizardNext(page, 'buyer');
 
     // Buy through: subscribe EXACTLY the survey (the member also buys them).
     const buyRows = page.locator('[data-testid^="buyer-process-design-row-"]');
@@ -160,8 +152,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     const checkedBuy = page.locator('[data-testid^="buyer-process-design-row-"] input[type="checkbox"]:checked');
     await uncheckAll(checkedBuy);
     await page.getByTestId(`buyer-process-design-row-${surveySlug}`).locator('input[type="checkbox"]').first().check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/catalog/);
+    await wizardNext(page, 'catalog');
 
     // Catalog: one data product per posture; the license terms, which say what
     // each sells, are authored on the item.
@@ -184,8 +175,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
         await page.getByTestId(`${license}-redistribution-${product.license.redistribution}`).check();
     }
     await advanceToReview(page);
-    await page.getByTestId('review-confirm-publish').click();
-    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
+    await publishProfile(page);
 }
 
 /** The data-selling member, published as this spec needs it. A member
@@ -194,19 +184,16 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
  *  reads — the delivery process design to pick and each product's item id — taken
  *  from the published catalog, never from the wizard's screen. */
 async function ensureDataMember(page: Page): Promise<{ streamSlug: string; itemIds: Record<'buyer' | 'seller', string> }> {
-    const anchored = await discoverAnchoredProcessDesigns();
     const surveySlug = referenceProcessDesignSlug('aerial-survey.json');
     const streamSlug = referenceProcessDesignSlug('data-stream-subscription.json');
-    const survey = anchored.find((a) => a.slug === surveySlug);
-    expect(survey, 'the aerial-survey reference is anchored — run populate-test-data').toBeTruthy();
-    expect(anchored.some((a) => a.slug === streamSlug),
-        'the data-stream-subscription reference is anchored — run populate-test-data').toBe(true);
+    const survey = await anchoredProcessDesign(surveySlug, 'the aerial-survey reference is anchored — run populate-test-data');
+    await anchoredProcessDesign(streamSlug, 'the data-stream-subscription reference is anchored — run populate-test-data');
     // The data sold: a clause of the survey process design — its flight-record leaf.
     expect(
-        survey!.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(RECORD_CLAUSE)),
+        survey.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(RECORD_CLAUSE)),
         'the survey composes the flight-record clause',
     ).toBe(true);
-    const surveyHash = survey!.processDesignHash;
+    const surveyHash = survey.processDesignHash;
 
     if (!isTheDataMember(await readPublishedDataMember(), surveyHash, surveySlug, streamSlug)) {
         await authorDataMemberThroughWizard(page, surveyHash, surveySlug, streamSlug);
@@ -233,8 +220,6 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         // The data seller's bond funding (dedicated index past the mint range).
         await mintTestTokens([DATA_SELLER], parseEther('1000'));
 
-        const queryCommitted = () => committedOrders(DATA_BUYER);
-
         /** One data product bought through the UI, from the seller's page to
          *  the net positions after the resolve. `words` are the leg's own
          *  messages; `beforeCart` runs on the seller's page once the product
@@ -243,7 +228,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             listed: string; folded: string; previewed: string; committed: string; priced: string;
         }, beforeCart?: () => Promise<void>) => {
             const itemId = itemIds[product.posture];
-            const committedBefore = (await queryCommitted()).length;
+            const committedBefore = (await committedOrders(DATA_BUYER)).length;
             const balances = await tradeBalances(DATA_BUYER, DATA_SELLER);
 
             // ── DISCOVERY: the data product is an item on the seller's page ──
@@ -266,7 +251,6 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             await checkoutField(page, keyOf('figaro-schedule'), 'windowEnd').fill('2026-10-01T09:00');
             await checkoutField(page, keyOf('figaro-content-handoff'), 'contentHandoff-encrypted-transfer').check();
 
-            await page.getByTestId('btn-place-order').waitFor({ state: 'visible', timeout: 20000 });
             await placeOrder(page, 'buyer connected + order ready → "Place order"');
             // The pre-sign preview shows the FOLDED license scope — the agreement
             // the buyer signs carries the record owner's terms.
@@ -274,14 +258,11 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             await sendSealed(page);
 
             // ── THE DATA SELLER ACCEPTS on /orders ──
-            await acceptNextOrder(page, DATA_SELLER, {
+            // ── CHAIN TRUTH: the commit and its bond deltas ──
+            const event = await acceptCommitted(page, DATA_BUYER, DATA_SELLER, committedBefore, 'committed against the data seller', {
+                landed: words.committed,
                 onPreview: (preview) => expect(preview, 'the seller counter-signs the same folded terms').toContainText(product.license.licenseScope),
             });
-
-            // ── CHAIN TRUTH: the commit and its bond deltas ──
-            const event = await nextCommitted(queryCommitted, committedBefore, words.committed);
-            expect(event.args.seller?.toLowerCase(), 'committed against the data seller')
-                .toBe(DATA_SELLER.toLowerCase());
             await balances.expectBonded(event.args);
 
             // ── THE BUYER RESOLVES; net positions are the data sale ──

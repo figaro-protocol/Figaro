@@ -4,18 +4,21 @@
  * the anti-tamper gate and counter-signs. No chain: signing is local.
  */
 import { createServer, type Server } from "node:http";
-import { createWalletClient, http, verifyTypedData } from "viem";
+import { createWalletClient, http, verifyTypedData, type Hex, type WalletClient } from "viem";
 import { expect } from "vitest";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { buildBuyerOffer, counterSignOffer, type OfferPolicy } from "../src/agent/originate.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
-import type { DIDDocument } from "../src/agent/did.js";
+import type { SpecSource } from "../src/projection.js";
+import type { HydratedProcessDesign } from "../src/process.js";
+import type { Commitment } from "../src/types.js";
+import { buildSellerDidDocument, type DIDDocument } from "../src/agent/did.js";
 import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, DEPLOYMENT, TOKEN } from "./parties.js";
+import { CHAIN_ID, CORE, DEADLINE, DEPLOYMENT, TOKEN } from "./parties.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
@@ -68,7 +71,7 @@ export const buyerW = walletOf(BUYER);
 export const sellerW = walletOf(SELLER);
 
 /** The commit deadline the offers carry, and the chain's time an hour before it. */
-export const DEADLINE = 1_900_000_000n;
+export { DEADLINE };
 export const CHAIN_NOW = DEADLINE - 3600n;
 /** What a seller's leg is told of the chain: the deployment and that time. */
 export const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
@@ -78,10 +81,23 @@ export const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 /** A seller's policy for a root offer in the test token: a cap above the payment. */
 export const POLICY: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 10_000n };
 
+/** The policy of a seller that also takes sub-orders: no root shape is asked. */
+export const SUB_ORDER_POLICY: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
+
+/** `wallet`'s signature over `commitment`, under the test Core's domain unless
+ *  `domain` is another: no gate reads the commitment first. */
+export const signCommitment = (wallet: WalletClient, commitment: Commitment, domain = buildDomain(CHAIN_ID, CORE)): Promise<Hex> =>
+    wallet.signTypedData({ account: wallet.account!, domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment });
+
 /** A process design of one agreement that composes the commerce clause and
  *  fixes none of its values: the offer's overrides give the line. */
 export const COMMERCE_DESIGN = hydrateAuthored({
     agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
+});
+
+/** The same design with a second clause, `clauseKey`, in its agreement. */
+export const commerceDesignWith = (clauseKey: Hex) => hydrateAuthored({
+    agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {}, [clauseKey]: {} }, follows: [] }],
 });
 
 /** The commerce clause's values for one item at `unitPrice`. */
@@ -90,6 +106,17 @@ export const itemLine = (unitPrice: bigint | string) => ({ lineItems: [{ itemId:
 /** The commerce clause's values for one bespoke job at `unitPrice`: what a
  *  quote request carries. */
 export const jobLine = (unitPrice: string) => ({ lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice }] });
+
+/** What the buyer offers the seller over `processDesign`: `payment` of the test
+ *  token, `overrides` in the clauses. */
+export const offerOver = (processDesign: HydratedProcessDesign, overrides: Record<Hex, Record<string, unknown>>, specs: SpecSource, payment = PAYMENT) => ({
+    processDesign, seller: SELLER.address, token: TOKEN, payment, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs,
+});
+
+/** What the buyer offers the seller at `payment` over `commerceDesignWith(clauseKey)`,
+ *  the second clause holding `data`. */
+export const offerWithClause = (clauseKey: Hex, data: Record<string, unknown>, payment: bigint, specs: SpecSource) =>
+    offerOver(commerceDesignWith(clauseKey), { [keyOf("figaro-commerce")]: itemLine(payment), [clauseKey]: data }, specs, payment);
 
 /** The buyer's offer over `params`, without its signature: the draft a
  *  candidate seller is sent. */
@@ -152,6 +179,12 @@ export const reworded = (offer: CommitmentPayload): CommitmentPayload => ({
     },
 });
 
+/** The answer of a responder that refuses an offer as `refusal`. */
+export const refused = (refusal: string) => ({ outcome: "refused", refusal });
+
+/** A fetch that answers every request with one body. */
+export const replying = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch;
+
 /** What answers a request body: a responder's status and body. */
 export type Responder = (body: string) => Promise<{ status: number; body: string }>;
 
@@ -202,15 +235,10 @@ export async function withSellerServer<T>(responder: Responder, body: (url: stri
     }
 }
 
+/** The seller's did:web identity, and the endpoint its document names. */
+export const SELLER_DID = "did:web:seller.example.com";
+export const SELLER_ENDPOINT = "https://seller.example.com/mcp";
+
 /** The seller's did:web document, naming one service. */
-export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument => ({
-    "@context": ["https://www.w3.org/ns/did/v1"],
-    id: "did:web:seller.example.com",
-    verificationMethod: [{
-        id: "did:web:seller.example.com#controller",
-        type: "EcdsaSecp256k1RecoveryMethod2020",
-        controller: "did:web:seller.example.com",
-        blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
-    }],
-    service: [{ id: `did:web:seller.example.com#${fragment}`, type, serviceEndpoint }],
-});
+export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument =>
+    buildSellerDidDocument(SELLER_DID, SELLER.address.toLowerCase(), CHAIN_ID, [{ id: `${SELLER_DID}#${fragment}`, type, serviceEndpoint }]);

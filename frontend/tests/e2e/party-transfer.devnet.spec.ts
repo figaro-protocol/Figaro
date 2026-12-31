@@ -46,7 +46,7 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { keccak256, parseUnits, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
@@ -54,9 +54,9 @@ import {
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, seedAgreementLocator, propertyTransferClauseKey } from './devnet-helpers';
+import { keyOf, localPublicClient, primeRegisteredClauseSpecs, propertyTransferClauseKey } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, tokenDecimals, coreTokenBalances } from './devnet-steps';
+import { commitRootOrder, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, tokenDecimals, coreTokenBalances, witnessAgreement } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -96,8 +96,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         // ── The seller witnessed the order: its browser holds the address of
         //    the agreement's public pin under its own key, as its inbox keeps
         //    it on receipt (`publishAgreement`). ──
-        const { uri: agreementUri } = await pinJSONToIPFS(publicForm(order.agreement, specSource()));
-        await seedAgreementLocator(page, [SELLER.address], order.commitment.checkoutHash, agreementUri);
+        await witnessAgreement(page, [SELLER.address], order.commitment.checkoutHash, publicForm(order.agreement, specSource()));
 
         // ── The order page, as the seller: send the buyer the amount. ──
         await openOrderPage(page, SELLER.address, processId, undefined, 60000);

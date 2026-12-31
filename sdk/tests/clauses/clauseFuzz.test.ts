@@ -20,7 +20,7 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { blindingField, jsonFilesIn, readAuthored } from "../specFixtures.js";
+import { blindingField, jsonFilesIn, readAuthored, STAGE_KEYS, NOT_STAGE_KEYS, rawSpecWith } from "../specFixtures.js";
 import {
     contentFieldsFor,
     encodeContentFromSpec,
@@ -37,6 +37,8 @@ import {
     type FieldDisposition,
     type FieldSpec,
 } from "../../src/clauses/index.js";
+import { PROTOTYPE_KEYS } from "../propertyArbs.js";
+import { word } from "../hex.js";
 
 /** The message `validateContent` gives when the geohash grain cap refuses a value. */
 const GRAIN_REFUSAL = /geohash carries at most \d+ characters/;
@@ -236,7 +238,7 @@ function contentArb(
     return fc.tuple(fc.tuple(...entries), extraArb).map(([pairs, extra]) => {
         const out: Record<string, unknown> = {};
         for (const pair of pairs) if (pair !== null) out[pair[0]] = pair[1];
-        if (extra !== null && !["__proto__", "constructor", "prototype"].includes(extra[0])) {
+        if (extra !== null && !PROTOTYPE_KEYS.includes(extra[0])) {
             out[extra[0]] = extra[1];
         }
         return out;
@@ -371,7 +373,7 @@ const BROKEN_BLINDINGS: Record<string, unknown>[] = [
     { ...BLINDING, required: false },
     { ...BLINDING, format: "bytes-hex" },
     { ...BLINDING, disposition: "public" },
-    { ...BLINDING, default: `0x${"00".repeat(32)}` },
+    { ...BLINDING, default: word(0) },
     { ...BLINDING, blinding: false },
     { ...BLINDING, blinding: "true" },
     { name: "blind", type: "integer", required: true, disposition: "private", blinding: true },
@@ -415,8 +417,8 @@ const fieldSetArb: fc.Arbitrary<Record<string, unknown>[]> = fc
 /** A stage key: most draws in the one spelling a stage key has, the decimal
  *  of an integer 0..255; the rest in spellings the parser refuses. */
 const stageKeyArb: fc.Arbitrary<string> = fc.oneof(
-    { weight: 3, arbitrary: fc.constantFrom("0", "1", "2", "3", "255") },
-    { weight: 2, arbitrary: fc.constantFrom("01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "\u0661", "a") },
+    { weight: 3, arbitrary: fc.constantFrom(...STAGE_KEYS) },
+    { weight: 2, arbitrary: fc.constantFrom(...NOT_STAGE_KEYS) },
 );
 
 const generatedSpecArb: fc.Arbitrary<Record<string, unknown>> = fc
@@ -496,13 +498,7 @@ function build(seed: number, perSpec: number, generatedSpecs: number): Case[] {
         .sample(patternArb, { seed: seed + 7, numRuns: generatedSpecs * 4 })
         .map((pattern, i) => ({
             origin: `pattern-${i}`,
-            spec: {
-                clauseId: "p",
-                version: 1,
-                title: "P",
-                description: "D",
-                fields: [{ name: "v", type: "string", required: true, pattern }],
-            } as unknown,
+            spec: rawSpecWith([{ name: "v", type: "string", required: true, pattern }]) as unknown,
         }));
 
     const cases: Case[] = [];
@@ -542,13 +538,7 @@ function build(seed: number, perSpec: number, generatedSpecs: number): Case[] {
     totals.forEach(([pattern, length, unit, over], i) => {
         const size = portablePatternSize(pattern);
         if (size === null || size < 256 || length * size > MAX_PATTERN_WORK) return;
-        const spec = {
-            clauseId: "p",
-            version: 1,
-            title: "P",
-            description: "D",
-            fields: [{ name: "v", type: "array", required: true, items: { type: "string", pattern } }],
-        };
+        const spec = rawSpecWith([{ name: "v", type: "array", required: true, items: { type: "string", pattern } }]);
         const count = Math.floor(MAX_CONTENT_PATTERN_WORK / (length * size)) + over;
         const content = { v: Array.from({ length: count }, () => unit.repeat(length)) };
         cases.push(answer(`pattern-total-${i}-over-${over}`, spec, null, content));

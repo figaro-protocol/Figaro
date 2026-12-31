@@ -12,10 +12,10 @@ import path from 'path';
 import { chromium, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, localPublicClient, setChainBalance, waitForConnected } from './devnet-helpers';
-import { confirmPreview, nextCommitted, tokenBalance } from './devnet-steps';
+import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, localPublicClient, setChainBalance, waitForConnected, deployed } from './devnet-helpers';
+import { confirmPreview, nextCommitted, tokenBalance, tokenDecimals, tokenSymbol } from './devnet-steps';
 import { attachLocalSigner } from './local-signer';
-import { acceptDialogs, gotoAsWallet } from './devnet-multi-test';
+import { gotoAsWallet, wireWallet } from './devnet-multi-test';
 
 const PROFILES_DIR = path.resolve(__dirname, '../../.smoke-profiles');
 const DEVNET_KEYS_PATH = path.join(PROFILES_DIR, 'live-order-devnet-keys.json');
@@ -48,6 +48,13 @@ export function smokeProfileDir(sellerAddress: Hex): string {
 export function smokeParties(): { keys: { seller: Hex; buyer: Hex }; seller: PrivateKeyAccount; buyer: PrivateKeyAccount } {
     const keys = smokeKeys();
     return { keys, seller: privateKeyToAccount(keys.seller), buyer: privateKeyToAccount(keys.buyer) };
+}
+
+/** The token the deployment trades in, with the decimals and the symbol its contract states. */
+export async function smokeDenomination(): Promise<{ address: Hex; decimals: number; symbol: string }> {
+    const { tokenAddress: address } = deployed('tokenAddress');
+    const [decimals, symbol] = await Promise.all([tokenDecimals(address), tokenSymbol(address)]);
+    return { address, decimals, symbol };
 }
 
 /** The devnet funds both smoke wallets' gas itself; Sepolia's wallets are the maintainer's, and the preflight names their gaps. */
@@ -95,9 +102,8 @@ export async function openSmokeContext(testInfo: TestInfo, parties: { seller: Pr
     const ctx = await chromium.launchPersistentContext(smokeProfileDir(parties.seller.address), { baseURL, args: ['--disk-cache-size=1'] });
     try {
         await attachLocalSigner(ctx, { accounts: [parties.seller, parties.buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: startAs });
-        await ctx.addInitScript({ path: path.resolve(__dirname, './fixtures/inject-ethereum-multi.js') });
         const page = ctx.pages()[0] ?? await ctx.newPage();
-        acceptDialogs(page);
+        await wireWallet(page);
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         const switchTo = async (address: Hex, url: string) => {
             await gotoAsWallet(page, address, url);

@@ -21,6 +21,7 @@ import type { Hex } from "../src/types.js";
 import { validateContent } from "../src/clauses/index.js";
 import { jsonFilesIn, keyOf, rawSpecOf, readAuthored, referenceDesign, specSourceOfEveryClause, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { narrow } from "../../test/fixtures/narrow.js";
+import { ZERO_ADDRESS } from "./parties.js";
 
 const SPECS = specSourceOfEveryClause();
 const built: (file: string) => BuiltProcessDesign = referenceDesign;
@@ -101,7 +102,7 @@ describe("fillDeployTimeToken — the deployment's token, read by the spec's sha
 
     it("refuses a token that is not an address, the zero address included", () => {
         const { processDesign } = built("equipment-hire.json");
-        expect(() => fillDeployTimeToken(processDesign, `0x${"0".repeat(40)}`, SPECS)).toThrow(/not an address/);
+        expect(() => fillDeployTimeToken(processDesign, ZERO_ADDRESS, SPECS)).toThrow(/not an address/);
         expect(() => fillDeployTimeToken(processDesign, "0x1234" as `0x${string}`, SPECS)).toThrow(/not an address/);
     });
 

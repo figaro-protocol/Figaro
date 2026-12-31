@@ -19,7 +19,8 @@
 import { test, expect } from './devnet-multi-test';
 import { CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
-import { discoverAnchoredProcessDesigns, readAgreementBinding, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, readKeyBinding, registryClause, canvasOrders, openNewDesign } from './devnet-helpers';
+import { echoPageErrors } from './test-helpers';
+import { readAgreementBinding, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, readKeyBinding, registryClause, canvasOrders, openNewDesign, anchoredProcessDesign } from './devnet-helpers';
 
 
 test.setTimeout(240_000);
@@ -29,11 +30,7 @@ test.describe('clause lookalike (devnet)', () => {
         // Surface browser-side read failures in the test output — the loaded
         // gate turns a cold-cache publish into a disabled button, and the
         // console names WHY the registry read failed.
-        page.on('console', (msg) => {
-            if (msg.type() === 'warning' || msg.type() === 'error') {
-                console.log(`[browser ${msg.type()}]`, msg.text().slice(0, 300));
-            }
-        });
+        echoPageErrors(page, 'clause-version');
         const nonce = `${Date.now()}`;
         const clauseId = `figaro-probe-lookalike-${nonce}`;
         const title = `Lookalike probe ${nonce}`;
@@ -83,12 +80,11 @@ test.describe('clause lookalike (devnet)', () => {
         // Out-of-band: the anchored process design's agreement binds a registered
         // agreement keyed by the lookalike's key, and the process design hash
         // the chain keys on derives that slug.
-        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-        expect(anchored, 'the published composition is anchored on-chain, its agreements registered').toBeTruthy();
-        for (const entry of anchored!.agreements) {
+        const anchored = await anchoredProcessDesign(slug, 'the published composition is anchored on-chain, its agreements registered');
+        for (const entry of anchored.agreements) {
             expect(await readAgreementBinding(entry.agreementHash), `agreement ${entry.id} binds a registered agreement`).not.toBeNull();
         }
-        const composedKeys = anchored!.agreements.flatMap((a) => Object.keys(a.clauses).map((k) => k.toLowerCase()));
+        const composedKeys = anchored.agreements.flatMap((a) => Object.keys(a.clauses).map((k) => k.toLowerCase()));
         expect(composedKeys, 'the pinned process design is keyed by the lookalike').toContain(lookalikeKey.toLowerCase());
         expect(composedKeys, 'and never names the original').not.toContain(originalKey.toLowerCase());
     });

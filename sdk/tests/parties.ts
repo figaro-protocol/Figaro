@@ -20,6 +20,10 @@ type Hex = `0x${string}`;
 
 /** The local chain's id. */
 export const CHAIN_ID = 31337;
+/** Sepolia's id: the chain the tests that name a second one use. */
+export const SEPOLIA_CHAIN_ID = 11155111;
+/** A commit deadline, and an offer's: far ahead of every clock the tests set. */
+export const DEADLINE = 1_900_000_000n;
 
 export const CORE: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 export const TOKEN: Address = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
@@ -45,7 +49,10 @@ export const OTHER: Address = ANVIL_ACCOUNTS[2];
 /** The buyer and the seller the frozen vectors carry (`test/fixtures/`). */
 export const VECTOR_BUYER: Address = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c";
 export const VECTOR_SELLER: Address = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55";
+export const VECTOR_TOKEN: Address = "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f";
 
+/** USDC on Ethereum, a token of a public chain. */
+export const USDC: Address = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 /** The addresses that sort below and above every other a test names. */
 export const LOW_ADDRESS: Address = "0x0000000000000000000000000000000000000001";

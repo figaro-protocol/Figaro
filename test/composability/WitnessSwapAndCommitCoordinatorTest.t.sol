@@ -15,6 +15,7 @@ import "src/mocks/MockWitnessPermit2.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {WitnessSwapLegs} from "test/helpers/WitnessSwapLegs.sol";
 import {ReentryAssertions} from "test/helpers/ReentryAssertions.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title WitnessSwapAndCommitCoordinatorTest — the swap route carries a signed witness
 /// @notice Covers WitnessSwapAndCommitCoordinator end to end: every leg
@@ -34,8 +35,8 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs, ReentryAssertio
     MockERC20 internal buyerInput; // token the buyer holds (e.g. DAI)
     MockERC20 internal sellerInput; // token the seller holds (e.g. WETH)
 
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER_KEY = 0x5E11;
+    uint256 internal constant BUYER_KEY = TestConstants.BUYER_KEY;
+    uint256 internal constant SELLER_KEY = TestConstants.SELLER1_KEY;
 
     uint256 internal constant P = 1000 ether; // payment; buyer bond 2P, seller bond 2P at root
     uint256 internal constant MINT = 1_000_000 ether;

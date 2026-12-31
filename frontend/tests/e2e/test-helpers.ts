@@ -143,3 +143,11 @@ export function collectConsoleErrors(page: Page): string[] {
     page.on('pageerror', (err) => errors.push(String(err)));
     return errors;
 }
+
+/** Print the page's errors, and its console's warnings and errors, tagged with the spec: a read that fails in the browser names itself in the run's output. */
+export function echoPageErrors(page: Page, tag: string): void {
+    page.on('pageerror', (err) => console.log(`[${tag}][pageerror] ${err.message}`));
+    page.on('console', (msg) => {
+        if (msg.type() === 'warning' || msg.type() === 'error') console.log(`[${tag}][console.${msg.type()}] ${msg.text().slice(0, 300)}`);
+    });
+}

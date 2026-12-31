@@ -17,7 +17,7 @@ import {
 } from "../src/agreement.js";
 import { ozVerify, clauseLeaf, rootOf } from "./independentMerkle.js";
 import { BUYER, SELLER } from "./parties.js";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 
 
 
@@ -85,7 +85,7 @@ describe("computeClauseLeaf", () => {
 
 describe("computeCheckoutHash", () => {
     it("empty agreement yields zero root", () => {
-        expect(computeCheckoutHash(agreement([]))).toBe(`0x${"0".repeat(64)}`);
+        expect(computeCheckoutHash(agreement([]))).toBe(word(0));
     });
 
     it("single-clause root equals the leaf", () => {

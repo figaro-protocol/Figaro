@@ -41,7 +41,6 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
     createPublicClient,
     createTestClient,
-    createWalletClient,
     encodeFunctionData,
     http,
     keccak256,
@@ -59,14 +58,14 @@ import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
     batchOrderCost,
-    calculateBonds,
     computeOrderHash,
 } from "../src/index.js";
 import { SequencerClient, batchPayment } from "../src/agent/sequencer.js";
 import {
     ANVIL_URL,
-    attachLogs,
     deployBatchStack,
+    PAYMENT,
+    bonds,
     fundBonds,
     grantAllowance,
     installAccountCode,
@@ -79,9 +78,9 @@ import {
     verifierState,
     requireAnvil,
     requireSequencerBinary,
-    startSequencer,
+    startRelay,
     stopSequencer,
-    waitForSequencer,
+    walletOn,
     type RelayConfig,
 } from "./batchHarness.js";
 import { CHAIN_ID } from "./parties.js";
@@ -91,7 +90,6 @@ requireSequencerBinary();
 
 // batch-e2e.test.ts holds 13001-13003.
 const SEQUENCER_PORT = 13011;
-const SEQUENCER_URL = `http://127.0.0.1:${SEQUENCER_PORT}`;
 const STATE_PATH = path.join(os.tmpdir(), `sequencer-state-revoke-e2e-${process.pid}.json`);
 
 // Fresh wallets per run: no anvil index is shared with another suite.
@@ -110,21 +108,16 @@ describe("Batch E2E: what fails while a batch is in flight", () => {
     const transport = http(ANVIL_URL);
     const publicClient = createPublicClient({ chain: foundry, transport });
     const testClient = createTestClient({ chain: foundry, transport, mode: "anvil" });
-    const wallet = (account: ReturnType<typeof privateKeyToAccount>) =>
-        createWalletClient({ chain: foundry, transport, account });
-    const deployerWallet = wallet(deployerAccount);
-    const buyerWallet = wallet(buyerAccount);
-    const sellerAWallet = wallet(sellerAAccount);
-    const sellerBWallet = wallet(sellerBAccount);
-
-    const PAYMENT = 100n * 10n ** 18n;
-    const bonds = calculateBonds(PAYMENT, PAYMENT);
+    const deployerWallet = walletOn(deployerAccount);
+    const buyerWallet = walletOn(buyerAccount);
+    const sellerAWallet = walletOn(sellerAAccount);
+    const sellerBWallet = walletOn(sellerBAccount);
 
     let tokenAddress: Address;
     let batchVerifierAddress: Address;
     let relay: RelayConfig;
     let sequencerProcess: ChildProcess | null = null;
-    const sequencerClient = new SequencerClient({ url: SEQUENCER_URL });
+    let sequencerClient: SequencerClient;
 
     beforeAll(async () => {
         for (const who of [
@@ -142,7 +135,7 @@ describe("Batch E2E: what fails while a batch is in flight", () => {
         batchVerifierAddress = stack.batchVerifierAddress;
 
         // One buyer funds both commits; each seller funds its own.
-        const fund: [ReturnType<typeof wallet>, bigint][] = [
+        const fund: [ReturnType<typeof walletOn>, bigint][] = [
             [buyerWallet, 2n * bonds.buyerBond],
             [sellerAWallet, bonds.sellerBond],
             [sellerBWallet, bonds.sellerBond],
@@ -150,7 +143,7 @@ describe("Batch E2E: what fails while a batch is in flight", () => {
         await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, fund);
 
         // The buyer sends both orders and pays for both, from one allowance.
-        await installAccountCode(publicClient, wallet(privateKeyToAccount(relayKey)), buyerWallet);
+        await installAccountCode(publicClient, walletOn(privateKeyToAccount(relayKey)), buyerWallet);
 
         relay = {
             batchVerifierAddress,
@@ -186,11 +179,12 @@ describe("Batch E2E: what fails while a batch is in flight", () => {
 
         // ── 2. Start the relay; arm the trigger on its formation line ──
         // A long interval keeps both commits inside one batch window.
-        sequencerProcess = startSequencer(relay, {
+        const started = startRelay(relay, {
             BATCH_INTERVAL_SECS: "6",
             NO_COLOR: "1",
         });
-        attachLogs(sequencerProcess);
+        sequencerProcess = started.child;
+        sequencerClient = started.client;
         const formations: number[] = [];
         const firstFormation = new Promise<number>((resolve) => {
             let buffered = "";
@@ -207,7 +201,7 @@ describe("Batch E2E: what fails while a batch is in flight", () => {
                 }
             });
         });
-        await waitForSequencer(SEQUENCER_URL, 10 * 60_000);
+        await started.ready();
         const before = await sequencerClient.status();
         const deadBefore = before.dead_lettered_ops ?? 0;
         expect(before.batches_settled).toBe(0);

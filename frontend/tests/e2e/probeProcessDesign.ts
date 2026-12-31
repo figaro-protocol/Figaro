@@ -20,10 +20,9 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
-import { pinClauseSpec, localPublicClient, publishOrAdoptReviewed, reviewDraft, canvasOrders, openOrderRegistry, keyRegistryAddress, readKeyBinding, registryClause, openNewDesign } from './devnet-helpers';
+import { pinClauseSpec, publishOrAdoptReviewed, reviewDraft, canvasOrders, keyRegistryAddress, readKeyBinding, openNewDesign, registrationDeposit, composeClauseOn, expectNoEmptyNodes, soleCheckoutField, sendAs } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
-import { sendAs } from './devnet-steps';
 
 const PROBE_VERSION = 1;
 
@@ -116,12 +115,9 @@ export async function registerProbeClause(spec: unknown): Promise<Hex> {
 
     // Registering = staked intent (K4): the probe posts the registry's
     // deposit like any registeredBy.
-    const deposit = await localPublicClient().readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
-    });
     await sendAs(privateKeyToAccount(ANVIL_KEYS[0] as Hex), {
         address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register', args: [CLAUSE_KIND, clauseKey, uri],
-    }, deposit);
+    }, await registrationDeposit(registry));
     return clauseKey;
 }
 
@@ -145,6 +141,9 @@ export function composedClauseChip(page: Page, clauseKey: Hex, orderId?: string)
         ? page.locator(`[data-testid^="node-clauses-"] [data-testid^="node-clause-"][data-testid$="-${clauseKey.toLowerCase()}"]`)
         : page.getByTestId(`node-clause-${orderId}-${clauseKey.toLowerCase()}`);
 }
+
+/** On the open checkout, the one control of the probe clause's stage: the field names no filler, so the buyer checks it. */
+export const probeStageField = (page: Page, clauseKey: Hex) => soleCheckoutField(page, clauseKey, 'probeStage-probe-opened');
 
 /**
  * Register a per-run-unique probe clause, then author + publish a process
@@ -174,10 +173,7 @@ export async function publishProbeProcessDesign(page: Page, opts: { orders?: 1 |
         orderIds.splice(0, 1, rootId, await canvas.addUnder(rootId));
     }
     for (const id of orderIds) {
-        await openOrderRegistry(page, id);
-        const novel = registryClause(page, clauseKey);
-        await expect(novel, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
-        await novel.check();
+        await composeClauseOn(page, clauseKey, id, 'the drawer surfaces the just-registered probe clause');
     }
 
     const handle = await reviewDraft(page, {
@@ -190,10 +186,7 @@ export async function publishProbeProcessDesign(page: Page, opts: { orders?: 1 |
     // canvas holds. This is the client-side transition, the one a designer
     // actually takes, and the last reading before an irreversible anchor —
     // publishing terms the review did not show is the failure this catches.
-    await expect(
-        page.locator('[data-testid^="node-clauses-empty-"]'),
-        'no order reviews as termless when the drawer composed its terms',
-    ).toHaveCount(0, { timeout: 30000 });
+    await expectNoEmptyNodes(page, 'no order reviews as termless when the drawer composed its terms');
     await expect(
         composedClauseChip(page, clauseKey),
         'the review names the clause the drawer composed, on every order',

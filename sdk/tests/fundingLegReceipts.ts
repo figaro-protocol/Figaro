@@ -20,12 +20,12 @@
  * rewrites it under `HARVEST_FUNDING_LEG_RECEIPTS=1`.
  */
 import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import { ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
 import { encodeCoreEvent } from "./coreLogs.js";
-import { CHAIN_ID, PERMIT2 } from "./parties.js";
+import { CHAIN_ID, PERMIT2, DEADLINE, BUYER, SELLER } from "./parties.js";
 
 export const FUNDING_FIXTURE_ADDRESSES = {
     coordinator: "0x9d602bc9293c151ce254f8853f023a490f4b7750",
@@ -36,8 +36,8 @@ export const FUNDING_FIXTURE_ADDRESSES = {
     token: "0x1aeb541c7b9a3d5eaa7b0d0e1a3f3b8e3c2d1e0f",
     /** The input token the funded parties hold. */
     input: "0xbdc6ebe4eb4d06ec320ab6fb38148f19dcd9108c",
-    buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-    seller: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    buyer: BUYER.toLowerCase() as Address,
+    seller: SELLER.toLowerCase() as Address,
 } as const satisfies Record<string, Address>;
 const A = FUNDING_FIXTURE_ADDRESSES;
 
@@ -59,20 +59,25 @@ interface FixtureReceipt {
     logs: FixtureLog[];
 }
 
+interface Transfer { token: Address; from: Address; to: Address; value: bigint }
+
 type Event =
-    | { kind: "Transfer"; token: Address; from: Address; to: Address; value: bigint }
+    | ({ kind: "Transfer" } & Transfer)
     | { kind: "Approval"; token: Address; owner: Address; spender: Address; value: bigint }
     | { kind: "OrderCommitted"; commitment: Commitment }
     | { kind: "OrderSeller"; commitment: Commitment };
 
+/** The `{ address, topics, data }` of one ERC-20 transfer. */
+export const encodeTransfer = ({ token, from, to, value }: Transfer): { address: Address; topics: Hex[]; data: Hex } => ({
+    address: token,
+    topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from, to } }) as Hex[],
+    data: encodeAbiParameters([{ type: "uint256" }], [value]),
+});
+
 function encode(e: Event): { address: Address; topics: Hex[]; data: Hex } {
     switch (e.kind) {
         case "Transfer":
-            return {
-                address: e.token,
-                topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from: e.from, to: e.to } }) as Hex[],
-                data: encodeAbiParameters([{ type: "uint256" }], [e.value]),
-            };
+            return encodeTransfer(e);
         case "Approval":
             return {
                 address: e.token,
@@ -94,22 +99,30 @@ function encode(e: Event): { address: Address; topics: Hex[]; data: Hex } {
     }
 }
 
-/** The logs `WitnessSwapAndCommitCoordinator._fund` leaves for one party. */
-function fundLeg(party: Address, maxInput: bigint, spent: bigint, out: bigint): Event[] {
-    const events: Event[] = [
-        // 1. Permit2 pulls the input to the coordinator.
-        { kind: "Transfer", token: A.input, from: party, to: A.coordinator, value: maxInput },
-        // 2. The router is approved, the venue pulls what it spends and pays out.
-        { kind: "Approval", token: A.input, owner: A.coordinator, spender: A.venue, value: maxInput },
-        { kind: "Transfer", token: A.input, from: A.coordinator, to: A.venue, value: spent },
-        { kind: "Transfer", token: A.token, from: A.venue, to: A.coordinator, value: out },
-        { kind: "Approval", token: A.input, owner: A.coordinator, spender: A.venue, value: 0n },
-        // 3. The whole output goes to the party.
-        { kind: "Transfer", token: A.token, from: A.coordinator, to: party, value: out },
+/** The transfers `WitnessSwapAndCommitCoordinator._fund` makes for one party,
+ *  in their order: the input pulled to the coordinator, handed to the venue,
+ *  the venue's output, the whole output to the party, and the input the venue
+ *  did not take back to the party. */
+export function legTransfers(
+    at: { coordinator: Address; venue: Address; token: Address; input: Address },
+    party: Address, maxInput: bigint, spent: bigint, out: bigint,
+): Transfer[] {
+    const { coordinator, venue, token, input } = at;
+    return [
+        { token: input, from: party, to: coordinator, value: maxInput },
+        { token: input, from: coordinator, to: venue, value: spent },
+        { token, from: venue, to: coordinator, value: out },
+        { token, from: coordinator, to: party, value: out },
+        ...(maxInput > spent ? [{ token: input, from: coordinator, to: party, value: maxInput - spent }] : []),
     ];
-    // 4. The input the venue did not take goes back to the party.
-    if (maxInput > spent) events.push({ kind: "Transfer", token: A.input, from: A.coordinator, to: party, value: maxInput - spent });
-    return events;
+}
+
+/** The logs `_fund` leaves for one party: its transfers, with the approval of
+ *  the venue before the venue pulls and its reset after the venue pays out. */
+function fundLeg(party: Address, maxInput: bigint, spent: bigint, out: bigint): Event[] {
+    const transfers = legTransfers(A, party, maxInput, spent, out).map((t): Event => ({ kind: "Transfer", ...t }));
+    const approval = (value: bigint): Event => ({ kind: "Approval", token: A.input, owner: A.coordinator, spender: A.venue, value });
+    return [transfers[0]!, approval(maxInput), ...transfers.slice(1, 3), approval(0n), ...transfers.slice(3)];
 }
 
 /** The logs `FigaroCore.commit` leaves. */
@@ -124,11 +137,11 @@ function commitLogs(c: Commitment): Event[] {
 
 function commitment(label: string): Commitment {
     return {
-        processId: `0x${"00".repeat(32)}`,
+        processId: word(0),
         buyer: A.buyer, seller: A.seller, token: A.token,
         payment: E18, runningTotal: E18,
         checkoutHash: labelHash(label),
-        salt: BigInt(label.length), commitDeadline: 1_900_000_000n,
+        salt: BigInt(label.length), commitDeadline: DEADLINE,
     };
 }
 

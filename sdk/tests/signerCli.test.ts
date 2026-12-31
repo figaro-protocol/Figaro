@@ -14,15 +14,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signerHealth } from "../src/signer/account.js";
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { hexToBytes } from "viem";
 import { encodeBip32Path } from "../src/signer/ledger.js";
-import { CORE, CORE_ONLY, KEY, RAW_POLICY as BASE_POLICY, VERIFIER, WALLET, sealPbkdf2 } from "./signerFixtures.js";
+import { CORE, CORE_ONLY, KEY, LEDGER_PATH, PASS, RAW_POLICY as BASE_POLICY, VERIFIER, WALLET, addressReply, publicKeyOf, sealPbkdf2 } from "./signerFixtures.js";
 
 const CLI = fileURLToPath(new URL("../src/signer/cli.ts", import.meta.url));
 const VITE_NODE = createRequire(import.meta.url).resolve("vite-node/cli");
 
-const PASS = "correct horse battery staple";
 /** The policy file the CLI reads: the Core is the one contract allowlisted. */
 const RAW_POLICY = { ...BASE_POLICY, contracts: CORE_ONLY.contracts };
 
@@ -263,9 +260,7 @@ describe("figaro-signer — Ledger custody, with a stand-in for the transport pa
     /** A device that answers every request with `KEY`'s public key and
      *  address, and writes each APDU it is sent to `log`, one hex line each. */
     function device(log: string): string {
-        const pub = secp256k1.getPublicKey(hexToBytes(KEY), false);
-        const addr = new TextEncoder().encode(WALLET.slice(2));
-        const reply = Buffer.from([pub.length, ...pub, addr.length, ...addr, 0x90, 0x00]).toString("hex");
+        const reply = Buffer.from(addressReply(publicKeyOf(KEY), WALLET.slice(2))).toString("hex");
         return [
             `import fs from "node:fs";`,
             `const exchange = async (apdu) => {`,
@@ -295,7 +290,7 @@ describe("figaro-signer — Ledger custody, with a stand-in for the transport pa
         const r = start(["--policy", h.policyPath, "--ledger"], { home: h.dir, config });
         await r.printed("window.jsonl\n");
         expect(r.out().split("\n")[0]).toBe(`figaro-signer: operating ${WALLET}`);
-        expect(pathSent(log)).toBe(hexOf("m/44'/60'/0'/0/0"));
+        expect(pathSent(log)).toBe(hexOf(LEDGER_PATH));
         expect((await signerHealth({ socketPath: path.join(h.dir, ".figaro-signer", "signer.sock") })).address).toBe(WALLET);
         r.child.kill("SIGTERM");
         expect(await r.ended).toBe(0);

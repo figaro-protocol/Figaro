@@ -5,6 +5,7 @@ import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @notice An agreement's topology leaf does not open as a clause leaf.
 ///
@@ -84,7 +85,7 @@ contract TopologyLeafNeverOpensTest is FigaroCoreFixture {
     ///      the vector `one-clause-a-topology-and-a-design` in
     ///      `test/fixtures/merkle-vectors.json`.
     function _sdkEmptyTopologyLeaf() internal view returns (bytes32) {
-        string memory json = vm.readFile(string.concat(vm.projectRoot(), "/test/fixtures/merkle-vectors.json"));
+        string memory json = vm.readFile(TestConstants.MERKLE_VECTORS);
         assertEq(
             vm.parseJsonString(json, ".agreements[2].label"),
             "one-clause-a-topology-and-a-design",
@@ -98,7 +99,7 @@ contract TopologyLeafNeverOpensTest is FigaroCoreFixture {
     ///      tree holds: the one-edge vector the SDK writes into
     ///      `test/fixtures/merkle-vectors.json`, checked to follow this file's edge.
     function _sdkOneEdgeTopologyLeaf() internal view returns (bytes32) {
-        string memory json = vm.readFile(string.concat(vm.projectRoot(), "/test/fixtures/merkle-vectors.json"));
+        string memory json = vm.readFile(TestConstants.MERKLE_VECTORS);
         assertEq(vm.parseJsonString(json, ".topologyVectors[0].label"), "one-edge", "the fixture's one-edge vector");
         bytes32[] memory follows = vm.parseJsonBytes32Array(json, ".topologyVectors[0].follows");
         assertEq(follows.length, 1, "one edge");

@@ -40,12 +40,24 @@ export interface StartedRelay {
     stop: () => Promise<void>;
 }
 
-async function waitForRelay(url: string, exit: { code: number | null; lines: string[] }, timeoutMs: number): Promise<void> {
+/** What a started program has printed, by line, and its exit code once it has stopped. */
+export function watchProcess(child: ChildProcess): { code: number | null; lines: string[] } {
+    const said = { code: null as number | null, lines: [] as string[] };
+    const collect = (chunk: Buffer) => { said.lines.push(...chunk.toString().split('\n').filter(Boolean)); };
+    child.stdout?.on('data', collect);
+    child.stderr?.on('data', collect);
+    child.on('exit', (code) => { said.code = code ?? -1; });
+    return said;
+}
+
+/** The program `name` answers its `/status` at `url` within `timeoutMs`; when it stops first, or never answers, the error holds what it last printed. */
+export async function waitForStatus(name: string, url: string, said: { code: number | null; lines: string[] }, timeoutMs: number): Promise<void> {
+    const lastLines = () => said.lines.slice(-12).join('\n');
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        if (exit.code !== null) {
+        if (said.code !== null) {
             await new Promise((r) => setTimeout(r, 300));
-            throw new Error(`the relay exited with code ${exit.code} before serving /status:\n${exit.lines.slice(-12).join('\n')}`);
+            throw new Error(`${name} exited with code ${said.code} before serving /status:\n${lastLines()}`);
         }
         try {
             const res = await fetch(`${url}/status`, { signal: AbortSignal.timeout(1000) });
@@ -53,7 +65,7 @@ async function waitForRelay(url: string, exit: { code: number | null; lines: str
         } catch { /* not up yet */ }
         await new Promise((r) => setTimeout(r, 300));
     }
-    throw new Error(`the relay at ${url} did not serve /status within ${timeoutMs}ms`);
+    throw new Error(`${name} at ${url} did not serve /status within ${timeoutMs}ms:\n${lastLines()}`);
 }
 
 async function stopRelay(child: ChildProcess): Promise<void> {
@@ -85,7 +97,6 @@ export async function startRelay(opts: { port: number; signerKey: Hex; scratchPr
     await installAccountCode(privateKeyToAccount(opts.signerKey), LOCAL_ANVIL, RPC_URL);
     const url = `http://127.0.0.1:${opts.port}`;
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), opts.scratchPrefix));
-    const exit = { code: null as number | null, lines: [] as string[] };
     const child = spawn(SEQUENCER_BIN, [], {
         env: {
             ...process.env,
@@ -107,19 +118,16 @@ export async function startRelay(opts: { port: number; signerKey: Hex; scratchPr
         },
         stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const collect = (chunk: Buffer) => { exit.lines.push(...chunk.toString().split('\n').filter(Boolean)); };
-    child.stdout?.on('data', collect);
-    child.stderr?.on('data', collect);
-    child.on('exit', (code) => { exit.code = code ?? -1; });
+    const said = watchProcess(child);
     const stop = async () => {
         await stopRelay(child);
         fs.rmSync(scratch, { recursive: true, force: true });
     };
     try {
-        await waitForRelay(url, exit, 10 * 60_000);
+        await waitForStatus('the relay', url, said, 10 * 60_000);
     } catch (error) {
         await stop();
-        const fingerprint = exit.lines.some((l) => l.includes('guest fingerprint is not the one the verifier pins'));
+        const fingerprint = said.lines.some((l) => l.includes('guest fingerprint is not the one the verifier pins'));
         throw fingerprint
             ? new Error(`the devnet's verifier pins another proof program's key than the relay at ${SEQUENCER_BIN}: build the relay (cargo build --release -p figaro-sequencer), then deploy the devnet, which pins the key the built relay reports\n${(error as Error).message}`)
             : error;

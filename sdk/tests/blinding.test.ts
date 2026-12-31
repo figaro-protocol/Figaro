@@ -29,8 +29,9 @@ import { decodeContentFromSpec, fieldSetRuleErrors } from "../src/clauses/index.
 import type { Hex } from "../src/types.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { BUYER, DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
+import { BUYER, DEADLINE, SELLER, buyerW, itemLine, offerOver } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { word, upperHex } from "./hex.js";
 
 
 
@@ -157,10 +158,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
     const processDesign = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
-    const offerParams = () => ({
-        processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
-        deadline: DEADLINE, overrides, specs: SPECS,
-    });
+    const offerParams = () => offerOver(processDesign, overrides, SPECS);
 
     it("buildBuyerOffer: two offers of one private value differ, each passes the sign gate, and the public clause carries none", async () => {
         const one = await buildBuyerOffer(buyerW, offerParams());
@@ -225,9 +223,9 @@ describe("prepareAttestationContent draws the blinding value of a private stage"
     it("refuses a zero blinding value and the committed set's own blinding value", () => {
         const committedBlinding = `0x${"7e".repeat(32)}`;
         const committed = { grade: "b", blinding: committedBlinding };
-        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: `0x${"00".repeat(32)}` }, { stage: 1 })).toThrow(/blinding.*zero/);
+        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: word(0) }, { stage: 1 })).toThrow(/blinding.*zero/);
         expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: committedBlinding }, { stage: 1, committed })).toThrow(/blinding.*committed set/);
-        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: committedBlinding.toUpperCase().replace("0X", "0x") }, { stage: 1, committed })).toThrow(/committed set/);
+        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: upperHex(committedBlinding) }, { stage: 1, committed })).toThrow(/committed set/);
         // A value of the party's own, distinct from the committed one, is kept.
         const own = `0x${"3c".repeat(32)}`;
         expect(prepareAttestationContent(PRIVATE, { reading: 7, blinding: own }, { stage: 1, committed }).values.blinding).toBe(own);
@@ -302,10 +300,7 @@ describe("a blinding value that comes from the design is never kept and never si
         expect(check.issues).toContainEqual(expect.objectContaining({
             clause: PRIVATE_KEY.toLowerCase(), path: "blinding", message: expect.stringMatching(/design.*carries a value for the blinding field/),
         }));
-        await expect(buildBuyerOffer(buyerW, {
-            processDesign: design, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
-            deadline: DEADLINE, overrides, specs: SPECS,
-        })).rejects.toThrow(/blinding field/);
+        await expect(buildBuyerOffer(buyerW, offerOver(design, overrides, SPECS))).rejects.toThrow(/blinding field/);
     });
 
     it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
@@ -389,17 +384,13 @@ describe("the sign gate and prepareAttestationContent re-check the set rules on 
         }));
     });
 
-    it("prepareAttestationContent refuses a private stage of a hand-built spec with no blinding field", () => {
-        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/exactly one blinding field/);
-    });
-
     it("prepareAttestationContent names the set it refuses: the stage when one is given, the committed fields otherwise", () => {
-        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/^\$\.stages\.1: /);
+        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/^\$\.stages\.1: .*exactly one blinding field/);
         expect(() => prepareAttestationContent(HAND_BUILT, { grade: "b" })).toThrow(/^\$\.fields: /);
     });
 
     it("prepareAttestationContent checks the blinding field alone: a public 32-byte value of zero is content", () => {
-        const zero = `0x${"00".repeat(32)}`;
+        const zero = word(0);
         const spec = viewOf({
             ...PRIVATE_RAW, clauseId: "test-public-reference",
             stages: { "1": [{ name: "reference", type: "string", format: "bytes32-hex", required: true }] },

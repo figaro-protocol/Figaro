@@ -20,12 +20,13 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import schema from "../src/agent/relay-wire.schema.json" with { type: "json" };
 import {
     RELAY_WIRE_FORMAT_VERSION,
-    SequencerClient,
     SequencerError,
     parseSequencerQuote,
     type SequencerPayment,
 } from "../src/agent/sequencer.js";
 import { MADE_UP_SIG as SIG, RELAY_COMMITMENT as commitment } from "./madeUpCommitment.js";
+import { RELAY_SENDS, RELAY_URL, recordingRelay } from "./relayClient.js";
+import { word } from "./hex.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 ajv.addSchema(schema);
@@ -81,59 +82,41 @@ describe("relay-wire.schema.json is the format the relay serves", () => {
 });
 
 describe("SequencerClient speaks the published format", () => {
-    const ZERO = `0x${"00".repeat(32)}` as const;
+    const ZERO = word(0);
 
-    /** A client whose every request body is kept, answered from `answer`. */
-    function capturing(answer: (url: string) => { status: number; body: unknown }) {
-        const sent: Array<{ url: string; body: unknown }> = [];
-        const client = new SequencerClient({
-            url: "http://relay.test",
-            fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-                const url = String(input);
-                sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-                const { status, body } = answer(url);
-                return new Response(JSON.stringify(body), { status });
-            }) as typeof globalThis.fetch,
-        });
-        return { client, sent };
-    }
+    /** A client whose every request is kept, answered with the relay's own `file` under `status`. */
+    const answeredWith = (file: string, status = 200) => recordingRelay(() => ({ status, body: fixture(file) }));
 
     it("every operation it sends is a SubmitRequest, and it reads the relay's receipt", async () => {
-        const { client, sent } = capturing(() => ({ status: 200, body: fixture("submit-response.json") }));
-        const witness = { clauseId: ZERO, stage: 1, contentRef: ZERO, clauseDataHash: ZERO, inclusionProof: [ZERO] };
-        const receipts = [
-            await client.submitCommit(commitment, SIG, SIG),
-            await client.submitCommit(commitment, SIG, SIG, {
-                provenance: { agreement_hash: ZERO, process_design_hash: ZERO, inclusion_proof: [ZERO] },
-                delegation: "0xabcd",
-            }),
-            await client.submitResolve(ZERO, 100n, [commitment], SIG),
-            await client.submitResolveByWalletCode(ZERO, 100n, [commitment], "0xabcd"),
-            await client.submitAttestAsSeller({ target: commitment, sellerSig: SIG, ...witness }),
-            await client.submitAttestAsBuyer({ target: commitment, buyerSig: SIG, ...witness }),
-            await client.submitAttestByWalletCode({ role: "Buyer", target: commitment, authorization: "0x01", ...witness }),
-        ];
-        expect(receipts.map((r) => r.id)).toEqual(Array(7).fill((fixture("submit-response.json") as { id: number }).id));
+        const { client, sent } = answeredWith("submit-response.json");
+        const at = { clauseId: ZERO, stage: 1, contentRef: ZERO, clauseDataHash: ZERO, inclusionProof: [ZERO] };
+        const receipts: { id: number }[] = [];
+        for (const send of Object.values(RELAY_SENDS)) receipts.push(await send(client, commitment, at));
+        receipts.push(await client.submitCommit(commitment, SIG, SIG, {
+            provenance: { agreement_hash: ZERO, process_design_hash: ZERO, inclusion_proof: [ZERO] },
+            delegation: "0xabcd",
+        }));
+        expect(receipts.map((r) => r.id)).toEqual(sent.map(() => (fixture("submit-response.json") as { id: number }).id));
         for (const { url, body } of sent) {
-            expect(url).toBe("http://relay.test/submit");
-            const { ok, errors } = validator("SubmitRequest")(body);
+            expect(url).toBe(`${RELAY_URL}/submit`);
+            const { ok, errors } = validator("SubmitRequest")(JSON.parse(body));
             expect(ok, errors).toBe(true);
         }
     });
 
     it("sends what pays for a commit as the relay writes it", async () => {
         const paid = fixture("submit-request-paid.json") as { payment: SequencerPayment };
-        const { client, sent } = capturing(() => ({ status: 200, body: fixture("submit-response.json") }));
+        const { client, sent } = answeredWith("submit-response.json");
         await client.submitCommit(commitment, SIG, SIG, paid.payment);
-        expect((sent[0].body as { payment: unknown }).payment).toEqual(paid.payment);
+        expect((JSON.parse(sent[0].body) as { payment: unknown }).payment).toEqual(paid.payment);
         expect(paid.payment.provenance?.inclusion_proof.length).toBeGreaterThan(0);
     });
 
     it("reads the relay's quote, and refuses one that names no operator or no amount", async () => {
         const served = fixture("quote-response.json") as Record<string, unknown>;
-        const { client, sent } = capturing(() => ({ status: 200, body: served }));
+        const { client, sent } = answeredWith("quote-response.json");
         const quote = await client.quote();
-        expect(sent[0].url).toBe("http://relay.test/quote");
+        expect(sent[0].url).toBe(`${RELAY_URL}/quote`);
         expect(quote.operator).toBe(served.operator);
         expect(quote.base_fee_per_gas).toBe(BigInt(served.base_fee_per_gas as string));
         expect(quote.max_gas_share).toBe(served.max_gas_share);
@@ -145,14 +128,14 @@ describe("SequencerClient speaks the published format", () => {
     });
 
     it("parses the relay's status answer, and raises the relay's refusal with its reason", async () => {
-        const status = await capturing(() => ({ status: 200, body: fixture("status-response.json") })).client.status();
+        const status = await answeredWith("status-response.json").client.status();
         const served = fixture("status-response.json") as Record<string, unknown>;
         expect(status.batch_verifier).toBe(served.batch_verifier);
         expect(status.program_vkey).toBe(served.program_vkey);
         expect(status.chain_id).toBe(served.chain_id);
         expect(status.browser_submit_origins).toEqual(served.browser_submit_origins);
 
-        const refused = capturing(() => ({ status: 422, body: fixture("error-response.json") })).client;
+        const refused = answeredWith("error-response.json", 422).client;
         const error = await refused.submitCommit(commitment, SIG, SIG).catch((e: unknown) => e);
         expect(error).toBeInstanceOf(SequencerError);
         expect((error as SequencerError).statusCode).toBe(422);

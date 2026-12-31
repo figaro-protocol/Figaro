@@ -7,7 +7,7 @@
 import { type Hex } from "viem";
 import { labelHash } from "./hex.js";
 import { computeCheckoutHash, sortLeaves, type Agreement } from "../src/agreement.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER } from "./parties.js";
 
 /** Leaves in ascending order. A Danish sort puts the two with "aa" last. */
 export const SAMPLE_LEAVES: readonly Hex[] = ["a1", "aa", "ab", "b0", "baa0", "bab0", "ff"].map(
@@ -17,8 +17,8 @@ export const SAMPLE_LEAVES: readonly Hex[] = ["a1", "aa", "ab", "b0", "baa0", "b
 /** Enough clauses that some of their leaves hold "aa" where the order is decided. */
 export const LANGUAGE_SAMPLE: Agreement = {
     version: "a1",
-    buyer: ANVIL_ACCOUNTS[0],
-    seller: ANVIL_ACCOUNTS[1],
+    buyer: BUYER,
+    seller: SELLER,
     clauses: Array.from({ length: 600 }, (_, i) => ({ clause: labelHash(`clause-${i}`), data: { n: i } })),
 };
 

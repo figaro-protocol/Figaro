@@ -14,9 +14,9 @@ import { agreementHashOf, resolveAuthoredClauseKeys, type RegisteredAgreement } 
 import { anchorClauseSpec } from "../src/anchored.js";
 import { clauseKeyPreimage, computeClauseKey } from "../src/discovery.js";
 import { buildOrderAgreement } from "../src/projection.js";
-import { clauseNames, rawSpecOf, specSourceOf, viewOf } from "./specFixtures.js";
-import { writeHarvestedFixture } from "./harvest.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { clauseNames, rawSpecOf, specSourceOf, viewOf, readAuthored } from "./specFixtures.js";
+import { writeHarvestedFixture, fixtureText } from "./harvest.js";
+import { BUYER, SELLER } from "./parties.js";
 
 const FIXTURE = path.resolve(__dirname, "../../test/fixtures/clause-keys.json");
 
@@ -35,7 +35,7 @@ describe("clause keys — test/fixtures/clause-keys.json", () => {
         }
         // The harvest switch rewrites the fixture and fails when that moved it;
         // otherwise the committed fixture is compared with the keys.
-        if (process.env.HARVEST_CLAUSE_KEYS === "1") writeHarvestedFixture(FIXTURE, `${JSON.stringify(keys, null, 4)}\n`);
+        if (process.env.HARVEST_CLAUSE_KEYS === "1") writeHarvestedFixture(FIXTURE, fixtureText(keys));
         expect(JSON.parse(readFileSync(FIXTURE, "utf8"))).toEqual(keys);
     });
 });
@@ -70,9 +70,7 @@ describe("the clause key covers the protocol half of a spec and leaves `block` o
     // clauses it composes. `figaro-geolocation` is the clause whose `block` is
     // edited: it carries a design fill and a runtime interaction.
     const NAMES = ["figaro-commerce", "figaro-geolocation", "figaro-modalities"] as const;
-    const AUTHORED = JSON.parse(readFileSync(path.resolve(__dirname, "../../agreements/counter-sale.json"), "utf8"));
-    const BUYER = ANVIL_ACCOUNTS[0];
-    const SELLER = ANVIL_ACCOUNTS[1];
+    const AUTHORED = readAuthored("agreements", "counter-sale.json");
 
     /** The registered agreement, its order agreement and the clause keys, for one set of specs. */
     function hashesOf(raws: readonly Record<string, unknown>[]) {

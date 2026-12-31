@@ -33,13 +33,14 @@ import { test, expect } from './devnet-multi-test';
 import { planSubOrderSellers } from '@figaro-protocol/sdk';
 import { parseUnits, type Hex } from 'viem';
 import {
-    discoverAnchoredProcessDesigns, expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
+    expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
     openFreshDesigner, reviewDraft, openOrderRegistry, standAtDeliveryDevice,
-    registryClause,
+    registryClause, anchoredProcessDesign, findOrAuthor, canvasOrders, composeProcessDesignClause,
 } from './devnet-helpers';
 import {
-    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain, echoPageErrors,
+    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain,
 } from './tradelensScenario';
+import { echoPageErrors } from './test-helpers';
 import { mintTestTokens } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
@@ -70,39 +71,21 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         await standAtDeliveryDevice(page, DEVICE);
 
         // ── AUTHOR (idempotent): discover by shape; absent → the real canvas. ──
-        let slug = await findTradelensProcessDesign();
-        // The canvas steps run only when the chain does not hold the design yet;
-        // the check after them runs on every run.
-        const authorTradelensProcessDesign = async (): Promise<string> => {
+        const slug = await findOrAuthor(findTradelensProcessDesign, async () => {
             await openFreshDesigner(page);
+            const canvas = canvasOrders(page);
+            const nodeIds = [await canvas.soleRootId()];
 
-            const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-            await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-            const nodeIds: string[] = [
-                (await orderNodes.first().getAttribute('data-testid'))!.replace('order-node-', ''),
-            ];
-            const currentIds = async () => orderNodes.evaluateAll((els) =>
-                els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', '')));
-
-            // Draw the five sub-orders in plan order — each add's new id is the
-            // set difference, recorded so plan index i ↔ nodeIds[i].
-            await orderNodes.first().click();
-            await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-            for (let i = 1; i < nodePlan().length; i++) {
-                const parentId = nodeIds[nodePlan()[i].parent!];
-                const before = new Set(await currentIds());
-                await page.getByTestId(`btn-add-suborder-${parentId}`).click();
-                await expect(orderNodes).toHaveCount(before.size + 1, { timeout: 10000 });
-                const after = await currentIds();
-                nodeIds.push(after.find((id) => !before.has(id))!);
-            }
+            // Draw the five sub-orders in plan order: plan index i ↔ nodeIds[i].
+            await canvas.openRoot();
+            for (const { parent } of nodePlan().slice(1)) nodeIds.push(await canvas.addUnder(nodeIds[parent!]));
 
             // PROCESS DESIGN CLAUSES (design.scope: "process-design"): the dispute clauses
             // compose ONCE in the ProcessDesignClausesPanel with no values — the BUYER
             // chooses the law, the forum and the subcourt at checkout, once for
             // every agreement of the process (fillTradelensCheckout).
-            await page.getByTestId(`process-design-clauses-clause-${C.law}`).check();
-            await page.getByTestId(`process-design-clauses-clause-${C.kleros}`).check();
+            await composeProcessDesignClause(page, C.law);
+            await composeProcessDesignClause(page, C.kleros);
 
             // Each order composes the commerce clause, as any clause; then
             // each node's clauses through the drawer's registry tab.
@@ -134,22 +117,19 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 summary: 'Six bonded value-adders move a reefer container from shipper to consignee.',
                 description: 'The TradeLens perimeter as a permissionless bonded composition: shipper, pre-shipment inspection, freight forwarder, reefer ocean carrier, customs agent, and destination inland carrier — each independently bonded, resolved atomically by the importer-of-record.',
             });
-            return await publishOrAdoptReviewed(page, handle);
-        };
-        const published = slug ?? await authorTradelensProcessDesign();
-        slug = await findTradelensProcessDesign();
-        expect(slug, 'the published Tradelens process design is discoverable by shape').toBe(published);
+            return publishOrAdoptReviewed(page, handle);
+        }, 'the published Tradelens process design is discoverable by shape');
 
         // ── ONBOARD + BIND the six sellers (idempotent re-assert). ──
         const token = readLocalDeploymentConfig().tokenAddress!;
         expect(token, 'NEXT_PUBLIC_TOKEN_ADDRESS resolves — run ./deploy-local.sh').toBeTruthy();
-        await seedTradelensSellers(slug!);
+        await seedTradelensSellers(slug);
 
         // ── The binding cursor, asserted out-of-band before the UI leg: every
         //    sub-order's seller must resolve, in commit order, from the
         //    shipper's designations — a cursor mismatch stalls checkout with
         //    no visible error, so fail HERE with names instead. ──
-        const anchored = (await discoverAnchoredProcessDesigns()).find((t) => t.slug === slug)!;
+        const anchored = await anchoredProcessDesign(slug);
         const shipperBindings = await memberProfileBindings(SHIPPER.address as Hex);
         const plan = planSubOrderSellers({
             hydratedProcessDesign: anchored.hydrated,

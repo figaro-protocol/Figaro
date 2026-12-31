@@ -34,7 +34,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
     createPublicClient,
-    createWalletClient,
     http,
     keccak256,
     hashTypedData,
@@ -53,7 +52,6 @@ import * as path from "node:path";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-    calculateBonds,
     computeOrderHash,
     buildSignedClauseInclusionProof,
     computeCheckoutHash,
@@ -79,9 +77,10 @@ import {
     ORDER_FEE_DAO,
     ORDER_FEE_FOUNDER,
     REGISTRATION_DEPOSIT,
-    attachLogs,
     computeGenesisRoot,
     deployBatchStack,
+    PAYMENT,
+    bonds,
     fundBonds,
     grantAllowance,
     installAccountCode,
@@ -92,12 +91,13 @@ import {
     requireAnvil,
     requireSequencerBinary,
     sequencerBinaryPath,
+    startRelay,
     startSequencer,
     stopSequencer,
     tokenBalances,
     verifierState,
     waitForBatchCount,
-    waitForSequencer,
+    walletOn,
     type RelayConfig,
 } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
@@ -143,29 +143,13 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
     const publicClient = createPublicClient({ chain: foundry, transport });
 
-    const deployerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: deployerAccount,
-    });
-    const buyerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: buyerAccount,
-    });
-    const sellerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: sellerAccount,
-    });
+    const deployerWallet = walletOn(deployerAccount);
+    const buyerWallet = walletOn(buyerAccount);
+    const sellerWallet = walletOn(sellerAccount);
 
     // The designer of the process design the orders name: an account that
     // receives nothing but the fee's share, so its balance is what it was paid.
-    const designerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: privateKeyToAccount(generatePrivateKey()),
-    });
+    const designerWallet = walletOn(privateKeyToAccount(generatePrivateKey()));
 
     let tokenAddress: Address;
     let coreAddress: Address;
@@ -175,11 +159,6 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     let secondProcess: ChildProcess | null = null;
     let sequencerClient: SequencerClient;
     let relay: RelayConfig;
-
-    const PAYMENT = 100n * 10n ** 18n;
-    const bonds = calculateBonds(PAYMENT, PAYMENT);
-
-    const SEQUENCER_URL = `http://127.0.0.1:${SEQUENCER_PORT}`;
 
     // The clause, prepared once: exact spec bytes, clause key and content_ref
     // (canonical ABI encoding at stage 0); then the first order's agreement,
@@ -245,14 +224,10 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             // between its two batches.
             statePath: STATE_PATH,
         };
-        sequencerProcess = startSequencer(relay);
-
-        attachLogs(sequencerProcess);
-
-        sequencerClient = new SequencerClient({ url: SEQUENCER_URL });
-        // The sequencer derives its guest fingerprint at startup (minutes on
-        // a first run, cached per guest after); `--vkey` above paid it first.
-        await waitForSequencer(SEQUENCER_URL, 10 * 60_000);
+        const first = startRelay(relay);
+        sequencerProcess = first.child;
+        sequencerClient = first.client;
+        await first.ready();
     }, 20 * 60_000);
 
     afterAll(async () => {
@@ -417,16 +392,11 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         // rebuilt state, and starts on it because its root is the
         // verifier's. No relay serves its state to another. It settles the
         // next batch.
-        const SECOND_URL = `http://127.0.0.1:${SEQUENCER_PORT + 2}`;
         expect(fs.existsSync(SECOND_STATE_PATH)).toBe(false);
-        secondProcess = startSequencer(relay, {
-            STATE_PATH: SECOND_STATE_PATH,
-            REBUILD_FROM_CHAIN: "1",
-            LISTEN_ADDR: `0.0.0.0:${SEQUENCER_PORT + 2}`,
-        });
-        attachLogs(secondProcess);
-        await waitForSequencer(SECOND_URL, 10 * 60_000);
-        const secondClient = new SequencerClient({ url: SECOND_URL });
+        const second = startRelay({ ...relay, port: SEQUENCER_PORT + 2, statePath: SECOND_STATE_PATH }, { REBUILD_FROM_CHAIN: "1" });
+        secondProcess = second.child;
+        const secondClient = second.client;
+        await second.ready();
         const { stateRoot: rootAtRebuild } = await verifierState(publicClient, batchVerifierAddress);
         expect((await secondClient.status()).state_root.toLowerCase()).toBe(rootAtRebuild.toLowerCase());
         expect(fs.existsSync(SECOND_STATE_PATH), "the relay wrote the rebuilt state as its kept file").toBe(true);
@@ -434,9 +404,9 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         // The relay that built batch 1 restarts and resumes on its kept
         // state, beside the second; the batch below is the second's.
         await stopSequencer(sequencerProcess!);
-        sequencerProcess = startSequencer(relay);
-        attachLogs(sequencerProcess);
-        await waitForSequencer(SEQUENCER_URL, 10 * 60_000);
+        const restarted = startRelay(relay);
+        sequencerProcess = restarted.child;
+        await restarted.ready();
         const { stateRoot: onChainRoot } = await verifierState(publicClient, batchVerifierAddress);
         expect((await sequencerClient.status()).state_root.toLowerCase()).toBe(
             onChainRoot.toLowerCase(),

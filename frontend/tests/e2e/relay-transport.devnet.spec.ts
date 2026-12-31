@@ -40,15 +40,14 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { formatEther, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
-    publishSealingKeys,
+    confirmAgreementPreviews, localPublicClient, 
+    publishSealingKeys, anchoredProcessDesign, profileBinds, deployed,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { publishProbeProcessDesign } from './probeProcessDesign';
+import { publishProbeProcessDesign, probeStageField } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, calculateBonds, type ExecutionPermissionRequest } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals } from './devnet-steps';
+import { openCheckout, sendSealed, specKey, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, tradeBalances, committedOrders, resolutionsOf, fundAndAttach } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
@@ -66,29 +65,24 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
     test('the buyer picks the batch path at checkout, the seller accepts, attests, and the buyer resolves, each through a checked relay; the verifier emits the order events and the order page reads the resolution', async ({ page, baseURL }) => {
         requireRelayBinary();
 
-        const config = readLocalDeploymentConfig();
-        const verifier = config.batchVerifier as Hex;
-        const core = config.figaroCore as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const token = config.tokenAddress as Hex;
-        expect(verifier, 'the devnet names its batch verifier').toMatch(/^0x[0-9a-fA-F]{40}$/);
+        const {
+            batchVerifier: verifier, figaroCore: core, attestationCoordinator: coordinator, tokenAddress: token,
+        } = deployed('batchVerifier', 'figaroCore', 'attestationCoordinator', 'tokenAddress');
         const publicClient = localPublicClient();
 
         const designer = privateKeyToAccount(DESIGNER_KEY);
         const seller = privateKeyToAccount(SELLER_KEY);
         const buyer = privateKeyToAccount(BUYER_KEY);
         const relaySigner = privateKeyToAccount(RELAY_SIGNER_KEY);
-        await fundDevnetWallets([designer.address, seller.address, buyer.address, relaySigner.address]);
         // Every allowance request (ERC-7715) the app makes of a wallet.
         const allowanceRequests: ExecutionPermissionRequest[] = [];
-        await attachLocalSigner(page.context(), {
-            accounts: [designer, seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
+        await fundAndAttach(page, [designer, seller, buyer], {
+            alsoFund: [relaySigner.address],
             onRequest: (method, params) => {
                 if (method === 'wallet_requestExecutionPermissions') allowanceRequests.push(params[0] as ExecutionPermissionRequest);
             },
         });
 
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const allowanceToVerifier = (who: Hex) => tokenAllowance(token, who, verifier);
         const decimals = await tokenDecimals(token);
         // The one catalog item is priced at 1 token: the order's payment.
@@ -111,35 +105,25 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             // ── DESIGN: a single-order process design with a per-run probe clause. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
             const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page);
-            const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-            expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
-            const processDesignHash = anchored!.processDesignHash;
+            const { processDesignHash } = await anchoredProcessDesign(slug);
 
             // ── BIND: both paths declared, the relay among the profile's services. ──
-            const bindingId = `relay-transport-${slug}`;
             await seedOneItemSeller(SELLER_KEY, {
                 name: 'Relay transport seller',
                 description: 'Seeded by relay-transport.devnet.spec.ts',
                 item: { id: 'relay-transport-item', name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital' },
-                symbol: 'MOCK',
-                bindingId,
+                bindingId: `relay-transport-${slug}`,
                 processDesignHash,
-                extra: {
-                    processDesignBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
-                    services: { relay: relay.url },
-                },
+                paths: ['direct', 'batch'],
+                extra: { services: { relay: relay.url } },
             });
             expect(
-                (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
+                await profileBinds(seller.address, processDesignHash),
                 "the seller's pinned profile binds this run's process design",
             ).toBe(true);
 
-            const buyerBefore = await balanceOf(buyer.address);
-            const sellerBefore = await balanceOf(seller.address);
-            const verifierBefore = await balanceOf(verifier);
-            const committedAt = (address: Hex) => publicClient.getContractEvents({
-                address, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
-            });
+            const balances = await tradeBalances(buyer.address, seller.address, token, { holder: verifier });
+            const committedAt = (address: Hex) => committedOrders(buyer.address, address);
 
             // Every order goes sealed to its recipient's published key: each wallet
             // this run sends an order to publishes one first, in this context.
@@ -152,7 +136,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
                 signed: 'the order is signed for the verifier',
                 onOffered: () => expect(page.getByTestId('checkout-relay-in-use'), 'the relay in use is the one the profile names').toContainText(relay.url, { timeout: 60000 }),
             });
-            await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
+            await probeStageField(page, probeClauseKey).check();
             await placeOrder(page, undefined, 20000, { within: 60000, message: 'the order is placed only once the path and the relay are read' });
             await confirmAgreementPreviews(page, 1);
             await sendSealed(page);
@@ -186,11 +170,10 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             ).toEqual([['native-token-allowance', seller.address.toLowerCase(), relaySigner.address.toLowerCase(), allowanceShown]]);
             const processId = committed.args.processId as Hex;
             const orderHash = committed.args.orderHash as Hex;
-            expect(await balanceOf(buyer.address), 'the verifier pulled the buyer bond').toBe(buyerBefore - bonds.buyerBond);
-            expect(await balanceOf(seller.address), 'the verifier pulled the seller bond').toBe(sellerBefore - bonds.sellerBond);
+            // The verifier pulled both bonds, and holds them.
+            await balances.expectBonded({ runningTotal: payment, payment });
             expect(await allowanceToVerifier(buyer.address), 'the verifier pulled the whole approved bond').toBe(0n);
             expect(await allowanceToVerifier(seller.address), 'and the seller\'s').toBe(0n);
-            expect(await balanceOf(verifier) - verifierBefore, 'the verifier holds both bonds').toBe(bonds.buyerBond + bonds.sellerBond);
 
             // ── ATTEST: the seller advances the probe ladder through the relay. ──
             await openOrderPage(page, seller.address, processId, undefined, 60000);
@@ -211,9 +194,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const resolvedAt = (address: Hex) => publicClient.getContractEvents({
                 address, abi: BATCH_VERIFIER_ABI, eventName: 'OrderResolved', args: { orderHash }, fromBlock: 0n,
             });
-            const processResolvedAt = (address: Hex) => publicClient.getContractEvents({
-                address, abi: BATCH_VERIFIER_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
-            });
+            const processResolvedAt = (address: Hex) => resolutionsOf(processId, address);
             await openOrderPage(page, buyer.address, processId, undefined, 60000);
             await clickResolve(page, 'the buyer can resolve the batched process', 60000);
             await expect.poll(async () => (await processResolvedAt(verifier)).length, {
@@ -224,9 +205,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const [coreRootBuyer] = await publicClient.readContract({ address: core, abi: CORE_ABI, functionName: 'processes', args: [processId] });
             expect(coreRootBuyer, 'FigaroCore never held the process').toMatch(/^0x0{40}$/);
             // VALUE LEGS, from the token: the buyer paid the payment, the seller received it, bonds back.
-            expect(await balanceOf(buyer.address), 'the buyer\'s bond came back less the payment').toBe(buyerBefore - payment);
-            expect(await balanceOf(seller.address), 'the seller received the payment and its bond back').toBe(sellerBefore + payment);
-            expect(await balanceOf(verifier), 'the verifier holds none of this process').toBe(verifierBefore);
+            await balances.expectSettled(payment);
 
             // ── READ: the order page after the batch that resolves the process. ──
             await page.reload();

@@ -21,6 +21,7 @@ import { b64UrlDecode } from "../src/handoff/ecdh.js";
 import { jwsVerifies, processedSdJwtPayload, readCompactJws, sdJwtDigest, sdJwtVcVerifier, verifySdJwtVcPresentation } from "../src/sdJwtVc.js";
 import type { PresentationCheckInput } from "../src/index.js";
 import { narrow } from "../../test/fixtures/narrow.js";
+import { serve } from "./sdJwtVcIssuer.js";
 
 interface Fixture {
     issuerKey: { cites: string; jwk: Record<string, unknown> };
@@ -127,10 +128,7 @@ function vcInput(text: string, iss = VC_ISS, now = 1_800_000_000): PresentationC
         presentation: { standard: "test", presentation: text },
         // The RFC's nonce and audience stand where an order's challenge and audience would.
         challenge: "1234567890" as Hex, audience: "https://verifier.example.org",
-        fetchJson: async (uri) => {
-            if (uri === `${VC_ISS}/.well-known/jwt-vc-issuer`) return { issuer: VC_ISS, jwks: { keys: [F.issuerKey.jwk] } };
-            throw new Error(`no document at ${uri}`);
-        },
+        fetchJson: serve({ [`${VC_ISS}/.well-known/jwt-vc-issuer`]: { issuer: VC_ISS, jwks: { keys: [F.issuerKey.jwk] } } }),
         now,
     };
 }

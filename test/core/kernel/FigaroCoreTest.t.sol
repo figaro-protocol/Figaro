@@ -416,20 +416,16 @@ contract FigaroCoreTest is FigaroCoreFixture {
         CommitmentTypes.Commitment[] memory list,
         bytes memory reason
     ) internal {
-        address[5] memory wallets = [buyer, seller1, seller2, seller3, address(core)];
-        uint256[5] memory before;
-        for (uint256 i = 0; i < wallets.length; i++) {
-            before[i] = token.balanceOf(wallets[i]);
-        }
+        address[] memory wallets = new address[](5);
+        (wallets[0], wallets[1], wallets[2], wallets[3], wallets[4]) = (buyer, seller1, seller2, seller3, address(core));
+        uint256[] memory before = _balancesOf(wallets);
         (,,, uint256 openBefore) = core.processes(processId);
 
         vm.prank(buyer);
         vm.expectRevert(reason);
         core.resolveProcess(processId, list);
 
-        for (uint256 i = 0; i < wallets.length; i++) {
-            assertEq(token.balanceOf(wallets[i]), before[i], "no token moved");
-        }
+        assertEq(_balancesOf(wallets), before, "no token moved");
         for (uint256 i = 0; i < hashes.length; i++) {
             assertEq(core.orderStatus(hashes[i]), 1, "every order still committed");
         }
@@ -564,21 +560,16 @@ contract FigaroCoreTest is FigaroCoreFixture {
         uint8[2] statusAfterResolve;
     }
 
-    function _wallets() internal view returns (address[4] memory) {
-        return [buyer, seller1, seller2, address(core)];
-    }
-
-    function _balancesOf(address[4] memory w) internal view returns (uint256[4] memory b) {
-        for (uint256 i = 0; i < 4; i++) {
-            b[i] = token.balanceOf(w[i]);
-        }
+    function _wallets() internal view returns (address[] memory w) {
+        w = new address[](4);
+        (w[0], w[1], w[2], w[3]) = (buyer, seller1, seller2, address(core));
     }
 
     /// Commits a root of 10 to seller1 and a sub-order of 20 to seller2, both
     /// carrying `terms` as their checkoutHash, then resolves the process.
     function _runUnderTerms(bytes32 terms) internal returns (TermsRun memory r) {
-        address[4] memory w = _wallets();
-        uint256[4] memory start = _balancesOf(w);
+        address[] memory w = _wallets();
+        uint256[] memory start = _balancesOf(w);
 
         CommitmentTypes.Commitment memory root = _rootCommitment(10 ether, 1);
         root.checkoutHash = terms;
@@ -588,7 +579,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
         sub.checkoutHash = terms;
         (, bytes32 subHash) = _commitSigned(sub, SELLER2_KEY);
 
-        uint256[4] memory committed = _balancesOf(w);
+        uint256[] memory committed = _balancesOf(w);
         for (uint256 i = 0; i < 3; i++) {
             r.pulled[i] = start[i] - committed[i];
         }
@@ -599,7 +590,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
         vm.prank(buyer);
         core.resolveProcess(r.processId, SigningTestHelper.listOf(root, sub));
 
-        uint256[4] memory resolved = _balancesOf(w);
+        uint256[] memory resolved = _balancesOf(w);
         for (uint256 i = 0; i < 3; i++) {
             r.paid[i] = resolved[i] - committed[i];
         }

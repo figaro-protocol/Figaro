@@ -14,37 +14,24 @@
 import { describe, expect, it } from "vitest";
 import klerosSpecRaw from "../../../clauses/figaro-arbitration-kleros.json" with { type: "json" };
 import courtList from "../../../test/fixtures/kleros-courts.json" with { type: "json" };
-import { itHoldsItsCourtList, readKlerosClause, type KlerosClause } from "./klerosCourtPaths.js";
-
-/** Each court value, as the clause's field description names it: the court's
- *  policy name, after the names of the courts above it (the General Court, the
- *  root, is named alone). */
-const NAMED: Record<string, readonly string[]> = {
-    general: ["General Court"],
-    "blockchain-nontechnical": ["Blockchain", "Non-Technical"],
-    "blockchain-technical": ["Blockchain", "Technical"],
-    "english-language": ["English Language"],
-};
+import { COMMON_COURTS, itHoldsItsCourtList, readKlerosClause, type KlerosClause } from "./klerosCourtPaths.js";
 
 /** The clause against KlerosLiquid, whose root court, the General Court, is court 0. */
 const CLAUSE: KlerosClause = {
     specRaw: klerosSpecRaw, courtField: "klerosCourt", jurorsField: "klerosMinJurors",
-    named: NAMED, root: 0, reader: "kleros-liquid-policy-courts", courtList,
+    named: COMMON_COURTS, root: 0, reader: "kleros-liquid-policy-courts", courtList,
 };
-const { court, chains, chain, courtsNamed } = readKlerosClause(CLAUSE);
+const { court, chains, presentOn } = readKlerosClause(CLAUSE);
 
 describe("figaro-arbitration-kleros — Kleros's published court list", () => {
     itHoldsItsCourtList(CLAUSE);
 
     it("on Ethereum mainnet, each court value names exactly one Kleros court", () => {
-        const mainnet = chain(1);
-        for (const path of Object.values(NAMED)) expect(courtsNamed(mainnet, path)).toHaveLength(1);
+        expect(presentOn(1)).toEqual(court.values);
     });
 
     it("on Ethereum Sepolia, only the General Court of the four exists", () => {
-        const sepolia = chain(11155111);
-        const present = court.values.filter((value) => courtsNamed(sepolia, NAMED[value]!).length === 1);
-        expect(present).toEqual(["general"]);
+        expect(presentOn(11155111)).toEqual(["general"]);
     });
 
     it("the forum link is Kleros's Dispute Resolver, which serves every chain in the list", () => {
