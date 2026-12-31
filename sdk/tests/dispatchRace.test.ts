@@ -734,3 +734,29 @@ describe("the candidate's deadline cap on the race and quote legs", () => {
         expect((await quote(DEADLINE - 600n)(req))?.sellerSig).toBeDefined();
     });
 });
+
+describe("a quote request and a quote that are not written as they must be", () => {
+    it("quoteDraft THROWS on a request that leaves out a priced line's unit price, before any signature", async () => {
+        const request = { ...requestFor(COURIER_A.address), quoteRequest: { pricedFields: [] } };
+        await expect(quoteDraft(courierAW, request, CTX, SPECS, () => 700n, quotePolicy, processDesign, BOUND))
+            .rejects.toThrow(/leaves out the unit price of 1 priced line\(s\).*lineItems\.0\.unitPrice/);
+    });
+
+    it.each([["undefined", undefined], ["a number", 700], ["text", "700"]])("quoteDraft declines when the pricing function returns %s", async (_what, figure) => {
+        const quoted = quoteDraft(courierAW, requestFor(COURIER_A.address), CTX, SPECS, () => figure as unknown as bigint, quotePolicy, processDesign, BOUND);
+        await expect(quoted).resolves.toBeNull();
+    });
+
+    it("the buyer refuses a signed quote whose figure arrives as text", async () => {
+        const request = requestFor(COURIER_A.address);
+        const reply = (await quoteDraft(courierAW, request, CTX, SPECS, () => 700n, quotePolicy, processDesign, BOUND))!;
+        const asText = { ...reply, commitment: { ...reply.commitment, payment: "700" as unknown as bigint } };
+        expect((await verifyQuoteReply(asText, request, CTX)).ok).toBe(false);
+    });
+
+    it.each(["", "0x1", "01", "1.0", " 1"])("a priced path whose list index is written %j is refused", (element) => {
+        const clause = `0x${"9e".repeat(32)}` as Hex;
+        const agreement = { ...requestFor(COURIER_A.address).agreement, clauses: [{ clause, data: { list: ["a", "b"] } }] };
+        expect(() => substitutePricedValue(agreement, [{ clause, path: `list.${element}` }], 5n)).toThrow(/priced path/);
+    });
+});
