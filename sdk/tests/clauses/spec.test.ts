@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
 import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith, OPEN_FIELD } from "../specFixtures.js";
+import { word } from "../hex.js";
 
 describe("parseClauseSpec — meta-clause validation", () => {
     it("accepts a minimal valid spec", () => {
@@ -524,7 +525,7 @@ describe("fieldSetRuleErrors over a set built by hand", () => {
     it("names each broken rule of a blinding field's shape at the field's own path", () => {
         expect(fieldSetRuleErrors([secret, blinding], "$.fields")).toEqual([]);
         const paths = (change: Partial<FieldSpec>) => fieldSetRuleErrors([secret, { ...blinding, ...change } as FieldSpec], "$.fields").map((e) => e.path);
-        expect(paths({ default: `0x${"00".repeat(32)}` })).toEqual(["$.fields[1].default"]);
+        expect(paths({ default: word(0) })).toEqual(["$.fields[1].default"]);
         expect(paths({ required: false })).toEqual(["$.fields[1].required"]);
         expect(paths({ format: "address-hex" })).toEqual(["$.fields[1].format"]);
         expect(paths({ type: "boolean" } as Partial<FieldSpec>)).toEqual(["$.fields[1].type"]);

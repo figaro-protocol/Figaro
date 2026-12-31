@@ -25,7 +25,7 @@ import { ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
 import { encodeCoreEvent } from "./coreLogs.js";
-import { CHAIN_ID, PERMIT2, DEADLINE } from "./parties.js";
+import { CHAIN_ID, PERMIT2, DEADLINE, BUYER, SELLER } from "./parties.js";
 
 export const FUNDING_FIXTURE_ADDRESSES = {
     coordinator: "0x9d602bc9293c151ce254f8853f023a490f4b7750",
@@ -36,8 +36,8 @@ export const FUNDING_FIXTURE_ADDRESSES = {
     token: "0x1aeb541c7b9a3d5eaa7b0d0e1a3f3b8e3c2d1e0f",
     /** The input token the funded parties hold. */
     input: "0xbdc6ebe4eb4d06ec320ab6fb38148f19dcd9108c",
-    buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-    seller: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    buyer: BUYER.toLowerCase() as Address,
+    seller: SELLER.toLowerCase() as Address,
 } as const satisfies Record<string, Address>;
 const A = FUNDING_FIXTURE_ADDRESSES;
 

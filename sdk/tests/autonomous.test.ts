@@ -11,9 +11,10 @@ import type { InitiateProcessAction } from "../src/agent/proposer.js";
 import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID, COORDINATOR, LOW_ADDRESS, VERIFIER } from "./parties.js";
 import { parsedSpec } from "./specFixtures.js";
 import { attestAction, attestationOf, chainPub, CLAUSE_ID, recordingWallet, resolveAction, rootUnder, SIG, TX, type WriteRequest } from "./recordingWallet.js";
+import { word } from "./hex.js";
 
 const AGREEMENT = "0x00000000000000000000000000000000000000000000000000000000000a9ee1" as Hex;
-const PROCESS = "0x0000000000000000000000000000000000000000000000000000000000000009" as Hex;
+const PROCESS = word(9);
 
 const addresses: FigaroAddresses = { core: CORE };
 // executeAction throws BEFORE touching either client on every input-missing path.
@@ -42,7 +43,7 @@ function bundleOf(req: WriteRequest): { target: Address; value: bigint; callData
 
 function mkOrder(overrides: Partial<Order> = {}): Order {
     return {
-        orderHash: "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex,
+        orderHash: word(1),
         processId: PROCESS,
         buyer: BUYER,
         seller: SELLER,

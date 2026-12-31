@@ -38,6 +38,7 @@ import {
     type FieldSpec,
 } from "../../src/clauses/index.js";
 import { PROTOTYPE_KEYS } from "../propertyArbs.js";
+import { word } from "../hex.js";
 
 /** The message `validateContent` gives when the geohash grain cap refuses a value. */
 const GRAIN_REFUSAL = /geohash carries at most \d+ characters/;
@@ -372,7 +373,7 @@ const BROKEN_BLINDINGS: Record<string, unknown>[] = [
     { ...BLINDING, required: false },
     { ...BLINDING, format: "bytes-hex" },
     { ...BLINDING, disposition: "public" },
-    { ...BLINDING, default: `0x${"00".repeat(32)}` },
+    { ...BLINDING, default: word(0) },
     { ...BLINDING, blinding: false },
     { ...BLINDING, blinding: "true" },
     { name: "blind", type: "integer", required: true, disposition: "private", blinding: true },

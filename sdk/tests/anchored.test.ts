@@ -27,14 +27,16 @@ import {
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
 import { PROCESS_DESIGN_CLAUSES_LEAF_KEY, ProcessDesignRefusedError, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
-import { keyOf, rawSpecOf } from "./specFixtures.js";
+import { keyOf, rawSpecOf, rawSpecWith } from "./specFixtures.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 import { upperHex, word } from "./hex.js";
 import { BUYER, SELLER } from "./parties.js";
 
 const OTHER = `0x${"11".repeat(32)}` as const;
+/** What a provenance leaf names. */
+const P = { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: `0x${"22".repeat(32)}` } as const;
 
-const spec = { clauseId: "test-anchor", version: 1, title: "T", description: "D", fields: [] };
+const spec = rawSpecWith([]);
 
 const composed = { name: "Editorial", clauses: { [keyOf("figaro-commerce")]: {} } };
 
@@ -263,7 +265,6 @@ describe("anchorAgreement", () => {
         expect(anchorAgreement(null, OTHER)).toBeNull();
     });
     it("accepts the provenance leaf as two 32-byte keys under the hash, and refuses anything else there", () => {
-        const P = { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: `0x${"22".repeat(32)}` } as const;
         const named = { ...agreement, provenance: P };
         const root = computeCheckoutHash(named);
         expect(anchorAgreement(named, root)).toBe(named);
@@ -279,7 +280,6 @@ describe("anchorAgreement", () => {
     it("refuses withheld entries that stand in for the provenance and topology leaves", () => {
         // The forgery: the real root, no `provenance` and no `follows`, and two
         // withheld "clauses" under the reserved keys that rebuild those leaves.
-        const P = { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: `0x${"22".repeat(32)}` } as Hex32Pair;
         const follows = [`0x${"a1".repeat(32)}`, `0x${"b2".repeat(32)}`] as `0x${string}`[];
         const real: Agreement = { ...agreement, provenance: P, follows };
         const root = computeCheckoutHash(real);
@@ -301,7 +301,6 @@ describe("anchorAgreement", () => {
     });
 });
 
-type Hex32Pair = { agreementHash: `0x${string}`; processDesignHash: `0x${string}` };
 
 describe("anchorAttestationContent", () => {
     it("returns the bytes their contentRef names", () => {

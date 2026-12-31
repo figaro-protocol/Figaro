@@ -12,6 +12,7 @@ import {
     buildSellerDidDocument,
 } from "../src/agent/did.js";
 import type { DIDDocument } from "../src/agent/did.js";
+import { ZERO_ADDRESS } from "./parties.js";
 
 /** The account the documents below bind. */
 const ADDRESS = "0x89a932207c485f85226d86f7cd486a89a24fcc12";
@@ -357,7 +358,7 @@ describe("didDocumentMatchesAddress", () => {
         expect(
             didDocumentMatchesAddress(
                 doc,
-                "0x0000000000000000000000000000000000000000",
+                ZERO_ADDRESS,
             ),
         ).toBe(false);
     });
