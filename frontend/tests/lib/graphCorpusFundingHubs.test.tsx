@@ -17,6 +17,7 @@ import { encodeAbiParameters, encodeEventTopics, parseAbi, type Hex } from "viem
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock, cachedGetReceiptLogsMock, CLIENT } from "../support/graphCorpusNet";
 import { emitsFrom } from "../support/historyViewMock";
+import "../support/noProcessDesigns";
 
 const m = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -29,9 +30,6 @@ const m = vi.hoisted(() => ({
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: m.CORE, batchVerifier: m.VERIFIER } }));
-vi.mock("@/lib/registries/processDesignChoices", () => ({
-    useProcessDesignChoices: () => ({ read: { status: "present" as const, value: [] }, refetch: () => undefined }),
-}));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
 import { readCorpus } from "../support/readCorpus";

@@ -63,9 +63,6 @@ vi.mock("@/lib/checkout/dispatchRace", () => ({
     postToAgentEndpoint: vi.fn(),
 }));
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: (_amount: unknown, act: () => void) => act() }) }));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 // The panel's two acts, as buttons: start a race, and reset it.
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({
     DispatchRacePanel: ({ race, onStart }: { race: { reset: () => void }; onStart: (p: { windowMs: number }) => void }) => (
@@ -78,6 +75,7 @@ vi.mock("@/components/runtime/DispatchRacePanel", () => ({
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutActsAtOnce";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { loadPinned } from "../support/pinnedSpec";
 

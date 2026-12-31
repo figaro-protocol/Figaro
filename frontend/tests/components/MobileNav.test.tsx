@@ -14,9 +14,7 @@ import {
 // Mock next/navigation. `pathnameMock` is reassigned per test: the drawer's
 // second level (which groups show, which is pre-expanded) derives from the route.
 let pathnameMock = "/";
-vi.mock("next/navigation", () => ({
-    usePathname: () => pathnameMock,
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock(() => pathnameMock));
 
 const openDrawer = () => fireEvent.click(screen.getByLabelText(/toggle mobile menu/i));
 const doorButton = (name: string) => screen.getByRole("button", { name });

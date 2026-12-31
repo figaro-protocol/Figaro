@@ -83,10 +83,9 @@ vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock
     return {};
 }));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 
 import "../support/checkoutPageIdle";
+import "../support/checkoutDnmHeld";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 let statusReads = 0;

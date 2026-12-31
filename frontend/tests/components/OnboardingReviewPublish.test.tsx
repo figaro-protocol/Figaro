@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/mounted";
+import "../support/noProcessDesigns";
 import { TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
@@ -60,9 +61,6 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
 vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),
     useMemberProfile: () => ({ read: { status: "present", value: { registered: w.chain.registered } }, refetch: () => {} }),
-}));
-vi.mock("@/lib/registries/processDesignChoices", () => ({
-    useProcessDesignChoices: () => ({ read: { status: "present", value: [] }, refetch: vi.fn() }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));

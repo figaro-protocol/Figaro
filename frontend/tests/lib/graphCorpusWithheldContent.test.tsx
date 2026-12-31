@@ -16,14 +16,14 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
+import "../support/noProcessDesigns";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as withheldB, cachedGetLogsMock, CLIENT, directAttestation as withheldA } from "../support/graphCorpusNet";
 
-const { gateway, NO_PROCESS_DESIGNS, params } = vi.hoisted(() => ({
+const { gateway, params } = vi.hoisted(() => ({
     gateway: { release: null as null | (() => void), asked: 0 },
-    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
@@ -43,7 +43,6 @@ vi.mock("@/lib/core/witnessContent", () => ({
         });
     },
 }));
-vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => NO_PROCESS_DESIGNS }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 

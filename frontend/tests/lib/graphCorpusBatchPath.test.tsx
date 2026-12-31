@@ -29,15 +29,11 @@ import { CORE, VERIFIER, BUYER, SELLER, TOKEN } from "../support/parties";
 import { walletRecord } from "@figaro-protocol/sdk/derive";
 import { resolvedTradeLogs, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";
+import "../support/noProcessDesigns";
 import { emitsFrom } from "../support/historyViewMock";
-
-const { NO_PROCESS_DESIGNS } = vi.hoisted(() => ({
-    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
-}));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
-vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => NO_PROCESS_DESIGNS }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
 import { readCorpus } from "../support/readCorpus";

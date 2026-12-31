@@ -81,9 +81,6 @@ vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer, () => ({ decimals: m.decimals })));
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: m.cart }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 
 // /sign
 vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
@@ -92,6 +89,7 @@ vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: () => m.
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => null }));
 
 import "../support/signPageQuiet";
+import "../support/checkoutNoPanels";
 import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";

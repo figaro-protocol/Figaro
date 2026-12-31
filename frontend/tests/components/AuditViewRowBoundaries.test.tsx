@@ -36,7 +36,6 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";

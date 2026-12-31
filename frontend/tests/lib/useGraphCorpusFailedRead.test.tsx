@@ -14,6 +14,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
+import "../support/noProcessDesigns";
 import "../support/mounted";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
@@ -21,7 +22,6 @@ import { flush } from "../support/readStates";
 
 const m = vi.hoisted(() => ({
     SPECS: { version: 0, loaded: false, failed: true },
-    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
     CORE: "0x1111111111111111111111111111111111111111",
     logs: {} as Record<string, unknown[]>,
     attestations: [] as unknown[],
@@ -39,7 +39,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
     useWatchContractEvent: () => undefined,
 }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.SPECS }));
-vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => m.NO_PROCESS_DESIGNS }));
 vi.mock("@/lib/core/eventCache", async () => {
     const { coreLogsCacheMock, historyViewMock } = await import("../support/historyViewMock");
     return {

@@ -170,7 +170,6 @@ vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => {
         }),
     };
 });
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
@@ -185,6 +184,7 @@ vi.mock("@/components/runtime/TokenApprovalFlow", () => ({
     },
 }));
 
+import "../support/tokenBalanceHeld";
 import SignPage from "@/app/(app)/sign/page";
 import { RETIRED_VERIFIER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";

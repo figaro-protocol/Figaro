@@ -43,9 +43,7 @@ const page = vi.hoisted(() => ({
     replaced: [] as string[],
 }));
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ replace: (to: string) => { page.replaced.push(to); }, push: () => undefined }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", undefined, () => ({ replace: (to) => page.replaced.push(to) })));
 vi.mock("wagmi", async () => {
     const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
     const client = {

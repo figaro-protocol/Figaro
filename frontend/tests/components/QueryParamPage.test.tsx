@@ -7,6 +7,7 @@
  * (docs/OPEN_WORLD.md § 1 "No fallbacks"; the `/orders` pattern).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/auditPageNoPanels";
 import { PROCESS, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
@@ -31,10 +32,7 @@ vi.mock("@/app/(app)/s/checkout/_components/CheckoutView", () => ({
 vi.mock("@/app/(app)/audit/_components/ProcessFinancialsView", () => ({
     ProcessFinancialsView: ({ processId }: { processId: string }) => <div data-testid="record">{processId}</div>,
 }));
-vi.mock("@/app/(app)/audit/_components/ProcessClauseEvidence", () => ({ ProcessClauseEvidence: () => null }));
 vi.mock("@/app/(app)/audit/_components/HashVerifier", () => ({ HashVerifier: () => null }));
-vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null }));
-vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ({ status: "present", value: [] }) }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
 vi.mock("@/app/(tools)/processes/designer/view/ViewProcessDesignClient", () => ({

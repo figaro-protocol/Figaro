@@ -29,7 +29,6 @@ const agreements = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("@/lib/core/agreementFetch", () => ({
     fetchAgreement: async (hash: string) => (agreements.has(hash) ? { status: "present", value: agreements.get(hash) } : { status: "absent" }),
 }));
-vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";

@@ -29,11 +29,10 @@ import { COORDINATOR, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
-import { loadedChoices, loadedDesign } from "../support/processDesignChoice";
+import { NO_PROCESS_DESIGNS, loadedChoices, loadedDesign } from "../support/processDesignChoice";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as batched, cachedGetLogsMock, directAttestation as direct, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { NO_PROCESS_DESIGNS, PROCESS_DESIGNS } = vi.hoisted(() => ({
-    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
+const { PROCESS_DESIGNS } = vi.hoisted(() => ({
     PROCESS_DESIGNS: { current: null as unknown },
 }));
 

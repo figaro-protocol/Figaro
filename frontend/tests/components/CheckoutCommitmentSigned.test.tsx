@@ -90,11 +90,10 @@ vi.mock("@/hooks/useApproveThenAct", () => ({
         runWithApproval: (amount: bigint, act: () => void) => { H.approved.push(amount); act(); },
     }),
 }));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutDnmHeld";
 import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 

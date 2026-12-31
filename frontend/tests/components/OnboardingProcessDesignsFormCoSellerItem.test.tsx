@@ -6,8 +6,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import "../support/mounted";
-import "../support/clauseSpecsLoaded";
+import "../support/onboardingDesignsQuiet";
 import { WALLET, SELLER_2 as COURIER } from "../support/parties";
 import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -34,8 +33,6 @@ vi.mock("@/lib/registries/processDesignChoices", () => ({
     requiredCoSellerClauses: () => [`0x${"cd".repeat(32)}`],
 }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => mocks.catalogs }));
-vi.mock("@/components/members/ProfileClauseValues", () => ({ ProfileClauseValues: () => null }));
-vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => null }));
 vi.mock("@/components/members/ProcessDesignChoiceRow", () => ({
     ProcessDesignChoiceRow: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
