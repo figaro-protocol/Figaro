@@ -29,6 +29,7 @@ import {
     readBlockHints,
     serializeProcessDesign,
     specHasPrivateField,
+    specIsProcessLog,
     validateCommitmentAgreement,
     validatePublicFormAgreement,
     warnProcessLogFillsTrap,
@@ -1352,5 +1353,18 @@ describe("the sign gate and the blinding value of a private clause", () => {
         expect(pinned.clauses[0].dataHash).toBe(hashClauseData(agreement.clauses[0]));
         const other = buildOrderAgreement(BUYER, SELLER, { [ONE.clauseKey]: { grade: "b", blinding: value("4d") } }, specs);
         expect(hashClauseData(other.agreement.clauses[0])).not.toBe(pinned.clauses[0].dataHash);
+    });
+});
+
+describe("specIsProcessLog — the ladder a reference interface presents as a lifecycle", () => {
+    it("is every clause of the attestations article", () => {
+        expect(specIsProcessLog(viewOf(rawSpecOf("figaro-merchant-process")))).toBe(true);
+    });
+
+    // One article sorts before "attestations" and one after it.
+    it.each(["agreement", "billing", undefined])("is no clause of the article %s", (article) => {
+        const view = viewOf(rawSpecOf("figaro-merchant-process"));
+        expect(specIsProcessLog({ ...view, hints: { ...view.hints!, article } })).toBe(false);
+        expect(specIsProcessLog({ ...view, hints: undefined })).toBe(false);
     });
 });
