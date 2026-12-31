@@ -42,7 +42,7 @@ import type { InteractionSurfaceProps } from "@/components/runtime/interactionSu
 /** The stage the address detail's anchor is filed at, and read back at. */
 const ADDRESS_DETAIL_STAGE = 0;
 
-export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }: InteractionSurfaceProps) {
+export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path, contract }: InteractionSurfaceProps) {
     const [sent, setSent] = useState(false);
     const [form, setForm] = useState<AddresseeBlock>({
         name: "", street: "", unit: "", instructions: "",
@@ -62,7 +62,7 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
     const {
         role, channel, peerPubKey, requested, requestedHere, received: detail, anchored, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<AddresseeBlock>({
-        ceremonyId: orderHash, orderHash, path, buyer, seller, decryptBlob: decryptAddressDetail, expectedAnchor,
+        ceremonyId: orderHash, orderHash, path, contract, buyer, seller, decryptBlob: decryptAddressDetail, expectedAnchor,
         request: requestAddressDetail,
         // What I ask for differs by seat, the ceremony does not.
         requestLabels: { seller: "Request delivery address", buyer: "Request pickup address" },

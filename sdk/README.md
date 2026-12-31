@@ -2089,7 +2089,9 @@ through one of them stays there until its buyer resolves it. Under such a
 verifier's domain the gate grants a `ResolveProcess`, an attestation and a
 `Commitment` that names a process, which is a further order of it. It refuses
 a `Commitment` whose `processId` is zero, since that one begins a process, and
-no process begins on a replaced verifier.
+an agent under this policy begins none on a replaced verifier. It grants the
+approval of a bond whose spender is one of these verifiers, which a further
+order there needs.
 
 A transaction is read field by field. It must name the policy's chain
 (`chainId`), carry a gas limit and a price per gas, and carry no field the

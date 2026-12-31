@@ -426,7 +426,9 @@ async function checkDraftOrRefuse(
 
 /** A batch-path order goes to a relay that lands at the verifier the order
  *  is signed for: the live verifier, or one the deployment replaced for an
- *  order of a process that verifier holds. A relay for another verifier would
+ *  order the parties sign for it: the two who sign an order choose where it
+ *  is signed, and the page says when that verifier was replaced. A relay for
+ *  another verifier would
  *  take a commitment its verifier cannot prove, so the order is refused here,
  *  before anything is signed or sent. A relay the check gave no verifier
  *  lands at the live one. */

@@ -51,6 +51,11 @@ const m = vi.hoisted(() => ({
     // The path the payload's signature names, as the page reads it
     // (`usePayloadPath`): the read itself is pinned in relayTransport.test.ts.
     path: { status: "present", value: "direct" } as { status: "pending" } | { status: "absent" } | { status: "present"; value: "direct" | "batch" },
+    // The contract the payload's signature verifies under (`usePayloadContract`),
+    // where a test names one; absent reads as the path's own contract.
+    signedFor: { status: "absent" } as { status: "absent" } | { status: "present"; value: { path: "direct" | "batch"; contract: `0x${string}` } },
+    // The spender the page hands the approval flow.
+    approvalSpender: undefined as string | undefined,
     // The seller-binding gate's answer (`readSellerBinding`), and the paths it was read on.
     binding: { ok: true } as { ok: true } | { ok: false; reason: string },
     bindingReads: [] as Array<string | undefined>,
@@ -93,6 +98,7 @@ vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
     usePayloadPath: () => m.path,
+    usePayloadContract: () => m.signedFor,
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" }, batchVerifier: () => "0x2222222222222222222222222222222222222222" }));
@@ -172,13 +178,15 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => 
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({
-    TokenApprovalFlow: ({ onApprovalComplete, beforeApprove }: { onApprovalComplete: () => void; beforeApprove?: () => Promise<void> }) => {
+    TokenApprovalFlow: ({ onApprovalComplete, beforeApprove, spender }: { onApprovalComplete: () => void; beforeApprove?: () => Promise<void>; spender?: string }) => {
         m.beforeApprove = beforeApprove;
+        m.approvalSpender = spender;
         return <button type="button" onClick={onApprovalComplete}>approve the bond</button>;
     },
 }));
 
 import SignPage from "@/app/(app)/sign/page";
+import { RETIRED_VERIFIER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { orderLinkText, prepareOrder, resetSealedOrderRoutes, signReplyKey, unopenedSealedLine } from "@/lib/data/handoff/sealedOrders";
@@ -256,6 +264,8 @@ beforeEach(() => {
     m.marginText = null;
     m.registryRows = [];
     m.path = { status: "present", value: "direct" };
+    m.signedFor = { status: "absent" };
+    m.approvalSpender = undefined;
     m.binding = { ok: true };
     m.bindingReads = [];
     m.designRefusal = undefined;
@@ -630,6 +640,17 @@ describe("/sign — the path of the commitment, before the counter-signature", (
         fireEvent.click(screen.getByRole("button", { name: "approve the bond" }));
         // No relay in use: no counter-signature is offered.
         expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
+    });
+
+    it("a commitment signed for a verifier the deployment replaced names that verifier, and the bond is approved to it", async () => {
+        m.path = { status: "present", value: "batch" };
+        m.signedFor = { status: "present", value: { path: "batch", contract: RETIRED_VERIFIER } };
+        vi.stubEnv("NEXT_PUBLIC_RETIRED_BATCH_VERIFIERS", RETIRED_VERIFIER);
+        await open();
+        expect(screen.getByTestId("sign-path").textContent).toBe(`Signed for the batch path: the batch verifier at ${RETIRED_VERIFIER}. Your signature is made for the same contract, and your bond is approved to it. This deployment has replaced that verifier with 0x2222222222222222222222222222222222222222. You and the other party choose where this order is signed: counter-sign it here, or ask for it to be signed again for the new verifier.`);
+        expect(screen.getByRole("button", { name: "approve the bond" })).toBeTruthy();
+        expect(m.approvalSpender).toBe(RETIRED_VERIFIER);
+        vi.unstubAllEnvs();
     });
 
     it("while the path is read: a loading line, and no approval and no act", async () => {

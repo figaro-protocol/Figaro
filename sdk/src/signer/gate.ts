@@ -323,7 +323,9 @@ export function evaluateTransaction(
         if (data.length < 10 + 128) return refuse("approve calldata is truncated");
         const spender = (`0x${data.slice(10 + 24, 10 + 64)}`) as Address;
         const amount = BigInt(`0x${data.slice(10 + 64, 10 + 128)}`);
-        if (!policy.contracts[spender]) {
+        // A further order of a process a replaced verifier holds bonds
+        // there, so its bond is approved to that verifier.
+        if (!policy.contracts[spender] && !(policy.retiredBatchVerifiers?.includes(spender.toLowerCase() as Address) ?? false)) {
             return refuse(`approve spender ${spender} is not an allowlisted contract`);
         }
         tokenRisk = amount;

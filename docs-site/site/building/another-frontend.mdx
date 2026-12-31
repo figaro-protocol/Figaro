@@ -29,7 +29,7 @@ A member is surfaced while its stake in `MembersRegistry` is live; a request to 
 
 ## Read both paths
 
-A trade made through `FigaroBatchVerifier` never appears in `FigaroCore`'s storage, and the verifier emits the Core's own events under its own address. A reader that folds only one contract's events misses the other path's trade ([Scaling](/protocol/scaling/#the-two-paths-share-no-state)).
+A trade made through `FigaroBatchVerifier` never appears in `FigaroCore`'s storage, and the verifier emits the Core's own events under its own address. A deployment that replaced its batch verifier names the earlier ones in its record (`retiredBatchVerifiers`), and each still holds the processes committed through it. A reader that folds only one contract's events misses the other path's trade, and one that reads only the live verifier misses those processes ([Scaling](/protocol/scaling/#the-two-paths-share-no-state)).
 
 ## A fee is the tool's own
 

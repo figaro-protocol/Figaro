@@ -371,6 +371,9 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         /** The relays this process's acts can go to, checked against the
          *  chain; read only for a process on the batch path. */
         relays,
+        /** The verifier that holds a batched process: the live one, or one
+         *  the deployment replaced. Null on the direct path or while unread. */
+        batchHolder: holder,
         relayReceipt,
         processModel,
         processModelRead,

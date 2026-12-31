@@ -123,7 +123,7 @@ export function useCommitActReads(
     };
 
     return {
-        pathRead, orderPath, onBatchPath, relays, relay, pathReady,
+        pathRead, orderPath, orderContract, onBatchPath, relays, relay, pathReady,
         bond, isApproving, approvalOwed, beforeBroadcast,
         chainTime, expired, offered, gasCall,
     };

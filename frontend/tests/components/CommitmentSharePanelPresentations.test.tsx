@@ -22,10 +22,10 @@ import { CHAIN_ID, CORE, TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-// The path the order was signed for, read from its signature: the direct path.
+// The contract the order was signed for, read from its signature: FigaroCore, on the direct path.
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
-    usePayloadPath: () => ({ status: "present", value: "direct" }),
+    usePayloadContract: () => ({ status: "present", value: { path: "direct", contract: CORE } }),
 }));
 const shareCalls: Array<{ payload: CommitmentPayload }> = [];
 vi.mock("@/lib/checkout/orderSignedAndShared", () => ({

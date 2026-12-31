@@ -95,6 +95,13 @@ describe("a process on a verifier the deployment replaced", () => {
         expect(batchVerifiersOf({ retiredBatchVerifiers: [RETIRED_VERIFIER] })).toEqual([RETIRED_VERIFIER]);
         expect(batchVerifiersOf({})).toEqual([]);
     });
+
+    it("a list edited by hand names no verifier where an entry is no address, or the list is no list", () => {
+        const record = (retiredBatchVerifiers: unknown) => ({ batchVerifier: VERIFIER, retiredBatchVerifiers }) as Parameters<typeof batchVerifiersOf>[0];
+        expect(batchVerifiersOf(record(["0x12", RETIRED_VERIFIER, 7, null]))).toEqual([VERIFIER, RETIRED_VERIFIER]);
+        expect(batchVerifiersOf(record(RETIRED_VERIFIER))).toEqual([VERIFIER]);
+        expect(batchVerifiersOf(record({ 0: RETIRED_VERIFIER }))).toEqual([VERIFIER]);
+    });
 });
 
 describe("fetchRunningTotal reads a process on either path", () => {

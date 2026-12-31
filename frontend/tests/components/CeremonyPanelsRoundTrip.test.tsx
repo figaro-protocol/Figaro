@@ -47,6 +47,7 @@ import { contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { MEMBER_ACCOUNTS } from "../support/signedSealingKey";
+import { RETIRED_VERIFIER } from "../support/parties";
 
 let contentKey: string;
 let addressKey: string;
@@ -165,6 +166,26 @@ describe("the two panels on an order of the batch path", () => {
         expect(screen.queryByTestId("interaction-address-name")).toBeNull();
         expect(screen.getByTestId("interaction-address-batch-path").textContent).toMatch(/batch path.*no send is offered/i);
         expect(ceremony.filed).toHaveLength(0);
+    });
+
+    it("an order a replaced verifier holds: the two parties' messages are signed and read under that verifier", async () => {
+        const order = freshOrder();
+        const held = { processId: "0xab", orderHash: order, clauseKey: addressKey, buyer: BUYER, seller: SELLER, path: "batch" as const };
+        connect(SELLER_ACCOUNT);
+        render(<AddressDetailPanel {...held} contract={RETIRED_VERIFIER} />);
+        await request("interaction-address-request", /waiting for the buyer/i);
+
+        // Read under the live verifier's domain, the seller's request verifies under no key: the buyer still waits.
+        connect(BUYER_ACCOUNT);
+        const live = render(<AddressDetailPanel {...held} />);
+        await screen.findByTestId("interaction-address-batch-path");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(screen.queryByTestId("interaction-address-waiting")).not.toBeNull();
+        live.unmount();
+
+        // Read under the verifier that holds the order, it is the seller's.
+        render(<AddressDetailPanel {...held} contract={RETIRED_VERIFIER} />);
+        await waitFor(() => expect(screen.queryByTestId("interaction-address-waiting")).toBeNull(), { timeout: 5000 });
     });
 
     it("the buyer asks, and the seller's content panel offers no file to deliver and states why", async () => {

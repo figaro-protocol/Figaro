@@ -17,6 +17,7 @@ One file per network, named `<chainId>.json`, in the same shape
   "keyRegistry": "0x...",
   "membersRegistry": "0x...",
   "batchVerifier": "0x...",
+  "retiredBatchVerifiers": ["0x..."],
   "programVKey": "0x...",
   "deploymentBlock": 0,
   "releaseCommit": "<full sha>"
@@ -26,6 +27,12 @@ One file per network, named `<chainId>.json`, in the same shape
 `chainId` and `figaroCore` together are the deployment's identity: the pair
 every EIP-712 domain of the deployment is bound to, and the pair a link to the
 site names (`chainID`, `coreAddress`).
+
+`retiredBatchVerifiers` lists each batch verifier this deployment replaced.
+A replaced verifier still holds the processes committed through it, so the
+site and the SDK read it and sign a resolve, an attestation or a further
+order of such a process for it. No process begins on one. The key is absent
+where no verifier was replaced (`docs/SCALING_STRATEGY.md`).
 
 `programVKey` is the guest fingerprint the batch verifier pins, read back
 from the chain at deploy. A relay's guest must hash to exactly this value or

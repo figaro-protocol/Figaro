@@ -38,6 +38,11 @@ export interface InteractionSurfaceProps {
      *  no send for an order on the batch path, which the coordinator does
      *  not know; requesting and receiving stay. */
     path?: ResolutionUniverse;
+    /** The contract that holds the order, where the page read it: on the
+     *  batch path the live verifier or one the deployment replaced. A
+     *  ceremony's messages are signed under its domain; absent reads as the
+     *  path's own contract. */
+    contract?: `0x${string}`;
 }
 
 // The tenants. An interaction standard gains a surface in this frontend by

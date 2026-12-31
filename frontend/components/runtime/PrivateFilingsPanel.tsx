@@ -48,6 +48,9 @@ interface Props {
     /** The path the order is on: its messages are signed under that path's
      *  contract. */
     path?: ResolutionUniverse;
+    /** The contract that holds the order, where the page read it (a verifier
+     *  the deployment replaced, for an order it holds). */
+    contract?: `0x${string}`;
     buyer: `0x${string}`;
     seller: `0x${string}`;
     /** The process's attestations, as the order page reads them. */
@@ -66,7 +69,7 @@ const expectedAnchor = (received: ReceivedPrivateFilings, _blobB64: string, send
     privateFilingAnchors(received, sender);
 
 // lint-allow-duplicate-symbol: the panel that sends and receives an order's PrivateFiling entries
-export function PrivateFilingsPanel({ orderHash, path, buyer, seller, attestations, onKept }: Props) {
+export function PrivateFilingsPanel({ orderHash, path, contract, buyer, seller, attestations, onKept }: Props) {
     const { address } = useAccount();
     const holder = useWitnessHolder();
     const [sent, setSent] = useState<number | null>(null);
@@ -75,7 +78,7 @@ export function PrivateFilingsPanel({ orderHash, path, buyer, seller, attestatio
     const {
         role, counterparty, channel, peerPubKey, requested, requestedHere, received, anchoredEach, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<ReceivedPrivateFilings>({
-        ceremonyId: filingsCeremonyId(orderHash), orderHash, path, buyer, seller,
+        ceremonyId: filingsCeremonyId(orderHash), orderHash, path, contract, buyer, seller,
         decryptBlob: decryptPrivateFilings, expectedAnchor, request: requestPrivateFilings, requestLabels: REQUEST_LABELS,
     });
 
