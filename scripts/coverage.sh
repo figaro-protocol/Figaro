@@ -15,7 +15,7 @@ cd "$(dirname "$0")"
 # Five gas-anchor tests are excluded: their assertions are calibrated for
 # non-instrumented bytecode, and coverage's shadow counters raise per-call gas.
 # test_Gas_resolveExecutionMarginal (GasCeilingTest) checks the warm resolve-loop
-# marginal stays below RESOLVE_GAS_PER_ORDER (23,000); instrumentation pushes it
+# marginal stays below RESOLVE_GAS_PER_ORDER (30,000); instrumentation pushes it
 # past that anchor. test_Gas_subOrderCommit (GasCeilingTest) holds a sub-order's
 # commit in a band around the optimized build's gas. test_Gas_settleStreamCommit,
 # test_Gas_settleStreamResolution and test_Gas_settleStreamWord (the batch
