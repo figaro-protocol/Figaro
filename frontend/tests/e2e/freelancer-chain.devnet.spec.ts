@@ -83,6 +83,14 @@ const CHAIN_SELLERS: Array<{ index: number; label: string; item: string; price: 
 type ChainSeller = (typeof CHAIN_SELLERS)[number] & { address: Hex };
 type ListedToken = { address: Hex; symbol: string };
 
+/** The reference's slug, and the three freelancers with their wallets. */
+async function chainScenario(): Promise<{ slug: string; sellers: ChainSeller[] }> {
+    return {
+        slug: await findFreelancerChainProcessDesign(),
+        sellers: CHAIN_SELLERS.map((s) => ({ ...s, address: ANVIL_ACCOUNTS[s.index] as Hex })),
+    };
+}
+
 /** Seed the three freelancers (unconditional re-assert): each catalog item
  *  is priced in the token `listsIn` names for that seller (its profile's
  *  default), every seller accepts every token in `accepted`, and the lead's
@@ -111,7 +119,6 @@ async function seedChainSellers(
                 category: 'digital',
                 image: '🎨',
             },
-            symbol: own.symbol,
             bindingId: `chain-${s.label}`,
             processDesignHash,
             coSellerBindings: s.label === 'lead'
@@ -133,11 +140,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
     test('client signs, freelancers bond and deliver, one resolve pays the chain', async ({ page }) => {
         const { token } = coreTokenBalances();
 
-        const slug = await findFreelancerChainProcessDesign();
-        const sellers = CHAIN_SELLERS.map((s) => ({
-            ...s,
-            address: ANVIL_ACCOUNTS[s.index] as Hex,
-        }));
+        const { slug, sellers } = await chainScenario();
         const lead = sellers[0];
 
         // ── SEED the three freelancers, every catalog in MOCK. ──
@@ -276,11 +279,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const { router: venue } = await swapCoordinatorStated();
         const publicClient = localPublicClient();
 
-        const slug = await findFreelancerChainProcessDesign();
-        const sellers = CHAIN_SELLERS.map((s) => ({
-            ...s,
-            address: ANVIL_ACCOUNTS[s.index] as Hex,
-        }));
+        const { slug, sellers } = await chainScenario();
         const [lead, c1, c2] = sellers;
 
         // ── SEED: contributor-1 denominates its catalog in MPMT; the lead and

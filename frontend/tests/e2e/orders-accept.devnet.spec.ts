@@ -75,7 +75,6 @@ async function ensurePosSeller(): Promise<Hex> {
             category: 'retail',
             image: '🧾',
         },
-        symbol: 'MOCK',
         bindingId: 'pos-reference',
         processDesignHash,
     }, "the POS seller's pinned profile carries the pos binding");

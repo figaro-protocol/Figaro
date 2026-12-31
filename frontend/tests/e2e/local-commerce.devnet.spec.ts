@@ -83,11 +83,11 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import fs from 'fs';
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
-    memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
+    deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
     standAtDeliveryDevice, ipfsCat,
     routeTwoLegs,
     spentAllowance, pinnedAgreement,
@@ -96,7 +96,7 @@ import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, ensureDesignBound, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, ensureDesignBound, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -181,7 +181,6 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    the shape; a re-run adopts the anchored one (content-addressed,
         //    first-write-wins — the mainnet ensure-exists semantics). ──
         const deliverySlug = await ensureDeliveryProcessDesign(page);
-        const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
 
         // The registry explorer carries it — author → pin → anchor → visible.
         await page.goto('/registries?family=process-designs&e2e=devnet', { waitUntil: 'domcontentloaded' });
@@ -191,24 +190,9 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    courier through the seller-edit surface; the courier pins the
         //    process design it participates in. Both verified out-of-band from the
         //    registry events + IPFS. ──
-        const merchantConformant = async (): Promise<boolean> => {
-            const bindings = await memberProfileBindings(MERCHANT);
-            const binding = bindings.find((b) => isBindingOf(b, deliveryHash));
-            return designates(binding, COURIER_CLAUSE, COURIER);
-        };
-        if (!(await merchantConformant())) {
-            await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-process-design-row-${deliverySlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
-            const coSellers = page.getByTestId(`seller-process-design-co-sellers-${deliverySlug}`);
-            await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-            await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
-            await page.getByRole('button', { name: 'Save changes' }).click();
-        }
-        await expect.poll(merchantConformant, {
-            timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
-        }).toBe(true);
+        await ensureDesignBound(
+            page, MERCHANT, deliverySlug, "the merchant's re-pinned profile carries the binding + courier designation", { [COURIER_CLAUSE]: [COURIER] },
+        );
         await ensureDesignBound(page, COURIER, deliverySlug, "the courier's re-pinned profile carries the binding");
 
         // ── BASELINES for every party, before any bond moves. ──
@@ -227,7 +211,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect(
             page.getByTestId('method-static'),
             "one binding → the method line names the merchant's delivery process design",
-        ).toHaveAttribute('data-method', deliverySlug!, { timeout: 30000 });
+        ).toHaveAttribute('data-method', deliverySlug, { timeout: 30000 });
         await expect(contributorBreakdown(page), 'checkout shows the two-contributor P&L')
             .toBeVisible({ timeout: 30000 });
         await expect(page.getByTestId('cart-kit-total'), 'item 1 + delivery 1').toHaveText(/^2(\.0*)?$/, { timeout: 15000 });

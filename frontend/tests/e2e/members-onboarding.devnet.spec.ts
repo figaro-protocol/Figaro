@@ -38,9 +38,9 @@
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server.
  */
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, designerPinnedToken, uncheckAll, advanceToReview, fetchPinnedJson } from "./devnet-helpers";
+import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, designerPinnedToken, uncheckAll, advanceToReview, fetchPinnedJson, waitForMembersReady, draftCarries, boundDesignBoxes, wizardNext } from "./devnet-helpers";
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -58,38 +58,8 @@ const SELLER = {
     product: { name: "Sourdough loaf", price: "1" },
 };
 
-async function waitForMembersReady(page: import("@playwright/test").Page) {
-    // /members/manage redirects an UNREGISTERED wallet straight to the
-    // Identity step; a registered wallet renders the dashboard.
-    await page.waitForFunction(
-        () => {
-            const bodyText = document.body.textContent || "";
-            return bodyText.includes("View public profile")
-                || window.location.pathname.startsWith("/members/identity");
-        },
-        null,
-        { timeout: 60_000 },
-    );
-}
-
 /** Walk the registration wizard as the member's wallet and register
  *  on-chain, binding EXACTLY the given process design. */
-/** The wizard writes its draft to wallet-scoped localStorage in an effect after
- *  paint; a person cannot reload faster than that, but a spec can. Wait for the
- *  draft to carry `needle` before reloading, so the reload measures persistence
- *  and not the race. */
-async function draftCarries(page: Page, needle: string): Promise<void> {
-    await expect
-        .poll(
-            () => page.evaluate(
-                (n: string) => Object.keys(window.localStorage).some((k) => (window.localStorage.getItem(k) ?? "").includes(n)),
-                needle,
-            ),
-            { timeout: 15_000, message: `the wizard draft carries ${needle}` },
-        )
-        .toBe(true);
-}
-
 async function onboardViaWizard(
     page: import("@playwright/test").Page,
     processDesign: DiscoveredProcessDesign,
@@ -113,8 +83,7 @@ async function onboardViaWizard(
     // (swap-funded-checkout orders from this seller). Default stays MOCK.
     await page.getByRole("button", { name: /\+ MPMT$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
+    await wizardNext(page, 'processes');
 
     // The draft is the seller's work: a reload must not cost them it. Reload
     // here, walk Back, and read the identity fields off the restored form.
@@ -129,8 +98,7 @@ async function onboardViaWizard(
     // grain on persist (the SDK's `clampPublicGeohash`), so the restored value is the
     // clamped one, never the door-grade string that was typed.
     await expect(page.locator("#profile-geohash")).toHaveValue(clampPublicGeohash(SELLER.geohash));
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
+    await wizardNext(page, 'processes');
 
     // Process designs come BEFORE the catalog: the bindings decide which clauses
     // the seller's trades carry, and those clauses decide which item fields
@@ -153,12 +121,10 @@ async function onboardViaWizard(
     // A process design with no pin carries no such note.
     const open = (await discoverAnchoredProcessDesigns()).find((a) => designerPinnedToken(a) === undefined);
     if (open) await expect(page.getByTestId(`seller-process-design-pinned-token-${open.slug}`)).toHaveCount(0);
-    const checkedBoxes = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-    await uncheckAll(checkedBoxes);
+    await uncheckAll(boundDesignBoxes(page));
     // The seller side is optional: Next with nothing selected moves on to
     // the buyer step, and Back returns here to bind.
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
+    await wizardNext(page, 'buyer');
     await page.goBack({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/members\/processes/);
     await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
@@ -190,8 +156,7 @@ async function onboardViaWizard(
         page.getByTestId(`seller-process-design-row-${slug}`).locator('input[type="checkbox"]').first(),
     ).toBeChecked({ timeout: 30_000 });
 
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
+    await wizardNext(page, 'buyer');
 
     // Buy through: subscribe a process design the wallet buys through. Subscribing is
     // the buying posture's verb (a profile declaration), distinct from the
@@ -202,8 +167,7 @@ async function onboardViaWizard(
     if (!(await buyerCheckbox.isChecked())) {
         await buyerCheckbox.check();
     }
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/catalog/);
+    await wizardNext(page, 'catalog');
 
     // Catalog: one product. The clauses on an item derive from the
     // process designs bound on the Sell through step, so a member who binds none sees none.

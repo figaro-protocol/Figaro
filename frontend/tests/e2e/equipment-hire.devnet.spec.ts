@@ -79,7 +79,6 @@ async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Prom
             price: '1',
             category: 'equipment',
         },
-        symbol: 'MOCK',
         bindingId: 'equipment-hire-reference',
         processDesignHash,
         extra: {

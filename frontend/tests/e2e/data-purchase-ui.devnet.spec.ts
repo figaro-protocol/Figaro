@@ -37,7 +37,7 @@ import {
     referenceProcessDesignSlug, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
     uncheckAll,
     advanceToReview,
-    latestMemberProfile, anchoredProcessDesign, pinnedCatalogOf,
+    latestMemberProfile, anchoredProcessDesign, pinnedCatalogOf, wizardNext, sellerProcessDesignRows, boundDesignBoxes, checkDesignRow, publishProfile,
 } from './devnet-helpers';
 import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptCommitted } from './devnet-steps';
 
@@ -137,22 +137,14 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     // optional-ui: the quick-add renders only while MOCK is not yet an accepted token
     if (await addMock.isVisible().catch(() => false)) await addMock.click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
+    await wizardNext(page, 'processes');
 
     // Sell through: bind EXACTLY the survey (the member sells surveys) and the
     // data-stream reference (how its data is delivered).
-    const sellRows = page.locator('[data-testid^="seller-process-design-row-"]');
-    await sellRows.first().waitFor({ state: 'visible', timeout: 30000 });
-    const checkedSell = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-    await uncheckAll(checkedSell);
-    for (const slug of [surveySlug, streamSlug]) {
-        const row = page.getByTestId(`seller-process-design-row-${slug}`);
-        await row.waitFor({ state: 'visible', timeout: 30000 });
-        await row.locator('input[type="checkbox"]').first().check();
-    }
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
+    await sellerProcessDesignRows(page).first().waitFor({ state: 'visible', timeout: 30000 });
+    await uncheckAll(boundDesignBoxes(page));
+    for (const slug of [surveySlug, streamSlug]) await checkDesignRow(page, slug);
+    await wizardNext(page, 'buyer');
 
     // Buy through: subscribe EXACTLY the survey (the member also buys them).
     const buyRows = page.locator('[data-testid^="buyer-process-design-row-"]');
@@ -160,8 +152,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     const checkedBuy = page.locator('[data-testid^="buyer-process-design-row-"] input[type="checkbox"]:checked');
     await uncheckAll(checkedBuy);
     await page.getByTestId(`buyer-process-design-row-${surveySlug}`).locator('input[type="checkbox"]').first().check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/catalog/);
+    await wizardNext(page, 'catalog');
 
     // Catalog: one data product per posture; the license terms, which say what
     // each sells, are authored on the item.
@@ -184,8 +175,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
         await page.getByTestId(`${license}-redistribution-${product.license.redistribution}`).check();
     }
     await advanceToReview(page);
-    await page.getByTestId('review-confirm-publish').click();
-    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
+    await publishProfile(page);
 }
 
 /** The data-selling member, published as this spec needs it. A member

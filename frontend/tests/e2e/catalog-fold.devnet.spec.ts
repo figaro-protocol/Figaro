@@ -45,7 +45,7 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, onboardSeller, registryClause, publishSingleOrderDesign, pinnedAgreement } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, onboardSeller, registryClause, publishSingleOrderDesign, pinnedAgreement, fillBoxedItem } from './devnet-helpers';
 import { committedOrders, tradeBalances, openAuditEvidence, verifyAgreementOnAudit, acceptCommitted, placeSealedOrder } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -103,11 +103,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
             geohash: '9q8yyk8yu',
             slugs: [slug],
             product: { name: 'Boxed good', price: '1' },
-            onCatalog: async () => {
-                for (const [field, value] of Object.entries({ mass: MASS_G, volume: VOLUME_ML, length: LENGTH_MM, width: WIDTH_MM, height: HEIGHT_MM })) {
-                    await page.locator(`[id^="item-"][id$="-${field}"]`).first().fill(String(value));
-                }
-            },
+            onCatalog: () => fillBoxedItem(page, { mass: MASS_G, volume: VOLUME_ML, length: LENGTH_MM, width: WIDTH_MM, height: HEIGHT_MM }),
         });
 
         // ── COMMIT: the buyer orders the boxed good; at checkout the FOLD sums

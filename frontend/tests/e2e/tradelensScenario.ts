@@ -196,7 +196,6 @@ export async function seedTradelensSellers(slug: string): Promise<void> {
             image: '🚢',
             ...(itemProps ?? {}),
         },
-        symbol: 'MOCK',
         bindingId: `tradelens-${who.address.slice(2, 8).toLowerCase()}`,
         processDesignHash,
         coSellerBindings,

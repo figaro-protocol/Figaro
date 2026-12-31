@@ -57,7 +57,7 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign, pinnedAgreement } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign, pinnedAgreement, fillBoxedItem } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -316,13 +316,7 @@ const RUNGS: ClauseRung[] = [
         // The divisor is PROFILE-SOURCED master data — authored in the generic
         // profile clause-values clause (spec-driven, from the live registry).
         profile: async (page) => page.getByTestId(`profile-clause-${keyOf('figaro-dimweight')}-divisor`).fill('5000'),
-        catalog: async (page) => {
-            await page.locator('[id^="item-"][id$="-mass"]').first().fill('500');
-            await page.locator('[id^="item-"][id$="-volume"]').first().fill('1000');
-            await page.locator('[id^="item-"][id$="-length"]').first().fill('300');
-            await page.locator('[id^="item-"][id$="-width"]').first().fill('200');
-            await page.locator('[id^="item-"][id$="-height"]').first().fill('150');
-        },
+        catalog: (page) => fillBoxedItem(page, { mass: 500, volume: 1000, length: 300, width: 200, height: 150 }),
         auditTexts: ['Dimensional weight', '1800'],
         leaf: (data) => {
             expect(data.billedMassGrams).toBe(1800);

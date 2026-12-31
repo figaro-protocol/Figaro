@@ -7,7 +7,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { formatEther, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import { buildCommitment, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, generateSalt, hashClauseData } from '@figaro-protocol/sdk';
+import { buildCommitment, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, generateSalt, hashClauseData, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import {
     fillPricedLines, planProcessOrders, readUtilityTokenPin, reconstructOrdersFromProcessDesign,
@@ -20,7 +20,7 @@ import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, fillDeliveryCheckout, seedAgreementLocator, spentAllowance, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
     memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
-    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents,
+    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents, checkDesignRow, fillCoSellers, isRegisteredMember, membersRegistryAddress,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { gotoAsWallet, newWalletPage } from './devnet-multi-test';
@@ -923,19 +923,29 @@ export async function verifyAgreementOnAudit(
     ).toHaveText(/Matches expected hash/, { timeout: 15000 });
 }
 
-/** `member`'s published profile binds the design `slug`: its editor adds the binding when it is not there. */
-export async function ensureDesignBound(page: Page, member: Hex, slug: string, lands = "the member's binding lands"): Promise<Hex> {
+/** `member`'s published profile binds the design `slug`, and designates `coSellers` in it where named (as `fillCoSellers` takes them): its editor adds the binding when it is not there. */
+export async function ensureDesignBound(page: Page, member: Hex, slug: string, lands = "the member's binding lands", coSellers: Record<Hex, readonly Hex[]> = {}): Promise<Hex> {
     const hash = await anchoredProcessDesignHash(slug);
-    const bound = () => profileBinds(member, hash);
+    const bound = async () => {
+        const binding = (await memberProfileBindings(member)).find((b) => isBindingOf(b, hash));
+        return !!binding && Object.entries(coSellers).every(([clauseKey, addresses]) => addresses.every((address) => designates(binding, clauseKey, address)));
+    };
     if (!(await bound())) {
         await gotoAsWallet(page, member, '/members/edit/processes?e2e=devnet');
-        const row = page.getByTestId(`seller-process-design-row-${slug}`);
-        await row.waitFor({ state: 'visible', timeout: 30000 });
-        await row.locator('input[type="checkbox"]').first().check();
+        await checkDesignRow(page, slug);
+        if (Object.keys(coSellers).length > 0) await fillCoSellers(page, slug, coSellers);
         await page.getByRole('button', { name: 'Save changes' }).click();
     }
     await expect.poll(bound, { timeout: 60000, message: lands }).toBe(true);
     return hash;
+}
+
+/** `member` holds a live registration: with none, it registers under a profile of `profile`'s name and specialty, and locks the deposit. */
+export async function ensureRegisteredMember(member: PrivateKeyAccount, profile: { name: string; specialty: string }): Promise<void> {
+    if (await isRegisteredMember(member.address)) return;
+    const registry = membersRegistryAddress();
+    const { uri } = await pinJSONToIPFS({ subjectAddress: member.address, ...profile });
+    await sendAs(member, { address: registry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, await registrationDeposit(registry));
 }
 
 /** The delivery design exists, authored when the chain holds none, and `merchant`'s published profile binds it. */
@@ -1060,19 +1070,19 @@ export async function chooseMethod(page: Page, slug: string): Promise<string | n
 
 /**
  * A seller registered with a catalog of one item, paid in the local chain's
- * token, its profile binding the design `processDesignHash` and the
- * co-sellers `coSellerBindings` names, none by default. Returns the address
- * of the catalog it pinned.
+ * token, its profile binding the design `processDesignHash`, the co-sellers
+ * `coSellerBindings` names, none by default, and the `paths` it accepts
+ * orders on, the direct one alone by default. Returns the address of the
+ * catalog it pinned.
  */
 export async function seedOneItemSeller(walletKey: Hex, listing: {
     name: string;
     description: string;
     item: { id: string; name: string; description: string; price: string; category: string; image?: string };
-    /** The symbol the profile states for the token. */
-    symbol: string;
     bindingId: string;
     processDesignHash: Hex;
     coSellerBindings?: Array<{ clauseKey: string; addresses: string[] }>;
+    paths?: Array<'direct' | 'batch'>;
     extra?: Partial<SeedMemberProfile>;
 }): Promise<string> {
     const token = readLocalDeploymentConfig().tokenAddress as Hex;
@@ -1089,9 +1099,12 @@ export async function seedOneItemSeller(walletKey: Hex, listing: {
             name: listing.name,
             description: listing.description,
             catalogURI,
-            acceptedTokens: [{ address: token, symbol: listing.symbol, chainId: LOCAL_ANVIL.id }],
+            acceptedTokens: [{ address: token, symbol: await tokenSymbol(token), chainId: LOCAL_ANVIL.id }],
             defaultTokenAddress: token,
-            processDesignBindings: [{ bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash, coSellerBindings: listing.coSellerBindings ?? [] }],
+            processDesignBindings: [{
+                bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash,
+                coSellerBindings: listing.coSellerBindings ?? [], paths: listing.paths,
+            }],
             ...listing.extra,
         },
     });
@@ -1120,7 +1133,6 @@ export async function seedCourier(walletKey: Hex, name: string, price: string, p
         name,
         description: 'Courier seeded for the market-formation specs',
         item: { id: `race-delivery-${tag}`, name: 'Raced delivery', description: `Posted delivery rate (${price} MOCK)`, price, category: 'delivery', image: '🚲' },
-        symbol: 'MOCK',
         bindingId: `race-binding-${tag}`,
         processDesignHash,
         extra,
@@ -1130,8 +1142,7 @@ export async function seedCourier(walletKey: Hex, name: string, price: string, p
 /**
  * A spec's own buyer and seller, from its two keys: funded, and signed for in
  * `page`'s browser with the buyer as the default account. The seller lists
- * one digital item, accepts the local chain's token under the symbol the
- * token states, and binds the seeded single-order process design; its pinned
+ * one digital item, accepts the local chain's token, and binds the seeded single-order process design; its pinned
  * profile is read back to hold that binding.
  */
 export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; seller: Hex }, listing: {
@@ -1155,7 +1166,6 @@ export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; selle
         name: listing.sellerName,
         description: `seeded by ${listing.seededBy}`,
         item: { ...listing.item, category: 'digital' },
-        symbol: await tokenSymbol(readLocalDeploymentConfig().tokenAddress as Hex),
         bindingId: listing.bindingId,
         processDesignHash,
     });

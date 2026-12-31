@@ -61,10 +61,10 @@ import {
 } from '@figaro-protocol/sdk';
 import { prepareAttestationContent } from '@figaro-protocol/sdk/agent';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { chainProfileReader, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug, isRegisteredMember, registrationDeposit } from './devnet-helpers';
+import { chainProfileReader, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug, isRegisteredMember } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { sendAs, attestDirect, commitDesignOrder, fundDevnetWallets, committedClause, landedAttestation } from './devnet-steps';
+import { sendAs, attestDirect, commitDesignOrder, fundDevnetWallets, committedClause, landedAttestation, ensureRegisteredMember } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets (indices 36/37 — see the wallet-allocation
@@ -126,14 +126,9 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
         // ── LIVE STAKES: both members hold an un-withdrawn MembersRegistry
         //    deposit (registered if absent, idempotent), asserted from the
         //    chain's own registered() view. ──
-        const ensureRegistered = async (member: typeof memberA, profile: { name: string; specialty: string }) => {
-            if (await isRegisteredMember(member.address)) return;
-            const { uri } = await pinJSONToIPFS({ subjectAddress: member.address, ...profile });
-            await sendAs(member, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, await registrationDeposit(membersRegistry));
-        };
         const profileA = { name: 'Skyline Survey Works', specialty: 'aerial survey flights' };
-        await ensureRegistered(memberA, profileA);
-        await ensureRegistered(memberB, { name: 'Confluence Data Desk', specialty: 'licensed data streams' });
+        await ensureRegisteredMember(memberA, profileA);
+        await ensureRegisteredMember(memberB, { name: 'Confluence Data Desk', specialty: 'licensed data streams' });
 
         // ── THE SELLER'S DECLARATION: A declares its own credential on its
         //    profile — the register of the institution that issued it, the

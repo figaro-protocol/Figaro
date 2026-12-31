@@ -87,25 +87,19 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             // ── BIND: the lead designates the co-seller for the sub-order; both
             //    accept both paths and name the relay. The designer holds a live
             //    member stake, which a claim needs. ──
-            const bindingOf = (who: Hex, coSellers: Hex[]) => ({
-                bindingId: `batch-process-${slug}`,
-                subjectAddress: who,
-                processDesignHash: design,
-                coSellerBindings: coSellers.length === 0 ? [] : [{ clauseKey: probeClauseKey, addresses: coSellers }],
-                paths: ['direct', 'batch'] as ('direct' | 'batch')[],
-            });
-            for (const [key, who, name, coSellers] of [
-                [LEAD_KEY, lead.address, 'Batch process lead', [coSeller.address]],
-                [CO_SELLER_KEY, coSeller.address, 'Batch process co-seller', []],
+            for (const [key, name, coSellers] of [
+                [LEAD_KEY, 'Batch process lead', [coSeller.address]],
+                [CO_SELLER_KEY, 'Batch process co-seller', []],
             ] as const) {
                 await seedOneItemSeller(key, {
                     name,
                     description: 'Seeded by batch-process.devnet.spec.ts',
                     item: { id: `batch-process-${name.split(' ').pop()}`, name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital' },
-                    symbol: 'MOCK',
                     bindingId: `batch-process-${slug}`,
                     processDesignHash: design,
-                    extra: { processDesignBindings: [bindingOf(who, [...coSellers])], services: { relay: relay.url } },
+                    coSellerBindings: coSellers.length === 0 ? [] : [{ clauseKey: probeClauseKey, addresses: [...coSellers] }],
+                    paths: ['direct', 'batch'],
+                    extra: { services: { relay: relay.url } },
                 });
             }
             await seedRegisteredMember({ walletKey: DESIGNER_KEY, profile: { name: 'Batch process designer' } });

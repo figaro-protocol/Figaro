@@ -1962,15 +1962,73 @@ export async function uncheckAll(checked: Locator): Promise<void> {
     while ((await checked.count()) > 0) await checked.first().uncheck();
 }
 
+/** From the open wizard step on to the step `step`, by its Next button; `timeout` is how long that step's page is waited for. */
+export async function wizardNext(page: Page, step: string, timeout?: number): Promise<void> {
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/members/${step}`), { timeout });
+}
+
 /** From the wizard's catalog step, through the agents and endpoints steps, to
  *  review; `timeout` is how long the review page is waited for. */
 export async function advanceToReview(page: Page, timeout = 30000): Promise<void> {
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout });
+    await wizardNext(page, 'agents');
+    await wizardNext(page, 'endpoints');
+    await wizardNext(page, 'review', timeout);
+}
+
+/** On the wizard's review step, the member publishes its profile, and the receipt says so within `timeout`. */
+export async function publishProfile(page: Page, timeout = 60000): Promise<void> {
+    await page.getByTestId('review-confirm-publish').click();
+    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout });
+}
+
+/** On the open step that binds designs, the seller checks the row of the design `slug`, which may take `patience` to show. */
+export async function checkDesignRow(page: Page, slug: string, patience = 30000): Promise<void> {
+    const row = page.getByTestId(`seller-process-design-row-${slug}`);
+    await row.waitFor({ state: 'visible', timeout: patience });
+    await row.locator('input[type="checkbox"]').first().check();
+}
+
+/** The rows of the step that binds designs whose checkbox is checked: the checkboxes. */
+export const boundDesignBoxes = (page: Page): Locator =>
+    page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
+
+/** On the open step that binds designs, the seller names its co-sellers for the design `slug`: under each clause key, the addresses in the order the sub-orders take them. */
+export async function fillCoSellers(page: Page, slug: string, coSellers: Record<Hex, readonly Hex[]>): Promise<void> {
+    const editor = page.getByTestId(`seller-process-design-co-sellers-${slug}`);
+    await editor.waitFor({ state: 'visible', timeout: 30000 });
+    for (const [clauseKey, addresses] of Object.entries(coSellers)) {
+        for (const [i, address] of addresses.entries()) {
+            // The editor opens with one address row; the next ones are added.
+            if (i > 0) await editor.getByTestId(`co-seller-${clauseKey}-add`).click();
+            await editor.getByTestId(`co-seller-${clauseKey}-input-${i}`).fill(address);
+        }
+    }
+}
+
+/** On the open catalog step, the first item's mass in grams, its volume in millilitres and its packaged sides in millimetres. */
+export async function fillBoxedItem(page: Page, box: { mass: number; volume: number; length: number; width: number; height: number }): Promise<void> {
+    for (const [field, value] of Object.entries(box)) await page.locator(`[id^="item-"][id$="-${field}"]`).first().fill(String(value));
+}
+
+/** `/members/manage` settled for the page's wallet: a registered one reads its dashboard, an unregistered one was sent to the Identity step. */
+export async function waitForMembersReady(page: Page): Promise<void> {
+    await page.waitForFunction(
+        () => (document.body.textContent || '').includes('View public profile')
+            || window.location.pathname.startsWith('/members/identity'),
+        null, { timeout: 60_000 },
+    );
+}
+
+/** The wizard writes its draft to wallet-scoped localStorage in an effect after
+ *  paint; a person cannot reload faster than that, but a spec can. Wait for the
+ *  draft to carry `needle` before reloading, so the reload measures persistence
+ *  and not the race. */
+export async function draftCarries(page: Page, needle: string): Promise<void> {
+    await expect.poll(
+        () => page.evaluate((n) => Object.keys(window.localStorage).some((k) => (window.localStorage.getItem(k) ?? '').includes(n)), needle),
+        { timeout: 15_000, message: `the wizard draft carries ${needle}` },
+    ).toBe(true);
 }
 
 /** Walk the registration wizard for a seller wallet: profile, the local token
@@ -2001,14 +2059,10 @@ export async function onboardSeller(page: Page, opts: {
     await page.getByRole('button', { name: /\+ MOCK$/ }).click();
     // The radio of the token just accepted, named by its address.
     await page.getByRole('radio', { name: new RegExp(token, 'i') }).check();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/processes/);
+    await wizardNext(page, 'processes');
 
-    await page.locator('[data-testid^="seller-process-design-row-"]').first().waitFor({ state: 'visible', timeout: 30000 });
-    if (opts.only) {
-        const bound = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-        await uncheckAll(bound);
-    }
+    await sellerProcessDesignRows(page).first().waitFor({ state: 'visible', timeout: 30000 });
+    if (opts.only) await uncheckAll(boundDesignBoxes(page));
     for (const slug of opts.slugs) {
         const row = page.getByTestId(`seller-process-design-row-${slug}`);
         await row.waitFor({ state: 'visible', timeout: 30000 });
@@ -2016,18 +2070,10 @@ export async function onboardSeller(page: Page, opts: {
         // co-seller editor's controls below it are not in that label.
         await row.getByRole('checkbox', { name: new RegExp(slug) }).check();
     }
-    if (opts.designate) {
-        const coSellers = page.getByTestId(`seller-process-design-co-sellers-${opts.slugs[0]}`);
-        await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-        await coSellers
-            .getByTestId(`co-seller-${opts.designate.clauseKey}-input-0`)
-            .fill(opts.designate.coSeller);
-    }
+    if (opts.designate) await fillCoSellers(page, opts.slugs[0], { [opts.designate.clauseKey]: [opts.designate.coSeller] });
     await opts.onProcesses?.();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/buyer/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/catalog/);
+    await wizardNext(page, 'buyer');
+    await wizardNext(page, 'catalog');
 
     const itemNames = page.locator('[id^="item-"][id$="-name"]');
     await expect(itemNames, 'the catalog step opens with one item row').toHaveCount(1);
@@ -2042,7 +2088,5 @@ export async function onboardSeller(page: Page, opts: {
     await opts.onCatalog?.();
     await advanceToReview(page);
     await expect(page.getByText(opts.name).first(), 'the review names the member').toBeVisible({ timeout: 30000 });
-    await page.getByTestId('review-confirm-publish').click();
-    await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))
-        .toBeVisible({ timeout: 60000 });
+    await publishProfile(page);
 }
