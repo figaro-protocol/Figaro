@@ -42,6 +42,27 @@ This closes the last open finding of the two agent audits of the batch path (inf
 `docs/VERIFICATION_MAP.md` § 16.1). `docs/SCALING_STRATEGY.md` § "A verifier the deployment
 replaced" describes it. Not done: a relay is bound to one verifier, so a process on a replaced
 verifier needs a relay that still runs for it, and nothing in the repository starts or lists one.
+### Standards and records: an event check, no MEV in Figaro, the two-paths model run
+
+- **Every state-changing function emits an event.** `scripts/list-functions-without-event.py` reads each
+  contract under `src/` outside the mocks and lists a state-changing function that emits none: 13
+  functions in 10 files, none listed. The EthTrust row `req-3-event-on-state-change` reads Holds.
+- **Figaro has no MEV.** A commit carries the amounts both parties signed and only the buyer resolves.
+  The MEV at a swap is the exchange's, Uniswap's, not Figaro's: the party signs the most input the swap
+  may take, and the coordinator refuses an output below the bond and returns the rest. The EthTrust row
+  `req-3-block-mev` reads N/A by design, and the threat model's rows X-2 and X-3, the site's refusal of
+  a slippage setting above 10% and the design decision on the salt say it in those terms.
+- **The two-paths model.** `formal/ResolutionUniverses.tla` was run with its shipped settings: 726,863
+  distinct states, the search complete, no error. With its one assumption set FALSE it fails the two
+  invariants its settings name. `docs/VERIFICATION_MAP.md` § 7 and § 14 record the run.
+- **The sealed exchanges.** The verification map said four weaknesses of the blind review stood open.
+  Each is answered in the code with a test, and the row names them.
+- **The swap coordinator's seller side** is tested against the real Permit2 and the real router: the
+  seller's leg funds its bond, both sides fund theirs through the Sepolia router, and a leg the seller
+  signed for the buyer's role is refused. Each of the three fails when the coordinator is made to
+  check the seller's leg under the buyer's role. Task 15's test gap for it is removed.
+- **The SDK's batch test helper** checks that a deployment and the installing of an account's code
+  succeeded, as it already did for a call.
 
 ### Order fee: the SDK and the relay refuse a DAO address that holds no code
 
@@ -70,6 +91,7 @@ a new one, which refused to start, so a working relay was stopped and not replac
 checks the batch verifier, the DAO, the list of keys, the founder and the deployment block before it
 touches anything, names what is missing and stops. A value given in the environment still stands in
 for the record's. `scripts/prover-box/test-run-sequencer.sh` holds this, and CI runs it.
+
 ### Copy check: the lines after an import with no closing mark are read
 
 `scripts/check-no-new-copies.mjs` skipped an import statement up to the line that ended it with `;` or

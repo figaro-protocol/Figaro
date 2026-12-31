@@ -171,6 +171,57 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
         coord.swapAndCommit(c, bSig, sSig, leg, _disabled());
         assertEq(buyerInput.balanceOf(buyer), inputBefore, "no token moved on a substituted route");
     }
+
+    /// @dev The seller's side: the buyer holds its own bond, the seller holds
+    ///      the input token and has approved canonical Permit2 for it, and the
+    ///      seller signs a leg over the whole route for `signedRole`.
+    function _sellerSwapsAndSignsFor(uint8 signedRole)
+        internal
+        returns (WitnessSwapAndCommitCoordinator.SwapFunding memory)
+    {
+        bond.mint(buyer, 2 * P);
+        buyerInput.mint(seller, 2 * P);
+        vm.prank(seller);
+        buyerInput.approve(PERMIT2, type(uint256).max);
+        bytes memory route = _swapData(2 * P);
+        return _signedLeg(
+            _rootCommitment().hashStruct(), signedRole, address(buyerInput), 2 * P, NONCE, route, route, SELLER_KEY
+        );
+    }
+
+    /// @notice The seller's side of the round-trip: canonical Permit2 accepts
+    ///         the seller's witness signature for its own role, pulls the
+    ///         seller's input, and the swap funds the seller's bond while the
+    ///         buyer funds its own.
+    function test_Fork_RoundTrip_RealPermit2AcceptsTheSellersWitness() public {
+        CommitmentTypes.Commitment memory c = _rootCommitment();
+        WitnessSwapAndCommitCoordinator.SwapFunding memory sellerLeg = _sellerSwapsAndSignsFor(1);
+
+        vm.prank(relayer);
+        coord.swapAndCommit(c, _sign(c, BUYER_KEY), _sign(c, SELLER_KEY), _disabled(), sellerLeg);
+
+        assertEq(bond.balanceOf(address(core)), 4 * P, "escrow holds both bonds");
+        assertEq(buyerInput.balanceOf(seller), 0, "real Permit2 pulled the seller's input");
+        assertEq(bond.balanceOf(seller), 2 * P, "the swap paid the seller's bond; what it held before is untouched");
+        assertEq(buyerInput.balanceOf(buyer), 2 * P, "the buyer's input never moved");
+        assertEq(bond.balanceOf(address(coord)), 0, "coordinator retains no bond token");
+        assertEq(buyerInput.balanceOf(address(coord)), 0, "coordinator retains no input token");
+    }
+
+    /// @notice The role is part of what the seller signs: a leg the seller
+    ///         signed for the buyer's role, presented as its own, is refused by
+    ///         canonical Permit2 before any token moves.
+    function test_Fork_RealPermit2RejectsTheSellersLegSignedForAnotherRole() public {
+        CommitmentTypes.Commitment memory c = _rootCommitment();
+        WitnessSwapAndCommitCoordinator.SwapFunding memory wrongRoleLeg = _sellerSwapsAndSignsFor(0);
+        bytes memory bSig = _sign(c, BUYER_KEY);
+        bytes memory sSig = _sign(c, SELLER_KEY);
+
+        vm.prank(relayer);
+        vm.expectRevert(abi.encodeWithSignature("InvalidSigner()"));
+        coord.swapAndCommit(c, bSig, sSig, _disabled(), wrongRoleLeg);
+        assertEq(buyerInput.balanceOf(seller), 2 * P, "no token of the seller moved");
+    }
 }
 
 /// @notice The one SwapRouter02 surface this suite composes: the exact-output
@@ -311,5 +362,42 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
         assertEq(USDC.balanceOf(address(coord)), 0, "coordinator retains no bond token");
         assertEq(WETH.balanceOf(address(coord)), 0, "coordinator retains no input token");
         assertGt(WETH.balanceOf(buyer), 1 ether - MAX_INPUT, "the unswapped input residual was refunded to the buyer");
+    }
+
+    /// @notice Both sides against the REAL venue: Permit2 pulls each party's
+    ///         WETH on its own witness signature, the deployed SwapRouter02
+    ///         delivers each bond in USDC, FigaroCore pulls both, and each
+    ///         party's unswapped input comes back to it.
+    function test_Fork_RealSepoliaSwapRouter02FundsTheSellersBondToo() public {
+        vm.prank(seller);
+        WETH.approve(PERMIT2, type(uint256).max);
+        uint256 sellerUsdcBefore = USDC.balanceOf(seller);
+        uint256 sellerWethBefore = WETH.balanceOf(seller);
+
+        CommitmentTypes.Commitment memory c = _rootCommitment();
+        bytes memory route = _swapData();
+        WitnessSwapAndCommitCoordinator.SwapFunding memory buyerLeg =
+            _signedLeg(c.hashStruct(), 0, address(WETH), MAX_INPUT, NONCE, route, route, BUYER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory sellerLeg =
+            _signedLeg(c.hashStruct(), 1, address(WETH), MAX_INPUT, NONCE, route, route, SELLER_KEY);
+
+        vm.prank(relayer);
+        coord.swapAndCommit(c, _sign(c, BUYER_KEY), _sign(c, SELLER_KEY), buyerLeg, sellerLeg);
+
+        assertEq(USDC.balanceOf(address(core)), 4 * P, "escrow holds both bonds");
+        assertEq(USDC.balanceOf(buyer), 0, "the buyer's swap delivered exactly its bond");
+        assertEq(
+            USDC.balanceOf(seller),
+            sellerUsdcBefore,
+            "the seller's swap paid its bond; what it held before is untouched"
+        );
+        assertEq(USDC.balanceOf(address(coord)), 0, "coordinator retains no bond token");
+        assertEq(WETH.balanceOf(address(coord)), 0, "coordinator retains no input token");
+        assertLt(WETH.balanceOf(seller), sellerWethBefore, "the seller's input paid for its swap");
+        assertGt(
+            WETH.balanceOf(seller),
+            sellerWethBefore - MAX_INPUT,
+            "the unswapped input residual was refunded to the seller"
+        );
     }
 }
