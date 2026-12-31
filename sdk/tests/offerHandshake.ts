@@ -9,7 +9,7 @@ import { expect } from "vitest";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { buildBuyerOffer, counterSignOffer, type OfferPolicy } from "../src/agent/originate.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
-import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
+import { COMMITMENT_TYPES, buildDomain, hashCommitmentStruct } from "../src/commitments.js";
 import type { SpecSource } from "../src/projection.js";
 import type { HydratedProcessDesign } from "../src/process.js";
 import type { Commitment } from "../src/types.js";
@@ -89,6 +89,19 @@ export const SUB_ORDER_POLICY: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue
 export const signCommitment = (wallet: WalletClient, commitment: Commitment, domain = buildDomain(CHAIN_ID, CORE)): Promise<Hex> =>
     wallet.signTypedData({ account: wallet.account!, domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment });
 
+/** `commitment` with `change` made to it, twice: one hashes above the true
+ *  struct and one below, so a check that orders the two hashes where it must
+ *  tell them apart lets one through. The salt is varied until both stand. */
+export function alteredBothWays(commitment: Commitment, change: Partial<Commitment>): Commitment[] {
+    const held = BigInt(hashCommitmentStruct(commitment));
+    const sides = new Map<boolean, Commitment>();
+    for (let n = 1n; sides.size < 2; n++) {
+        const altered = { ...commitment, ...change, salt: commitment.salt + n };
+        sides.set(BigInt(hashCommitmentStruct(altered)) > held, altered);
+    }
+    return [...sides.values()];
+}
+
 /** A process design of one agreement that composes the commerce clause and
  *  fixes none of its values: the offer's overrides give the line. */
 export const COMMERCE_DESIGN = hydrateAuthored({
@@ -153,7 +166,7 @@ export const sellerHandler: OfferHandler = (offer) => counterSignOffer(
 
 /** Asserts that both signatures of `signed` recover over its commitment: the
  *  buyer's and the seller's. */
-export async function verifies(signed: CommitmentPayload): Promise<void> {
+export async function verifies(signed: Pick<CommitmentPayload, "commitment" | "buyerSig" | "sellerSig">): Promise<void> {
     const domain = buildDomain(CHAIN_ID, CORE);
     for (const [signature, address] of [[signed.buyerSig, BUYER.address], [signed.sellerSig, SELLER.address]] as const) {
         expect(await verifyTypedData({

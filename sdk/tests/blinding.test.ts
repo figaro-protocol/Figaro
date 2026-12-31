@@ -16,6 +16,7 @@ import {
     computeCheckoutHash,
     freshBlindingHex,
     hashClauseData,
+    publicForm,
     withClauseBlinding,
     withFreshBlinding,
     validateCommitmentAgreement,
@@ -284,6 +285,13 @@ describe("a blinding value that comes from the design is never kept and never si
         expect(isBlindingValue(one)).toBe(true);
         expect(one).not.toBe(held);
         expect(one).not.toBe(two);
+    });
+
+    it("the buyer's fill leaves a withheld clause as it is: its fingerprint and no content", () => {
+        const drawn = withAgreementBlinding(instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides }), SPECS);
+        const withheld = publicForm(drawn, SPECS);
+        expect(Object.keys(clauseOf(withheld, PRIVATE_KEY))).not.toContain("data");
+        expect(withAgreementBlinding(withheld, SPECS)).toStrictEqual(withheld);
     });
 
     it("buildQuoteRequest's draft carries a value of its own, never the design's", () => {
