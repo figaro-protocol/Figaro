@@ -19,7 +19,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { publishProbeProcessDesign } from './probeProcessDesign';
-import { discoverAnchoredProcessDesigns, DESIGNER_HUB_PATH } from './devnet-helpers';
+import { DESIGNER_HUB_PATH, anchoredProcessDesign } from './devnet-helpers';
 
 
 test.describe('PublishedList fork + inspect (devnet)', () => {
@@ -36,8 +36,7 @@ test.describe('PublishedList fork + inspect (devnet)', () => {
         const { slug } = await publishProbeProcessDesign(page);
 
         // ── The publish actually anchored, read back out-of-band ─────
-        const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
-        expect(anchored, 'the published probe process design is anchored on the list of keys under the process design kind').toBe(true);
+        await anchoredProcessDesign(slug, 'the published probe process design is anchored on the list of keys under the process design kind');
 
         // ── The row appears on the designer index ────────────────────
         await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });

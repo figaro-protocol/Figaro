@@ -20,7 +20,7 @@ import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, fillDeliveryCheckout, seedAgreementLocator, spentAllowance, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
     memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
-    keyRegistryAddress, registeredKeys,
+    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { gotoAsWallet, newWalletPage } from './devnet-multi-test';
@@ -167,6 +167,13 @@ export async function resolveRootOrder(buyer: PrivateKeyAccount, processId: Hex,
     expect(resolved, 'ProcessResolved lands').toHaveLength(1);
 }
 
+/** The clause `clauseKey` as `agreement` commits it. */
+export function committedClause(agreement: Agreement, clauseKey: Hex) {
+    const entry = agreement.clauses.find((c) => c.clause.toLowerCase() === clauseKey.toLowerCase());
+    expect(entry, `the agreement commits the clause ${clauseKey}`).toBeTruthy();
+    return entry!;
+}
+
 /**
  * `who`, the order's buyer or seller as `role` says, attests the stage `stage` of the clause `clauseKey` on the
  * coordinator by a direct call, filing the fingerprint `contentRef`: the clause's committed data and its
@@ -176,13 +183,12 @@ export async function attestDirect(
     who: PrivateKeyAccount, role: 'buyer' | 'seller', order: { commitment: Commitment; agreement: Agreement },
     clauseKey: Hex, stage: number, contentRef: Hex,
 ): Promise<void> {
-    const entry = order.agreement.clauses.find((c) => c.clause.toLowerCase() === clauseKey.toLowerCase());
-    expect(entry, `the agreement commits the clause ${clauseKey}`).toBeTruthy();
-    const { proof } = buildSignedClauseInclusionProof(order.agreement, entry!.clause);
+    const entry = committedClause(order.agreement, clauseKey);
+    const { proof } = buildSignedClauseInclusionProof(order.agreement, entry.clause);
     await sendAs(who, {
         address: readLocalDeploymentConfig().attestationCoordinator as Hex, abi: ATTESTATION_COORDINATOR_ABI,
         functionName: role === 'buyer' ? 'attestAsBuyer' : 'attestAsSeller',
-        args: [order.commitment, entry!.clause as Hex, stage, hashClauseData(entry!), proof, contentRef],
+        args: [order.commitment, entry.clause as Hex, stage, hashClauseData(entry), proof, contentRef],
     });
 }
 
@@ -281,15 +287,17 @@ export async function witnessAgreement(page: Page, wallets: Hex[], checkoutHash:
     await seedAgreementLocator(page, wallets, checkoutHash, uri);
 }
 
-/** Every order `buyer` committed on the Core, read from the chain. */
-export const committedOrders = (buyer: Hex) => localPublicClient().getContractEvents({
-    address: readLocalDeploymentConfig().figaroCore as Hex, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer }, fromBlock: 0n,
-});
+/** Every order `buyer` committed on the Core (or as `emitters` log them: the batch verifier, on the batch path), read from the chain. */
+export const committedOrders = (buyer: Hex, emitters: Hex | Hex[] = readLocalDeploymentConfig().figaroCore as Hex) =>
+    scanContractEvents(localPublicClient(), { address: emitters, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer } });
 
-/** Every process `buyer` resolved on the Core, read from the chain. */
-export const resolvedProcesses = (buyer: Hex) => localPublicClient().getContractEvents({
-    address: readLocalDeploymentConfig().figaroCore as Hex, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer }, fromBlock: 0n,
-});
+/** Every process `buyer` resolved, read from the chain; `emitters` as `committedOrders` takes them. */
+export const resolvedProcesses = (buyer: Hex, emitters: Hex | Hex[] = readLocalDeploymentConfig().figaroCore as Hex) =>
+    scanContractEvents(localPublicClient(), { address: emitters, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer } });
+
+/** Every resolution of the process `processId` that `emitter` logged, read from the chain. */
+export const resolutionsOf = (processId: Hex, emitter: Hex) =>
+    scanContractEvents(localPublicClient(), { address: emitter, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId } });
 
 /**
  * Every attestation the coordinator (or `emitter`, the batch verifier on the
@@ -302,11 +310,20 @@ export const attestations = (
     address: emitter, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', args, fromBlock: 0n,
 });
 
-/** The attestation `attester` filed on the process for the clause's stage `stage`, once the chain holds it. */
-export async function landedAttestation(processId: Hex, clauseKey: Hex, stage: number, attester: Hex, message: string) {
-    const find = async () => (await attestations({ processId })).find((e) => Number(e.args.stage) === stage
+/**
+ * The attestation `attester` filed on the process for the clause's stage
+ * `stage`, once the chain holds it. `after` is how many attestations the
+ * process had before, when an earlier one could be taken for it, and
+ * `contentRef` the fingerprint it must carry, where the spec knows it.
+ */
+export async function landedAttestation(
+    processId: Hex, clauseKey: Hex, stage: number, attester: Hex, message: string,
+    { after = 0, contentRef }: { after?: number; contentRef?: Hex } = {},
+) {
+    const find = async () => (await attestations({ processId })).slice(after).find((e) => Number(e.args.stage) === stage
         && (e.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
-        && (e.args.attester as string).toLowerCase() === attester.toLowerCase());
+        && (e.args.attester as string).toLowerCase() === attester.toLowerCase()
+        && (contentRef === undefined || (e.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()));
     await expect.poll(async () => !!(await find()), { timeout: 60000, message }).toBe(true);
     return (await find())!;
 }
@@ -332,7 +349,7 @@ export async function inFlightOrders(): Promise<number> {
 export async function stakeBaseline(registrant: Hex) {
     const client = localPublicClient();
     const registry = keyRegistryAddress();
-    const deposit = await client.readContract({ address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit' }) as bigint;
+    const deposit = await registrationDeposit(registry);
     const fromBlock = (await client.getBlockNumber()) + 1n;
     const read = () => Promise.all([client.getBalance({ address: registry }), client.getBalance({ address: registrant })]);
     const [registry0, registrant0] = await read();
@@ -787,6 +804,21 @@ export async function resolveProcess(page: Page, buyer: Hex, processId: string, 
 }
 
 /**
+ * On the open order page, the seller takes the ladder stage `stage` that the
+ * rail's button `attest` offers, and the timeline shows it `times` times:
+ * more than once where another order of the process took the same stage.
+ */
+export async function takeLadderStage(page: Page, attest: Locator, stage: string, label: string, times = 1): Promise<void> {
+    await expect(attest, `the rail offers ${label}'s next stage: "${stage}"`)
+        .toContainText(stage, { timeout: 30000 });
+    await expect(attest).toBeEnabled({ timeout: 30000 });
+    await attest.click();
+    const landed = page.getByTestId('order-timeline').getByText(stage);
+    await expect(landed, `"${stage}" lands on the timeline`).toHaveCount(times, { timeout: 60000 });
+    await expect(landed.first()).toBeVisible();
+}
+
+/**
  * On the open order page, the seller walks `stages` of the ladder of the
  * clause `clauseKey` on the capability rail: each stage offered, executed, and
  * landed on the timeline. Returns the rail's buttons for that clause.
@@ -795,17 +827,7 @@ export async function walkLadderStages(page: Page, clauseKey: Hex, stages: reado
     const ladderBtn = page.locator(
         `[data-testid="capability-execute-submit-clause-attestation"][data-clause-key="${clauseKey}"]`,
     );
-    const attest = ladderBtn.first();
-    for (const stage of stages) {
-        await expect(attest, `the rail offers ${label}'s next stage: "${stage}"`)
-            .toContainText(stage, { timeout: 30000 });
-        await expect(attest).toBeEnabled({ timeout: 30000 });
-        await attest.click();
-        await expect(
-            page.getByTestId('order-timeline').getByText(stage),
-            `"${stage}" lands on the timeline`,
-        ).toBeVisible({ timeout: 60000 });
-    }
+    for (const stage of stages) await takeLadderStage(page, ladderBtn.first(), stage, label);
     return ladderBtn;
 }
 
@@ -859,12 +881,20 @@ export async function openAuditFinancials(page: Page, processId: string, wallet?
     ).toBeVisible({ timeout: 30000 });
 }
 
-/** The audit page of the process `processId`, opened as `openAudit` opens it, with its clause evidence rendered. Returns the evidence. */
-export async function openAuditEvidence(page: Page, processId: string, wallet?: Hex): Promise<Locator> {
-    await openAudit(page, processId, wallet);
+/** The statements document of each seller, on the open audit page. */
+export const sellerStatements = (page: Page): Locator => page.getByTestId('document-financial-statements-seller');
+
+/** The open audit page's clause evidence, once it is rendered. */
+export async function auditEvidence(page: Page): Promise<Locator> {
     const evidence = page.getByTestId('audit-clause-evidence');
     await evidence.waitFor({ state: 'visible', timeout: 30000 });
     return evidence;
+}
+
+/** The audit page of the process `processId`, opened as `openAudit` opens it, with its clause evidence rendered. Returns the evidence. */
+export async function openAuditEvidence(page: Page, processId: string, wallet?: Hex): Promise<Locator> {
+    await openAudit(page, processId, wallet);
+    return auditEvidence(page);
 }
 
 /** The audit's clause evidence `evidence` shows a leaf under each of `titles`. */
@@ -896,7 +926,7 @@ export async function verifyAgreementOnAudit(
 /** `member`'s published profile binds the design `slug`: its editor adds the binding when it is not there. */
 export async function ensureDesignBound(page: Page, member: Hex, slug: string, lands = "the member's binding lands"): Promise<Hex> {
     const hash = await anchoredProcessDesignHash(slug);
-    const bound = async () => (await memberProfileBindings(member)).some((b) => isBindingOf(b, hash));
+    const bound = () => profileBinds(member, hash);
     if (!(await bound())) {
         await gotoAsWallet(page, member, '/members/edit/processes?e2e=devnet');
         const row = page.getByTestId(`seller-process-design-row-${slug}`);
@@ -1075,7 +1105,7 @@ export async function seedOneItemSeller(walletKey: Hex, listing: {
  */
 export async function ensureBoundSeller(walletKey: Hex, listing: Parameters<typeof seedOneItemSeller>[1], message: string): Promise<Hex> {
     const { address } = privateKeyToAccount(walletKey);
-    const bound = async () => (await memberProfileBindings(address)).some((b) => isBindingOf(b, listing.processDesignHash));
+    const bound = () => profileBinds(address, listing.processDesignHash);
     if (!(await bound())) {
         await seedOneItemSeller(walletKey, listing);
         await expect.poll(bound, { timeout: 60000, message }).toBe(true);
@@ -1130,7 +1160,7 @@ export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; selle
         processDesignHash,
     });
     expect(
-        (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
+        await profileBinds(seller.address, processDesignHash),
         'the seller\'s pinned profile binds the process design',
     ).toBe(true);
     return { buyer, seller, processDesignHash };
@@ -1199,7 +1229,7 @@ export async function signRatePricedOrder(page: Page, trade: {
         await onboardSeller(page, { ...lead, slugs: [slug!], designate: { clauseKey: processClause, coSeller: provider.wallet } });
     }
     await expect.poll(leadConformant, { timeout: 60000, message: messages.leadBound }).toBe(true);
-    const providerBound = async () => (await memberProfileBindings(provider.wallet)).some((b) => isBindingOf(b, processDesignHash));
+    const providerBound = () => profileBinds(provider.wallet, processDesignHash);
     if (!(await providerBound())) await onboardSeller(page, { ...provider, slugs: [slug!] });
     await expect.poll(providerBound, { timeout: 60000, message: messages.providerBound }).toBe(true);
 

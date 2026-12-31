@@ -42,8 +42,8 @@ import { test, expect } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, isBindingOf, keyOf,
-    memberProfileBindings, primeRegisteredClauseSpecs, waitForConnected, publishSealingKeys,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, keyOf,
+    primeRegisteredClauseSpecs, waitForConnected, publishSealingKeys, anchoredProcessDesign, profileBinds,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, tokenDecimals, tokenSymbol, seedOneItemSeller, fundDevnetWallets, coreTokenBalances, contributorBreakdown, processBalances, acceptCommitted } from './devnet-steps';
@@ -84,8 +84,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
         await primeRegisteredClauseSpecs();
         const contentClause = keyOf('figaro-content-handoff');
         const slug = await findFreelancerChainProcessDesign();
-        const processDesign = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug)!;
-        expect(processDesign, 'the reference hydrates from chain → IPFS').toBeTruthy();
+        const processDesign = await anchoredProcessDesign(slug, 'the reference hydrates from chain → IPFS');
         const processDesignHash = processDesign.processDesignHash;
         const root = processDesign.agreements.find((a) => a.follows.length === 0)!;
         expect(root, 'the process design has one root order').toBeTruthy();
@@ -114,7 +113,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
                 },
             });
             expect(
-                (await memberProfileBindings(s.address)).some((b) => isBindingOf(b, processDesignHash)),
+                await profileBinds(s.address, processDesignHash),
                 `${s.role}'s pinned profile binds the process design`,
             ).toBe(true);
         }

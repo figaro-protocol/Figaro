@@ -50,9 +50,9 @@ import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figa
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, readLocalDeploymentConfig, resolveIpfsURI, 
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, readLocalDeploymentConfig, 
     keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
-    latestMemberProfile,
+    latestMemberProfile, pinnedCatalogOf,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
@@ -291,9 +291,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         /** contributor-1's listed price, read out of band from its pinned
          *  profile and catalog (registry events → IPFS). */
         const c1Listing = async () => {
-            const profile = (await latestMemberProfile<{ catalogURI: string; defaultTokenAddress: string }>(c1.address))!;
-            const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as { items: Array<{ id: string; price: string }> };
-            return { catalogURI: profile.catalogURI, defaultToken: profile.defaultTokenAddress, item: catalog.items[0] };
+            const { defaultTokenAddress } = (await latestMemberProfile<{ defaultTokenAddress: string }>(c1.address))!;
+            const { catalogURI, catalog } = await pinnedCatalogOf(c1.address);
+            return { catalogURI, defaultToken: defaultTokenAddress, item: catalog!.items![0] };
         };
         const listedBefore = await c1Listing();
         expect(listedBefore.defaultToken.toLowerCase(), 'contributor-1 lists in MPMT').toBe(otherToken.toLowerCase());

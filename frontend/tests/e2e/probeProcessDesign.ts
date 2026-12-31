@@ -20,7 +20,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
-import { pinClauseSpec, localPublicClient, publishOrAdoptReviewed, reviewDraft, canvasOrders, openOrderRegistry, keyRegistryAddress, readKeyBinding, registryClause, openNewDesign } from './devnet-helpers';
+import { pinClauseSpec, publishOrAdoptReviewed, reviewDraft, canvasOrders, openOrderRegistry, keyRegistryAddress, readKeyBinding, registryClause, openNewDesign, registrationDeposit } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { sendAs } from './devnet-steps';
@@ -116,12 +116,9 @@ export async function registerProbeClause(spec: unknown): Promise<Hex> {
 
     // Registering = staked intent (K4): the probe posts the registry's
     // deposit like any registeredBy.
-    const deposit = await localPublicClient().readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'registrationDeposit',
-    });
     await sendAs(privateKeyToAccount(ANVIL_KEYS[0] as Hex), {
         address: registry, abi: KEY_REGISTRY_ABI, functionName: 'register', args: [CLAUSE_KIND, clauseKey, uri],
-    }, deposit);
+    }, await registrationDeposit(registry));
     return clauseKey;
 }
 

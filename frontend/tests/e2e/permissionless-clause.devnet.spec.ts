@@ -41,10 +41,9 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
     type Hex,
 } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, onboardSeller, pinnedAgreementText, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, onboardSeller, checkoutField, registryClause, publishSingleOrderDesign, pinnedAgreement } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
-import { anchorAgreement } from '@figaro-protocol/sdk';
-import { committedOrders, resolveProcess, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded, walkLadderStages } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -213,23 +212,9 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    If the runtime engine is clause-agnostic, a capability for a clause
         //    no code knows surfaces here with NO edit to the order page. ──
         await openOrderPage(page, SELLER, processId);
-        const attest = witnessExecute(page).first();
-        await expect(
-            attest,
-            'the runtime surfaces a generic attest capability for the NEVER-SEEN clause (runtime leg)',
-        ).toBeVisible({ timeout: 30000 });
-        await expect(attest).toBeEnabled({ timeout: 30000 });
-        await attest.click();
-
-        // The novel clause's first stage, labeled STRAIGHT from its spec, must
-        // surface on the TIMELINE after the attestation lands. Scope to the timeline
-        // list (`order-timeline`) — the capability rail also renders the stage label
-        // ('Probe opened' on both its card and its execute button), so an unscoped
-        // getByText is ambiguous (strict-mode: 2+ matches) until the rail advances.
-        await expect(
-            page.getByTestId('order-timeline').getByText(NOVEL_FIRST_STAGE_LABEL),
-            'the novel clause attestation renders on the timeline, its label read from the spec',
-        ).toBeVisible({ timeout: 60000 });
+        // The first stage is labeled STRAIGHT from the clause's spec, on the
+        // rail and on the timeline once the attestation lands.
+        await walkLadderStages(page, NOVEL_KEY, [NOVEL_FIRST_STAGE_LABEL], 'the never-seen clause');
 
         // ── WITNESS (the feedback loop's open-world certification): the
         //    never-seen witness clause DECLARED spec.stages[1], so the rail
@@ -332,9 +317,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         // the audit's hash verifier (Mode A): it recomputes the merkle root over all
         // leaves and confirms it equals the on-chain checkoutHash FigaroCore stored.
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
-        const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER]);
-        expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), 'the IPFS agreement rehashes, out of band, to the on-chain checkoutHash').not.toBeNull();
-        const agreement = JSON.parse(agreementJson) as { clauses: { clause: string }[] };
+        const { text: agreementJson, agreement } = await pinnedAgreement(page, checkoutHash, [BUYER, SELLER]);
         const leafClauses = agreement.clauses.map((s) => s.clause.toLowerCase());
         expect(leafClauses, 'the committed merkle tree carries all three clause leaves')
             .toEqual(expect.arrayContaining([keyOf('figaro-commerce'), NOVEL_KEY, WITNESS_KEY]));

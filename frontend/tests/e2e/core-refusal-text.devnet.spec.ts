@@ -79,12 +79,11 @@ import {
     confirmAgreementPreviews,
     localPublicClient,
     publishSealingKeys,
-    readLocalDeploymentConfig,
+    readLocalDeploymentConfig, orderEmitters,
 } from './devnet-helpers';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
 import { DEADLINE_PASSED_TEXT } from '@/lib/checkout/commitDeadline';
-import { acceptNextOrder, openOrders, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenBalance, openSign, expectDirectCheckout, counterSign } from './devnet-steps';
+import { acceptNextOrder, openOrders, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenBalance, openSign, expectDirectCheckout, counterSign, committedOrders } from './devnet-steps';
 
 
 const SPEC = 'core-refusal-text.devnet.spec.ts';
@@ -111,7 +110,6 @@ async function sendOneOrder(page: Page, sellerKey: Hex, tag: string) {
     const config = readLocalDeploymentConfig();
     const core = config.figaroCore as Hex;
     const token = config.tokenAddress as Hex;
-    const emitters = [core, config.batchVerifier].filter((a): a is Hex => !!a);
     const chain = localPublicClient();
 
     const { buyer, seller } = await seedSingleOrderTrade(page, { buyer: BUYER_KEY, seller: sellerKey }, {
@@ -121,9 +119,7 @@ async function sendOneOrder(page: Page, sellerKey: Hex, tag: string) {
         bindingId: `core-refusal-${tag}`,
     });
 
-    const committedForBuyer = async () => (await chain.getContractEvents({
-        address: emitters, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
-    })).length;
+    const committedForBuyer = async () => (await committedOrders(buyer.address, orderEmitters())).length;
     const committedBefore = await committedForBuyer();
 
     await publishSealingKeys(page, [seller.address]);

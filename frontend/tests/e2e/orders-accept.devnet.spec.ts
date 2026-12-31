@@ -28,8 +28,8 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex, type PublicClient } from 'viem';
 import { founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, holdIpfsApi, primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
+    expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, holdIpfsApi, primeRegisteredClauseSpecs,
+    LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout, anchoredProcessDesign,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, openAuditFinancials, committedOrders, auditCashflowRows, ensureBoundSeller, placeOrder, bondAllowance, acceptCommitted, expectCommitSucceeded } from './devnet-steps';
@@ -52,8 +52,7 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
  *  signature), and the POS seller is seeded in-spec, bound to it (the
  *  shared-world idempotent re-assert every spec uses; the wallet must be
  *  anvil-held so the fixture can drive its accept). */
-const POS_SELLER = ANVIL_ACCOUNTS[31] as Hex;
-async function findPosProcessDesign(): Promise<string> {
+async function findPosProcessDesign(): Promise<Hex> {
     // Identify pos.json by IDENTITY (its processDesignHash → slug), NOT by a
     // clause-shape heuristic. The old filter (single-order + has-modalities +
     // no-content-handoff) is closed-world AND ambiguous — it also matched other
@@ -61,13 +60,10 @@ async function findPosProcessDesign(): Promise<string> {
     // could seed + order the WRONG process design, one whose required fields this POS
     // checkout flow does not fill.
     const slug = referenceProcessDesignSlug('pos.json');
-    const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
-    expect(anchored, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data').toBe(true);
-    return slug;
+    return (await anchoredProcessDesign(slug, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data')).processDesignHash;
 }
 async function ensurePosSeller(): Promise<Hex> {
-    const slug = await findPosProcessDesign();
-    const processDesignHash = await anchoredProcessDesignHash(slug);
+    const processDesignHash = await findPosProcessDesign();
     return ensureBoundSeller(ANVIL_KEYS[31] as Hex, {
         name: 'Corner Counter',
         description: 'POS reference seller — seeded by orders-accept.devnet.spec.ts',
@@ -186,7 +182,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         const plannedBaseFee = feePaid.fee / orderFee(true, 1n);
         expect(plannedBaseFee > 0n && feePaid.fee === orderFee(true, plannedBaseFee), 'the fee is the order fee, of an order that opens its process, at one base fee').toBe(true);
         const designer = await readProcessDesigner(
-            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await anchoredProcessDesignHash(await findPosProcessDesign()),
+            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await findPosProcessDesign(),
         );
         expect(designer?.depositWithdrawn, 'the pos design has a designer of record, whose deposit stands').toBe(false);
         const shares = orderFeeShares(feePaid.fee, { designer: designer!.registeredBy, dao: config.daoTreasury as Hex, founder: founderOf(LOCAL_ANVIL.id) });

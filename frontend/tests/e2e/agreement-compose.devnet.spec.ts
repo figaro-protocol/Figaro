@@ -36,9 +36,9 @@ import {
 } from '@figaro-protocol/sdk';
 import { test, expect } from './devnet-multi-test';
 import {
-    LOCAL_ANVIL, discoverAnchoredProcessDesigns, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
+    LOCAL_ANVIL, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
     readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
-    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign,
+    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign, anchoredProcessDesign, registrationDeposit,
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -112,11 +112,10 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await expect(page.getByTestId('process-design-publish-receipt')).toContainText('Agreement 1 key');
 
         // ── CHAIN FACTS: the anchored process design and both bindings, by key. ──
-        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-        expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
-        expect(processDesignHashOf(anchored!.hydrated.processDesign)).toBe(anchored!.processDesignHash);
-        const rootAgreement = anchored!.agreements.find((s) => s.agreementHash.toLowerCase() === registeredKey.toLowerCase());
-        const subAgreement = anchored!.agreements.find((s) => s.agreementHash.toLowerCase() !== registeredKey.toLowerCase());
+        const anchored = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
+        expect(processDesignHashOf(anchored.hydrated.processDesign)).toBe(anchored.processDesignHash);
+        const rootAgreement = anchored.agreements.find((s) => s.agreementHash.toLowerCase() === registeredKey.toLowerCase());
+        const subAgreement = anchored.agreements.find((s) => s.agreementHash.toLowerCase() !== registeredKey.toLowerCase());
         expect(rootAgreement, 'an agreement binds the registered agreement').toBeTruthy();
         expect(subAgreement, 'another agreement binds a new agreement').toBeTruthy();
         expect(Object.keys(subAgreement!.clauses).map((k) => k.toLowerCase()), 'the new agreement composes the probe clause')
@@ -133,14 +132,13 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await fundDevnetWallets([subSeller.address, seller.address, buyer.address]);
         // The root seller's member stake is live before the clock moves.
         if (!(await isRegisteredMember(seller.address))) {
-            const deposit = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' });
             const { uri } = await pinJSONToIPFS({ subjectAddress: seller.address, name: 'Skyline Survey Works', specialty: 'aerial survey flights' });
-            await sendAs(seller, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, deposit);
+            await sendAs(seller, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, await registrationDeposit(membersRegistry));
         }
 
         const payment = parseEther('1');
         const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;
-        const orders = await reconstructOrdersFromProcessDesign(anchored!.hydrated, {
+        const orders = await reconstructOrdersFromProcessDesign(anchored.hydrated, {
             buyer: buyer.address,
             token,
             chainId: LOCAL_ANVIL.id,
@@ -160,9 +158,9 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         expect(orders).toHaveLength(2);
         const sellerOf = (address: string) => (address.toLowerCase() === seller.address.toLowerCase() ? seller : subSeller);
         for (const order of orders) {
-            const entry = anchored!.agreements.find((s) => s.id === order.nodeId)!;
+            const entry = anchored.agreements.find((s) => s.id === order.nodeId)!;
             expect(order.agreement.provenance, 'each order names its registered agreement and the process design')
-                .toEqual({ agreementHash: entry.agreementHash, processDesignHash: anchored!.processDesignHash });
+                .toEqual({ agreementHash: entry.agreementHash, processDesignHash: anchored.processDesignHash });
             await test.step(`order ${order.nodeId} commits`, () => commitRootOrder(buyer, sellerOf(order.commitment.seller), order));
         }
         // The root signs processId 0; every sub-order names the derived id.

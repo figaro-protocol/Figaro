@@ -34,10 +34,10 @@ import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredProcessDesigns, referenceProcessDesignSlug, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
+    referenceProcessDesignSlug, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
     uncheckAll,
     advanceToReview,
-    latestMemberProfile,
+    latestMemberProfile, anchoredProcessDesign, pinnedCatalogOf,
 } from './devnet-helpers';
 import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptCommitted } from './devnet-steps';
 
@@ -92,16 +92,16 @@ interface PublishedDataMember {
  *  catalog. Null when the wallet has published nothing. */
 async function readPublishedDataMember(): Promise<PublishedDataMember | null> {
     const profile = await latestMemberProfile<{
-        catalogURI?: string; processDesignBindings?: unknown; buyerProcessDesigns?: unknown;
+        processDesignBindings?: unknown; buyerProcessDesigns?: unknown;
     }>(DATA_SELLER);
     if (!profile) return null;
-    const catalog = profile.catalogURI ? await (await fetch(resolveIpfsURI(profile.catalogURI))).json() : { items: [] };
+    const { catalog } = await pinnedCatalogOf<{ items?: PublishedDataMember['items'] }>(DATA_SELLER);
     return {
         // A binding names its process design by the full process design hash; the
         // slug it is compared under is derived from it.
         bindings: ((profile.processDesignBindings ?? []) as Array<{ processDesignHash: `0x${string}` }>).map((b) => deriveProcessDesignSlug(b.processDesignHash)),
         subscriptions: ((profile.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>).map((s) => s.processDesignHash),
-        items: (catalog.items ?? []) as PublishedDataMember['items'],
+        items: catalog?.items ?? [],
     };
 }
 
@@ -194,19 +194,16 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
  *  reads — the delivery process design to pick and each product's item id — taken
  *  from the published catalog, never from the wizard's screen. */
 async function ensureDataMember(page: Page): Promise<{ streamSlug: string; itemIds: Record<'buyer' | 'seller', string> }> {
-    const anchored = await discoverAnchoredProcessDesigns();
     const surveySlug = referenceProcessDesignSlug('aerial-survey.json');
     const streamSlug = referenceProcessDesignSlug('data-stream-subscription.json');
-    const survey = anchored.find((a) => a.slug === surveySlug);
-    expect(survey, 'the aerial-survey reference is anchored — run populate-test-data').toBeTruthy();
-    expect(anchored.some((a) => a.slug === streamSlug),
-        'the data-stream-subscription reference is anchored — run populate-test-data').toBe(true);
+    const survey = await anchoredProcessDesign(surveySlug, 'the aerial-survey reference is anchored — run populate-test-data');
+    await anchoredProcessDesign(streamSlug, 'the data-stream-subscription reference is anchored — run populate-test-data');
     // The data sold: a clause of the survey process design — its flight-record leaf.
     expect(
-        survey!.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(RECORD_CLAUSE)),
+        survey.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(RECORD_CLAUSE)),
         'the survey composes the flight-record clause',
     ).toBe(true);
-    const surveyHash = survey!.processDesignHash;
+    const surveyHash = survey.processDesignHash;
 
     if (!isTheDataMember(await readPublishedDataMember(), surveyHash, surveySlug, streamSlug)) {
         await authorDataMemberThroughWizard(page, surveyHash, surveySlug, streamSlug);

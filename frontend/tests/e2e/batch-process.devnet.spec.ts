@@ -28,14 +28,14 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, localPublicClient, readLocalDeploymentConfig, seedRegisteredMember,
-    publishSealingKeys,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, readLocalDeploymentConfig, seedRegisteredMember,
+    publishSealingKeys, anchoredProcessDesign,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
-import { BATCH_VERIFIER_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { openCheckout, sendSealed, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, processBalances } from './devnet-steps';
+import { calculateBonds } from '@figaro-protocol/sdk';
+import { openCheckout, sendSealed, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, processBalances, committedOrders, resolutionsOf } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -57,7 +57,6 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
         const verifier = config.batchVerifier as Hex;
         const token = config.tokenAddress as Hex;
         expect(verifier, 'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
-        const publicClient = localPublicClient();
 
         const designer = privateKeyToAccount(DESIGNER_KEY);
         const lead = privateKeyToAccount(LEAD_KEY);
@@ -81,10 +80,9 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             // ── DESIGN: a two-order process design, through the canvas. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
             const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page, { orders: 2 });
-            const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-            expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
-            expect(anchored!.agreements, 'the design has two orders').toHaveLength(2);
-            const design = anchored!.processDesignHash as Hex;
+            const anchored = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
+            expect(anchored.agreements, 'the design has two orders').toHaveLength(2);
+            const design = anchored.processDesignHash as Hex;
 
             // ── BIND: the lead designates the co-seller for the sub-order; both
             //    accept both paths and name the relay. The designer holds a live
@@ -113,9 +111,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             await seedRegisteredMember({ walletKey: DESIGNER_KEY, profile: { name: 'Batch process designer' } });
 
             const balances = await processBalances(buyer.address, { 'the lead': lead.address, 'the co-seller': coSeller.address }, { token, holder: verifier });
-            const committed = () => publicClient.getContractEvents({
-                address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
-            });
+            const committed = () => committedOrders(buyer.address, verifier);
             const committedBefore = (await committed()).length;
 
             // Every order goes sealed to its recipient's published key: each wallet
@@ -180,9 +176,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             // ── RESOLVE: the buyer, on the order page, through the relay. ──
             await openOrderPage(page, buyer.address, processId, undefined, 60000);
             await clickResolve(page, 'the buyer can resolve the batched process', 60000);
-            const resolved = () => publicClient.getContractEvents({
-                address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
-            });
+            const resolved = () => resolutionsOf(processId, verifier);
             await expect.poll(async () => (await resolved()).length, {
                 timeout: 180_000, message: 'the relay lands the batch that resolves the process',
             }).toBe(1);

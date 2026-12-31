@@ -25,7 +25,7 @@ import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress, deriveProcessD
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import { readEnvLines } from '../../scripts/env-lines.mjs';
 import {
-    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
+    KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorAgreement, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
     agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeToken, deployTimeTokenOf, composeAuthoredAgreements, processDesignHashOf,
     readSwapCoordinatorContracts, readUtilityTokenPin, parseMemberProfileDocument, verifyCommitmentSignature, type ProcessDesign, type BuiltProcessDesign, type MemberProfileReader,
     type RegisteredAgreement, type Hex, type HydratedProcessDesign, type ProjectionSpecView, type SpecSource,
@@ -165,18 +165,23 @@ export async function reviewedProcessDesignHash(page: Page): Promise<`0x${string
 /**
  * The agreement committed under `checkoutHash`, as the network holds it: its
  * address is the one the page's browser keeps for the first of `wallets` that
- * witnessed it, an IPFS address the local node has pinned, and its text is
- * read from that node.
+ * witnessed it, an IPFS address that is pinned, and its text, read from there,
+ * hashes back to `checkoutHash`. Returns the text, the agreement it states,
+ * and `leaf`, which finds the committed clause of a key. `whose` names the
+ * agreement in the messages.
  */
-export async function pinnedAgreementText(
-    page: Page, checkoutHash: string, wallets: readonly string[],
-    hasLocator = 'the committed agreement has a network (IPFS) locator',
-): Promise<string> {
-    const agreementUri = await witnessedAgreementLocator(page, checkoutHash, wallets);
-    expect(agreementUri, hasLocator).toMatch(/^ipfs:\/\//);
-    const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
-    await assertPinnedInIpfs(agreementCid);
-    return (await ipfsCat(agreementCid)).text();
+export async function pinnedAgreement(page: Page, checkoutHash: string, wallets: readonly string[], whose = 'the committed agreement') {
+    const uri = await witnessedAgreementLocator(page, checkoutHash, wallets);
+    expect(uri, `${whose} has a network (IPFS) locator`).toMatch(/^ipfs:\/\//);
+    await assertPinnedInIpfs(uri!.slice('ipfs://'.length));
+    const text = new TextDecoder().decode(await fetchPinnedBytes(uri!));
+    const agreement = anchorAgreement(JSON.parse(text), checkoutHash);
+    expect(agreement, `${whose}, as pinned, rehashes to the checkoutHash its commit event carries`).not.toBeNull();
+    const leaf = (clauseKey: string): { clause: string; data: Record<string, unknown> } | undefined => {
+        const found = agreement!.clauses.find((c) => c.clause.toLowerCase() === clauseKey.toLowerCase());
+        return found && { clause: found.clause, data: found.data ?? {} };
+    };
+    return { text, agreement: agreement!, leaf };
 }
 
 // ── Shared devnet preamble ───────────────────────────────────────────────────
@@ -556,7 +561,7 @@ export async function seedRegisteredMember(opts: {
             abi: MEMBERS_REGISTRY_ABI,
             functionName: 'register',
             args: [profileURI],
-            value: await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' }),
+            value: await registrationDeposit(membersRegistry),
         });
         await publicClient.waitForTransactionReceipt({ hash: await sellerClient.writeContract(request) });
     }
@@ -683,14 +688,29 @@ export function isBindingOf(binding: { processDesignHash?: string }, processDesi
     return !!binding.processDesignHash && binding.processDesignHash.toLowerCase() === processDesignHash.toLowerCase();
 }
 
-/** The full process design hash of the ANCHORED process design a slug is derived
- *  from — what a profile binding records. Read from the registry's events;
- *  throws when no anchored process design derives that slug. */
-export async function anchoredProcessDesignHash(slug: string): Promise<`0x${string}`> {
+/** The anchored process design `slug` is derived from, read back from the
+ *  registry's events and IPFS. `message` is that of the check that the chain
+ *  holds it. */
+export async function anchoredProcessDesign(slug: string, message = `an anchored process design derives the slug ${slug}`): Promise<DiscoveredProcessDesign> {
     const found = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-    if (!found) throw new Error(`no anchored process design derives the slug ${slug}`);
-    return found.processDesignHash;
+    expect(found, message).toBeTruthy();
+    return found!;
 }
+
+/** The full process design hash of the ANCHORED process design a slug is derived
+ *  from: what a profile binding records. */
+export const anchoredProcessDesignHash = async (slug: string): Promise<`0x${string}`> => (await anchoredProcessDesign(slug)).processDesignHash;
+
+/** The deposit a registration on `registry` locks (the members registry or the key registry), read from the chain. */
+export const registrationDeposit = (registry: Hex): Promise<bigint> =>
+    localPublicClient().readContract({ address: registry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' });
+
+/** A registry event that carries a member's profile address: its registration, or an update. */
+type ProfileEvent = { args: { member?: Hex; metadataURI?: string }; blockNumber: bigint; logIndex: number };
+
+/** The profile address the newest of `events` carries, by block and place in it; undefined for none. */
+const newestProfileURI = (events: readonly ProfileEvent[]): string | undefined =>
+    [...events].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex).at(-1)?.args.metadataURI;
 
 /** Every LIVE registered seller, discovered from chain → IPFS (events +
  *  profile docs). Mainnet-realistic tolerance: a wallet that has left is skipped
@@ -702,7 +722,6 @@ export async function anchoredProcessDesignHash(slug: string): Promise<`0x${stri
  *  by-design MembersRegistry surface). */
 export async function discoverMembers(): Promise<DiscoveredMember[]> {
     const publicClient = localPublicClient();
-    const config = readLocalDeploymentConfig();
     const membersRegistry = membersRegistryAddress();
     const [events, updates, withdrawals] = await Promise.all([
         publicClient.getContractEvents({
@@ -720,17 +739,6 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
         const a = ((w.args as { member?: string }).member ?? '').toLowerCase();
         withdrawnCount.set(a, (withdrawnCount.get(a) ?? 0) + 1);
     }
-    const updatesByAddr = new Map<string, Array<{ uri: string; block: bigint; logIndex: number }>>();
-    for (const u of updates) {
-        const a = ((u.args as { member?: string }).member ?? '').toLowerCase();
-        const list = updatesByAddr.get(a) ?? [];
-        list.push({
-            uri: (u.args as { metadataURI?: string }).metadataURI ?? '',
-            block: u.blockNumber ?? 0n,
-            logIndex: u.logIndex ?? 0,
-        });
-        updatesByAddr.set(a, list);
-    }
     const registeredCount = new Map<string, number>();
     const out: DiscoveredMember[] = [];
     for (const ev of events) {
@@ -738,24 +746,16 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
         const key = address.toLowerCase();
         registeredCount.set(key, (registeredCount.get(key) ?? 0) + 1);
         if ((registeredCount.get(key) ?? 0) <= (withdrawnCount.get(key) ?? 0)) continue;
-        // Live profile URI = max over (this registration, post-dating updates)
-        // by (block, logIndex); updates pre-dating the surviving registration
-        // (e.g. before a withdraw→re-register cycle) never win.
-        let uri = (ev.args as { metadataURI?: string }).metadataURI ?? '';
-        let latest = { block: ev.blockNumber ?? 0n, logIndex: ev.logIndex ?? 0 };
-        for (const u of updatesByAddr.get(key) ?? []) {
-            if (u.block > latest.block || (u.block === latest.block && u.logIndex > latest.logIndex)) {
-                uri = u.uri;
-                latest = { block: u.block, logIndex: u.logIndex };
-            }
-        }
+        // The live profile is the newest of this registration and the updates
+        // after it: one made before a withdrawal and a new registration is older.
+        const uri = newestProfileURI([ev, ...updates.filter((u) => u.args.member?.toLowerCase() === key)]) ?? '';
         let profile: {
             name?: string;
             location?: { geohash?: string };
             processDesignBindings?: DiscoveredMember['processDesignBindings'];
         };
         try {
-            profile = await (await fetch(resolveIpfsURI(uri))).json();
+            profile = await fetchPinnedJson(uri);
         } catch {
             continue; // unresolvable / non-JSON profile — not discoverable
         }
@@ -777,7 +777,6 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
  *  verify gate effects against. */
 export async function latestMemberProfileURI(member: `0x${string}`): Promise<string | undefined> {
     const publicClient = localPublicClient();
-    const config = readLocalDeploymentConfig();
     const membersRegistry = membersRegistryAddress();
     const [registrations, updates] = await Promise.all([
         scanContractEvents(publicClient, {
@@ -789,9 +788,7 @@ export async function latestMemberProfileURI(member: `0x${string}`): Promise<str
             args: { member },
         }),
     ]);
-    return [...registrations, ...updates]
-        .sort((a, b) => Number(a.blockNumber - b.blockNumber))
-        .at(-1)?.args.metadataURI as string | undefined;
+    return newestProfileURI([...registrations, ...updates]);
 }
 
 /** The document a member's latest profile URI points at, fetched from the
@@ -799,7 +796,7 @@ export async function latestMemberProfileURI(member: `0x${string}`): Promise<str
  *  a fetch that fails throws. */
 export async function latestMemberProfile<Doc = Record<string, unknown>>(member: `0x${string}`): Promise<Doc | undefined> {
     const uri = await latestMemberProfileURI(member);
-    return uri ? await (await fetch(resolveIpfsURI(uri))).json() as Doc : undefined;
+    return uri ? await fetchPinnedJson<Doc>(uri) : undefined;
 }
 
 /** A member's OWN profile read from the chain at the moment it is needed —
@@ -944,6 +941,10 @@ export async function memberProfileBindings(
     return profile?.processDesignBindings ?? [];
 }
 
+/** Whether `member`'s latest pinned profile binds the process design `processDesignHash`. */
+export const profileBinds = async (member: `0x${string}`, processDesignHash: string): Promise<boolean> =>
+    (await memberProfileBindings(member)).some((b) => isBindingOf(b, processDesignHash));
+
 /**
  * The catalog `member`'s latest pinned profile points at, read from the
  * network (chain events, then IPFS): its address and its document. Both are
@@ -954,7 +955,7 @@ export async function pinnedCatalogOf<Doc = { items?: Array<{ id: string; name: 
 ): Promise<{ catalogURI?: string; catalog?: Doc }> {
     const profile = await latestMemberProfile<{ catalogURI?: string }>(member);
     if (!profile?.catalogURI) return {};
-    return { catalogURI: profile.catalogURI, catalog: await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as Doc };
+    return { catalogURI: profile.catalogURI, catalog: await fetchPinnedJson<Doc>(profile.catalogURI) };
 }
 
 /** Confirm the buyer's agreement-preview gate once per ORDER until the share
@@ -1125,7 +1126,6 @@ async function hydrateFromChain(processDesign: ProcessDesign): Promise<HydratedP
  *  anchor a garbage URI; consumers must tolerate it. */
 export async function discoverAnchoredProcessDesigns(): Promise<DiscoveredProcessDesign[]> {
     const publicClient = localPublicClient();
-    const config = readLocalDeploymentConfig();
     const processRegistry = keyRegistryAddress();
     const anchored = await publicClient.getContractEvents({
         address: processRegistry, abi: KEY_REGISTRY_ABI,
@@ -1136,7 +1136,7 @@ export async function discoverAnchoredProcessDesigns(): Promise<DiscoveredProces
         const { key: processDesignHash, contentURI } = ev.args as { key?: `0x${string}`; contentURI?: string };
         if (!processDesignHash || !contentURI) continue;
         try {
-            const processDesign = anchorProcessDesign(await (await fetch(resolveIpfsURI(contentURI))).json(), processDesignHash);
+            const processDesign = anchorProcessDesign(await fetchPinnedJson(contentURI), processDesignHash);
             if (!processDesign || processDesign.agreements.length === 0) continue;
             const hydrated = await hydrateFromChain(processDesign);
             if (!hydrated) continue;
@@ -1202,7 +1202,6 @@ async function fetchPinnedBytes(uri: string): Promise<Uint8Array> {
  * by the name its spec carries. Returns the registrations read.
  */
 export async function primeRegisteredClauseSpecs(): Promise<{ clauseKey: Hex; contentURI: string; registeredBy: `0x${string}` }[]> {
-    const config = readLocalDeploymentConfig();
     const registry = keyRegistryAddress();
     const events = await scanContractEvents(localPublicClient() as PublicClient, {
         address: registry, abi: KEY_REGISTRY_ABI, eventName: 'Registered', args: { kind: CLAUSE_KIND },
@@ -1317,6 +1316,11 @@ export function resolveIpfsURI(uri: string): string {
     return uri.startsWith('ipfs://')
         ? `${IPFS_GATEWAY_URL}/ipfs/${uri.slice('ipfs://'.length)}`
         : uri;
+}
+
+/** The JSON document pinned at `uri`, read once through the gateway; a read that fails, or bytes that are not JSON, throw. */
+export async function fetchPinnedJson<Doc = unknown>(uri: string): Promise<Doc> {
+    return await (await fetch(resolveIpfsURI(uri))).json() as Doc;
 }
 
 

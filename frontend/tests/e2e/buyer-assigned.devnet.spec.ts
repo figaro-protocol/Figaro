@@ -54,7 +54,7 @@ import {
     standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, contributorBreakdown, orderAcceptor, processBalances } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, contributorBreakdown, orderAcceptor, processBalances, sellerStatements } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
@@ -165,7 +165,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         //    plus the consolidation. ──
         await openAuditFinancials(page, processId);
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial-statements document per seller (merchant + the picked courier)',
         ).toHaveCount(2, { timeout: 30000 });
     });

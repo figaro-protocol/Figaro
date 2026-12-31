@@ -46,9 +46,9 @@
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { waitForConnected, onboardSeller, registeredKeys } from './devnet-helpers';
+import { waitForConnected, onboardSeller, anchoredProcessDesignHash } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
-import { PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
+import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted, placeSealedOrder, reclaimStake, expectStakeReclaimed } from './devnet-steps';
 
 
@@ -79,12 +79,9 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         await gotoAsWallet(page, REGISTERED_BY, '/?e2e=devnet');
         const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page);
 
-        // The binding this run anchors — processDesignHash found by deriving each
-        // Registered event's slug (the slug exists nowhere on-chain).
-        const registered = await registeredKeys(PROCESS_DESIGN_KIND, { registeredBy: REGISTERED_BY });
-        const binding = registered.find((e) => deriveProcessDesignSlug(e.args.key as Hex) === slug);
-        expect(binding, 'the publish anchored a binding whose derived slug matches the receipt').toBeTruthy();
-        const processDesignHash = binding!.args.key as Hex;
+        // The binding this run anchors, found by the slug its hash derives (the
+        // slug exists nowhere on-chain).
+        const processDesignHash = await anchoredProcessDesignHash(slug);
 
         // ── BIND: onboard the dedicated member through the real wizard — one
         //    catalog item, EXACTLY this run's process design bound (a prior run's
