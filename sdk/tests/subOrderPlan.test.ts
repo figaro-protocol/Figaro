@@ -456,6 +456,11 @@ describe("the rate-quantity source registry", () => {
         expect(listRateQuantitySources()).toContainEqual({ source: "acme-unlabeled", label: "acme-unlabeled" });
     });
 
+    it("resolves nothing for an empty source, which names none, even when one is registered under it", () => {
+        registerRateQuantitySource("", () => 1);
+        expect(getRateQuantityResolver("")).toBeNull();
+    });
+
     it("keeps a source's label when it is registered again without one", () => {
         registerRateQuantitySource("acme-relabeled", () => 1, { label: "Relabeled" });
         registerRateQuantitySource("acme-relabeled", () => 2);
