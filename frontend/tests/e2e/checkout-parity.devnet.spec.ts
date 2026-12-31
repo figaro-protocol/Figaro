@@ -100,17 +100,9 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
                     id: `parity-${s.role}`, name: s.item, description: `${s.item}, priced for the checkout parity spec`,
                     price: s.price, category: 'digital',
                 },
-                symbol,
                 bindingId: `parity-${s.role}`,
                 processDesignHash,
-                extra: s !== lead ? undefined : {
-                    processDesignBindings: [{
-                        bindingId: `parity-${s.role}`,
-                        subjectAddress: s.address,
-                        processDesignHash,
-                        coSellerBindings: [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }],
-                    }],
-                },
+                coSellerBindings: s === lead ? [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }] : [],
             });
             expect(
                 await profileBinds(s.address, processDesignHash),

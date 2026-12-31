@@ -42,7 +42,7 @@ import {
     E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, 
     primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
-    sellerProcessDesignRows, advanceToReview, registrationDeposit, fetchPinnedJson, pinnedCatalogOf, pinnedAgreement,
+    sellerProcessDesignRows, advanceToReview, registrationDeposit, fetchPinnedJson, pinnedCatalogOf, pinnedAgreement, wizardNext, uncheckAll, boundDesignBoxes, checkDesignRow, publishProfile,
 } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
 import { mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows, tradeBalances, committedOrders, resolvedProcesses } from './devnet-steps';
@@ -138,25 +138,18 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
                 await page.locator('input[name="defaultTokenAddress"]').first().waitFor({ state: 'visible', timeout: 60_000 });
             }
             await page.locator('input[name="defaultTokenAddress"]').first().check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/processes/);
+            await wizardNext(page, 'processes');
             const rows = sellerProcessDesignRows(page);
             await rows.first().waitFor({ state: 'visible', timeout: 120_000 });
-            const checked = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-            while (await checked.count() > 0) await checked.first().uncheck();
-            const posRow = page.getByTestId(`seller-process-design-row-${posSlug}`);
-            await posRow.waitFor({ state: 'visible', timeout: 120_000 });
-            await posRow.locator('input[type="checkbox"]').first().check();
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/buyer/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/catalog/);
+            await uncheckAll(boundDesignBoxes(page));
+            await checkDesignRow(page, posSlug, 120_000);
+            await wizardNext(page, 'buyer');
+            await wizardNext(page, 'catalog');
             await page.locator('[id^="item-"][id$="-name"]').first().fill('Smoke espresso');
             await page.locator('[id^="item-"][id$="-price"]').first().fill(ITEM_PRICE);
             await advanceToReview(page, 60_000);
             await expect(page.getByText(sellerName)).toBeVisible();
-            await page.getByTestId('review-confirm-publish').click();
-            await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 300_000 });
+            await publishProfile(page, 300_000);
             };
             if (alreadyBound) {
                 testInfo.annotations.push({ type: 'wizard', description: 'skipped — member already registered and bound to pos (idempotent rerun)' });

@@ -113,18 +113,14 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             const { processDesignHash } = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
 
             // ── BIND: both paths declared, the relay among the profile's services. ──
-            const bindingId = `relay-transport-${slug}`;
             await seedOneItemSeller(SELLER_KEY, {
                 name: 'Relay transport seller',
                 description: 'Seeded by relay-transport.devnet.spec.ts',
                 item: { id: 'relay-transport-item', name: 'Batch item', description: 'Sold on the batch path', price: '1', category: 'digital' },
-                symbol: 'MOCK',
-                bindingId,
+                bindingId: `relay-transport-${slug}`,
                 processDesignHash,
-                extra: {
-                    processDesignBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
-                    services: { relay: relay.url },
-                },
+                paths: ['direct', 'batch'],
+                extra: { services: { relay: relay.url } },
             });
             expect(
                 await profileBinds(seller.address, processDesignHash),

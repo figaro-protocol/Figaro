@@ -240,7 +240,6 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             name: 'Agreement gate seller',
             description: 'Seeded by agreement-withdraw.devnet.spec.ts',
             item: { id: 'agreement-gate-item', name: 'Gate item', description: 'An item sold under the probe process design', price: '1', category: 'digital' },
-            symbol: 'MOCK',
             bindingId: `agreement-gate-${slug}`,
             processDesignHash,
         });

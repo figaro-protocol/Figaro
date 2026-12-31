@@ -28,7 +28,6 @@
 import { parseEther, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
-    MEMBERS_REGISTRY_ABI,
     agreementHashOf,
     generateSalt,
     reconstructOrdersFromProcessDesign,
@@ -36,13 +35,13 @@ import {
 } from '@figaro-protocol/sdk';
 import { test, expect } from './devnet-multi-test';
 import {
-    LOCAL_ANVIL, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
-    readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
-    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign, anchoredProcessDesign, registrationDeposit,
+    LOCAL_ANVIL, keyOf, localPublicClient, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
+    readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, composeCommerceOn,
+    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign, anchoredProcessDesign, 
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { registerAgreementFromDrawer, fundDevnetWallets, sendAs, commitRootOrder, resolveRootOrder } from './devnet-steps';
+import { registerAgreementFromDrawer, fundDevnetWallets, commitRootOrder, resolveRootOrder, ensureRegisteredMember } from './devnet-steps';
 
 // The buyer is anvil[0] (the minter); the root order's seller is the
 // data-market member A wallet (36) — registered if absent, never re-profiled,
@@ -131,10 +130,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const subSeller = privateKeyToAccount(generatePrivateKey());
         await fundDevnetWallets([subSeller.address, seller.address, buyer.address]);
         // The root seller's member stake is live before the clock moves.
-        if (!(await isRegisteredMember(seller.address))) {
-            const { uri } = await pinJSONToIPFS({ subjectAddress: seller.address, name: 'Skyline Survey Works', specialty: 'aerial survey flights' });
-            await sendAs(seller, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, await registrationDeposit(membersRegistry));
-        }
+        await ensureRegisteredMember(seller, { name: 'Skyline Survey Works', specialty: 'aerial survey flights' });
 
         const payment = parseEther('1');
         const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;

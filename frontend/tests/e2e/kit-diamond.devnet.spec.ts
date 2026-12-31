@@ -67,7 +67,7 @@ import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
     openOrderRegistry, pinnedCatalogOf,
-    registryClause, composeHandoffProximity, pinnedAgreement,
+    registryClause, composeHandoffProximity, pinnedAgreement, fillCoSellers,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
@@ -193,18 +193,13 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             onProcesses: async () => {
                 // The co-seller editor keys on the sub-orders' PROCESS clauses
                 // (the sovereign-log clause marks which KIND of off-chain seller a
-                // node needs): TWO merchant-process nodes (B, C — the per-clause
-                // cursor hands them out by commit order) and ONE courier-process
-                // node (D).
-                const coSellers = page.getByTestId(`seller-process-design-co-sellers-${kitSlug}`);
-                await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-0`).fill(SUPPLIER_B);
-                // A second address row appears via the editor's "+ Add another";
-                // ORDER is significant — the per-clause cursor hands B the first
-                // address, C the second, by commit order.
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-add`).click();
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-1`).fill(SUPPLIER_C);
-                await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.courier}-input-0`).fill(SUPPLIER_D);
+                // node needs): TWO merchant-process nodes and ONE courier-process
+                // node (D). ORDER is significant: the per-clause cursor hands B the
+                // first address, C the second, by commit order.
+                await fillCoSellers(page, kitSlug!, {
+                    [DELIVERY_CLAUSES.merchant]: [SUPPLIER_B, SUPPLIER_C],
+                    [DELIVERY_CLAUSES.courier]: [SUPPLIER_D],
+                });
             },
         });
         if (!isConformant(await memberProfileBindings(LEAD.address))) await onboardLead();

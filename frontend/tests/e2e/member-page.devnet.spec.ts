@@ -62,7 +62,6 @@ async function seedRegisteredMemberWithCatalog(): Promise<SeededSeller> {
         name: `Devnet Seller ${Date.now()}`,
         description: 'Seller seeded by member-page.devnet.spec.ts',
         item: { id: itemId, name: itemName, description: 'Seeded by member-page.devnet.spec.ts', price: '0.01', category: 'Test', image: '🍕' },
-        symbol: 'MOCK',
         bindingId: `seller-page-binding-${Date.now()}`,
         // The design the page offers an order under: a reference the seeding anchored.
         processDesignHash: await anchoredProcessDesignHash(referenceProcessDesignSlug('pos.json')),

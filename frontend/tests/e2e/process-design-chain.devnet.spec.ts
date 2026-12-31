@@ -60,7 +60,7 @@ import type { Locator } from '@playwright/test';
 import { parseEther, type Hex } from 'viem';
 import {
     confirmAgreementPreviews, discoverSeedProcessDesigns, latestMemberProfileURI, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, isBindingOf,
-    swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
+    swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField, fillCoSellers,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
@@ -152,12 +152,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             // fill the courier + supplier sub-orders. The editor surfaces per
             // required process clause once the chain row is checked (its process design
             // resolved from IPFS).
-            onProcesses: async () => {
-                const coSellers = page.getByTestId(`seller-process-design-co-sellers-${chainSlug}`);
-                await coSellers.waitFor({ state: 'visible', timeout: 30000 });
-                await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
-                await coSellers.getByTestId(`co-seller-${SUPPLIER_CLAUSE}-input-0`).fill(SUPPLIER);
-            },
+            onProcesses: () => fillCoSellers(page, chainSlug, { [COURIER_CLAUSE]: [COURIER], [SUPPLIER_CLAUSE]: [SUPPLIER] }),
         });
         if (!conformant) await onboardLead();
         // The published profile — chain-verified out-of-band, not from the UI.
