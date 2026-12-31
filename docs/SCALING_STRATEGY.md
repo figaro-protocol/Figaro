@@ -153,10 +153,20 @@ and the bonds an earlier verifier holds are untouched either way.
   `signedContract`, `frontend/lib/core/relayTransport.ts`; `executeOnBatchPath`,
   `sdk/src/agent/autonomous.ts`). The site refuses to sign an order for a relay that lands at another
   verifier than the one the order is signed for.
-- **Beginning.** No process begins on a replaced verifier. The site's checkout signs for the live
-  verifier alone. The policy signer lists the replaced verifiers apart from its signing domains
-  (`retiredBatchVerifiers`, `sdk/src/signer/policy.ts`) and refuses, under one of them, a Commitment
-  whose process id is zero (`evaluateTypedData`, `sdk/src/signer/gate.ts`).
+- **Telling the parties.** Replacing a verifier is a migration over a period, announced before the
+  new one is deployed: the parties complete their processes on the earlier verifier and begin the
+  next on the new one. The order page of a process a replaced verifier holds states where it is held
+  and where a new process begins (`frontend/app/(app)/orders/_components/OrderTimelineView.tsx`).
+- **Beginning.** The site's checkout signs a new process for the live verifier. The two who sign an
+  order choose where it is signed, and a party that stays signs on the earlier verifier for as long
+  as a counterparty will (the paper "The Ungoverned Substrate", "A move between instances"). So a
+  first order a party signed for a replaced verifier can still be counter-signed on the site, through
+  a relay that lands there, and the sign page says that the verifier was replaced and names the new
+  one. The policy signer, which bounds an agent, lists the replaced verifiers apart from its signing
+  domains (`retiredBatchVerifiers`, `sdk/src/signer/policy.ts`) and refuses, under one of them, a
+  Commitment whose process id is zero (`evaluateTypedData`, `sdk/src/signer/gate.ts`). It grants the
+  approval of a bond to a replaced verifier, which a further order there needs
+  (`evaluateTransaction`).
 
 Not done: a relay is bound to one verifier, so a process on a replaced verifier needs a relay that
 still runs for it, and nothing in the repository starts or lists one. A build configured by

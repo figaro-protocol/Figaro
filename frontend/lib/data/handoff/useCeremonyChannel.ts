@@ -309,6 +309,10 @@ export interface UseCeremonyPanelOptions<T>
     /** The path the order is on, which names the contract its messages are
      *  signed under; absent reads as the direct path. */
     path?: ResolutionUniverse;
+    /** The contract that holds the order, where the caller read it: on the
+     *  batch path the live verifier or one the deployment replaced. Absent
+     *  reads as the path's own contract. */
+    contract?: `0x${string}`;
     buyer: string;
     seller: string;
     /** The request control's words for each seat: what one seat asks for
@@ -345,9 +349,10 @@ export interface CeremonyDelivery<R> {
  */
 export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
     const { orderHash, path, buyer, seller, request, ceremonyId, decryptBlob, expectedAnchor, requestLabels } = options;
+    const { contract: heldBy } = options;
     const { address } = useAccount();
     const chainId = useChainId();
-    const contract = namedPathContract(path ?? "direct");
+    const contract = heldBy ?? namedPathContract(path ?? "direct");
     const { data: walletClient } = useWalletClient();
     const attestationActions = useAttestationCoordinatorActions();
 

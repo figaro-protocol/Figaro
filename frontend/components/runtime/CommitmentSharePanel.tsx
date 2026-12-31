@@ -42,8 +42,7 @@ import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { isNewProcessId, type PresentationAttachment } from "@figaro-protocol/sdk";
 import { presentationRequestsHeldBy, withPresentations, type PresentationHolder } from "@/lib/checkout/presentationCheck";
-import { usePayloadPath } from "@/lib/checkout/pathChoice";
-import { namedPathContract } from "@/lib/core/signedCommitment";
+import { usePayloadContract } from "@/lib/checkout/pathChoice";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
@@ -136,8 +135,7 @@ export function CommitmentSharePanel({
     const presents = !!payload && !!role && presentationRequestsHeldBy(payload, role).length > 0;
     // The contract the order is signed for, read from its signature: the
     // presentation's audience names it.
-    const pathRead = usePayloadPath(presents ? payload : null);
-    const signedContract = pathRead.status === "present" ? namedPathContract(pathRead.value) : undefined;
+    const signedContract = presentValue(usePayloadContract(presents ? payload : null))?.contract;
     // This wallet's presentations, made for the order on screen: dropped when
     // another order is shown.
     const [ownPresentations, setOwnPresentations] = useState<PresentationAttachment[] | null>(null);

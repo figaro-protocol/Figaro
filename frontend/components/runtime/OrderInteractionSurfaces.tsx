@@ -24,6 +24,7 @@ export function OrderInteractionSurfaces({
     buyer,
     seller,
     path,
+    contract,
 }: {
     processId: string;
     orderHash: string;
@@ -31,6 +32,7 @@ export function OrderInteractionSurfaces({
     buyer: `0x${string}`;
     seller: `0x${string}`;
     path?: ResolutionUniverse;
+    contract?: `0x${string}`;
 }) {
     const agreements = useProcessAgreements([checkoutHash]);
     // The spec cache is a module singleton read synchronously below; calling
@@ -60,6 +62,7 @@ export function OrderInteractionSurfaces({
                     buyer={buyer}
                     seller={seller}
                     path={path}
+                    contract={contract}
                 />
             ))}
         </div>

@@ -54,6 +54,7 @@ import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { RelayPanel, relayReceiptLine } from "@/components/runtime/RelayPanel";
 import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import { namedPathContract } from "@/lib/core/signedCommitment";
+import { isRetiredBatchVerifier } from "@/lib/core/batchVerifiers";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
 import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond, fundingPanelProps } from "@/app/(app)/s/checkout/_components/swapFundingAct";
@@ -451,7 +452,7 @@ function SignPageContent() {
     // offered (an approval sent then is gas paid for nothing).
     const sendsSigned = !needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig;
     const commitAct = useCommitActReads(parsed, address, { unsignedIsDirect: true, watchDeadline: sendsSigned || needsMySignature });
-    const { pathRead, orderPath, relays: signRelays, relay: signRelay, pathReady } = commitAct;
+    const { pathRead, orderPath, orderContract, relays: signRelays, relay: signRelay, pathReady } = commitAct;
 
     // Token and bond amount for approval flow
     const approvalToken = commitment?.token as `0x${string}` | undefined;
@@ -602,7 +603,7 @@ function SignPageContent() {
     // connected wallet checks what the other party presents; one wallet on
     // both sides checks nothing against itself.
     const termsRead = !!parsed?.agreement && designRead.status === "present";
-    const signedContract = orderPath ? namedPathContract(orderPath) : undefined;
+    const signedContract = orderContract;
     const presentedBy = isSeller && !isBuyer ? "buyer" as const : isBuyer && !isSeller ? "seller" as const : null;
     // This wallet's own side, whose requests it presents with its answer.
     const ownRole = presentedBy === "buyer" ? "seller" as const : presentedBy === "seller" ? "buyer" as const : null;
@@ -879,7 +880,7 @@ function SignPageContent() {
                     {orderPath !== null ? (
                         <p className="text-xs text-ink-body" data-testid="sign-path">
                             {orderPath === "batch"
-                                ? `Signed for the batch path: the batch verifier at ${namedPathContract("batch") ?? ""}. Your signature is made for the same contract, and your bond is approved to it.`
+                                ? `Signed for the batch path: the batch verifier at ${orderContract ?? ""}. Your signature is made for the same contract, and your bond is approved to it.${isRetiredBatchVerifier(orderContract) ? ` This deployment has replaced that verifier with ${namedPathContract("batch") ?? "a new one"}. You and the other party choose where this order is signed: counter-sign it here, or ask for it to be signed again for the new verifier.` : ""}`
                                 : `Signed for the direct path: FigaroCore at ${namedPathContract("direct") ?? ""}. Your signature is made for the same contract, and your bond is approved to it.`}
                         </p>
                     ) : pathRead.status === "pending" ? (
@@ -942,7 +943,7 @@ function SignPageContent() {
                         </p>
                     )}
                     {needsMySignature && !isPublicForm && <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-counter-sign" />}
-                    {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalToken && orderPath && namedPathContract(orderPath) && (
+                    {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalToken && orderPath && orderContract && (
                         <div className="space-y-2">
                             <h3 className="text-xs font-semibold text-ink-body">Payment Authorization</h3>
                             <p className="text-xs text-ink-muted">
@@ -958,7 +959,7 @@ function SignPageContent() {
                                 requiredAmount={myBondAmount}
                                 onApprovalComplete={() => setApprovalDone(true)}
                                 fundedAtCommit={sellerFundingToken !== null}
-                                spender={namedPathContract(orderPath)!}
+                                spender={orderContract}
                                 beforeApprove={() => assertDeadlineStands(publicClient, commitment)}
                             />
                         </div>

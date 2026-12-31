@@ -50,7 +50,7 @@ import { FilePick } from "@/components/ui/FilePick";
 import { CeremonyAnchorVerdict, CeremonyPanelFrame, CeremonyRequestButton, CeremonyStatusLines } from "@/components/runtime/CeremonyPanelFrame";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
-export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path }: InteractionSurfaceProps) {
+export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path, contract }: InteractionSurfaceProps) {
     const ceremonyId = contentCeremonyId(orderHash);
     const [sent, setSent] = useState<`0x${string}` | null>(null);
 
@@ -73,7 +73,7 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
     const {
         role, channel, peerPubKey, requested, requestedHere, received, anchored, busy, error, handleRequest, deliver, waitingLabel, requestLabel,
     } = useCeremonyPanel<DeliveredContent>({
-        ceremonyId, orderHash, path, buyer, seller, decryptBlob: decryptContentDelivery, expectedAnchor,
+        ceremonyId, orderHash, path, contract, buyer, seller, decryptBlob: decryptContentDelivery, expectedAnchor,
         request: requestContentDelivery,
         // The buyer asks for the deliverable, a seller may ask for source
         // materials the same way.

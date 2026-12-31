@@ -272,6 +272,13 @@ describe("gate — an approve", () => {
     it("refuses a spender outside the allowlist", () => {
         expect(tx(TOKEN, approve(HIGH_ADDRESS, 1n))).toEqual(refusal(`approve spender ${HIGH_ADDRESS} is not an allowlisted contract`));
     });
+
+    it("grants a bond approved to a verifier the policy lists as replaced, and to no other verifier", () => {
+        const replaced = RETIRED_VERIFIER.toLowerCase();
+        const call = { ...COMMIT_CALL, to: TOKEN, data: approve(RETIRED_VERIFIER, 600n) };
+        expect(evaluateTransaction({ ...policy(), retiredBatchVerifiers: [replaced as Address] }, call, NOTHING_SPENT)).toEqual(granted(600n, TOKEN));
+        expect(evaluateTransaction(policy(), call, NOTHING_SPENT).allow).toBe(false);
+    });
 });
 
 describe("gate — the simulation's outcome", () => {

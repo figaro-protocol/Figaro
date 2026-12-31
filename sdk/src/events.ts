@@ -15,7 +15,7 @@
  *   const events = parseOrderCommittedLogs(logs);
  */
 
-import { compareChainOrder } from "./types.js";
+import { compareChainOrder, isAddressHex } from "./types.js";
 import { type Abi, type AbiEvent, type PublicClient, type Log, decodeEventLog } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI, EV_ORDER_COMMITTED, EV_ORDER_RESOLVED } from "./abis.js";
 import type {
@@ -179,8 +179,11 @@ export function batchVerifiersOf(
     addresses: Pick<FigaroAddresses, "batchVerifier" | "retiredBatchVerifiers">,
 ): Address[] {
     const seen = new Set<string>();
-    return [addresses.batchVerifier, ...(addresses.retiredBatchVerifiers ?? [])].filter((address): address is Address => {
-        if (!address || seen.has(address.toLowerCase())) return false;
+    // A record edited by hand can hold anything here: an entry that is not an
+    // address, or a list that is not one, names no verifier to read.
+    const replaced: unknown[] = Array.isArray(addresses.retiredBatchVerifiers) ? addresses.retiredBatchVerifiers : [];
+    return [addresses.batchVerifier, ...replaced].filter((address): address is Address => {
+        if (!isAddressHex(address) || seen.has(address.toLowerCase())) return false;
         seen.add(address.toLowerCase());
         return true;
     });

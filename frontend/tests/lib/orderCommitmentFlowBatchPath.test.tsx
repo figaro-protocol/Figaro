@@ -182,6 +182,17 @@ describe("an order of a process a replaced verifier holds", () => {
         expect(r.sent).toHaveLength(0);
     });
 
+    it("a first order signed for the replaced verifier is the two parties' choice: the seller signs for it, through a relay that lands there", async () => {
+        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(RETIRED_VERIFIER, commitment) };
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: { ...r.known, batchVerifier: RETIRED_VERIFIER } }));
+        expect(out.caught).toBeUndefined();
+        expect(s.walletPrompts.map((p) => [p.primaryType, p.domain.verifyingContract])).toEqual([["Commitment", RETIRED_VERIFIER]]);
+        expect(r.sent).toHaveLength(1);
+    });
+
     it("an order signed for the live verifier does not go to a relay of the replaced one", async () => {
         const { payload } = await signedForVerifier();
         const r = relay();

@@ -15,6 +15,38 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### A replaced batch verifier: the site's accept paths, the handoff messages and the policy signer
+
+Found by the audit of 31 December in what #834 merged. No token was lost by any of these: an order
+was refused, or a message was skipped.
+
+- **The sign page.** For an order signed for a verifier the deployment replaced, `/sign` named the
+  live verifier, approved the bond to it and checked credential presentations against it. It now
+  uses the contract the order's signature verifies under (`orderContract`, `useCommitActReads`,
+  `frontend/components/runtime/CommitAct.tsx`), as `/orders` does. The share panel does the same.
+- **Beginning.** The two who sign an order choose where it is signed. A first order signed for a
+  replaced verifier can still be counter-signed on the site; the sign page now says that the
+  verifier was replaced, names the new one, and leaves the choice to the two parties. The earlier
+  sentence "No process begins on a replaced verifier" is corrected in `docs/SCALING_STRATEGY.md`:
+  the site's checkout begins a process on the live verifier, and the policy signer refuses an agent
+  a first order under a replaced one.
+- **The handoff messages.** The address, content and private-filing ceremonies of an order a
+  replaced verifier holds signed and read their messages under the live verifier's domain. They use
+  the verifier that holds the process (`batchHolder`, `useSemanticProcessWorkspace`).
+- **What a party is told.** A verifier is left over a period, not at once. The order page of a
+  process a replaced verifier holds now says so: where the process is held, that it is completed
+  there as before, and that a new process begins on the live verifier
+  (`order-replaced-verifier-notice`, `OrderTimelineView`).
+- **The policy signer** granted a further order of a process a replaced verifier holds and refused
+  the approval of its bond. It grants an approval whose spender the policy lists as a replaced
+  verifier (`evaluateTransaction`, `sdk/src/signer/gate.ts`).
+- **The SDK's readers.** A record whose list of replaced verifiers was edited by hand into
+  something that is no list, or holds an entry that is no address, failed every event read. Such an
+  entry now names no verifier (`batchVerifiersOf`, `sdk/src/events.ts`).
+- **Documents.** `deployments/README.md` and two pages of the manual name the record's
+  `retiredBatchVerifiers`; `docs/SCALING_STRATEGY.md` and rows U-14, U-23 and U-24 of the
+  verification map state the above.
+
 ### Duplicates: three jobs that were written twice in different words
 
 - The checkout built a clause's row of an agreement group twice in one file. It is built by one

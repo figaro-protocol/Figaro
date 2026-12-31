@@ -235,6 +235,11 @@ describe("/orders/view on the batch path (useRelayActions), with a relay that pa
         expect(screen.queryByTestId("order-relay-none")).toBeNull();
     });
 
+    it("a process the live verifier holds carries no notice of a replaced verifier", async () => {
+        await openOrderAs(BUYER, VERIFIER);
+        expect(screen.queryByTestId("order-replaced-verifier-notice")).toBeNull();
+    });
+
     it("the buyer attests the provenance leaf: signed for the verifier, sent to the relay, nothing written to the chain", async () => {
         await openOrderAs(BUYER, VERIFIER);
         fireEvent.click(await screen.findByTestId("capability-execute-reassert-committed-clauses"));
@@ -298,6 +303,7 @@ describe("/orders/view for a process a verifier the deployment replaced holds", 
         fireEvent.click(await screen.findByTestId("capability-execute-resolve-process"));
         await waitFor(() => expect(submittedKinds()).toEqual(["Resolve"]));
         expect(signedFor()).toEqual([{ verifyingContract: RETIRED_VERIFIER, primaryType: "ResolveProcess" }]);
+        expect(screen.getByTestId("order-replaced-verifier-notice").textContent).toBe(`This process is held by the batch verifier ${RETIRED_VERIFIER}, which this deployment has replaced. It stays there until the buyer resolves it: its orders, attestations and resolution are signed and sent for that verifier, as before. This site's checkout begins a new process on the verifier that replaced it, ${VERIFIER}.`);
         expect(writeContractMock).not.toHaveBeenCalled();
     });
 

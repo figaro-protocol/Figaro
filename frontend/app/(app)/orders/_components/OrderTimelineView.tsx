@@ -63,8 +63,8 @@ import { counterpartyOf, partyRoleOf } from "@/lib/core/walletProcessQueries";
 import { StatusPill, processTone } from "./StatusPill";
 import { PAGE_UNREAD_FRAME, PageEyebrow, PageUnread } from "@/components/shared/PageUnread";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
-import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
-import { getAttestationCoordinator } from "@/lib/core/contracts";
+import { getBatchVerifiers, isRetiredBatchVerifier } from "@/lib/core/batchVerifiers";
+import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { presentValue } from "@/lib/shared/networkRead";
 
 /** One row of the timeline: its dot, title, the line under it and what backs the row. */
@@ -103,6 +103,10 @@ export function OrderTimelineView({ processId }: Props) {
     const onFilingsKept = useCallback(() => setFilingsKeptRound((n) => n + 1), []);
 
     const processModel = workspace.processModel;
+    // The contract a batched order's ceremony messages are signed under: the
+    // verifier that holds the process, which may be one the deployment
+    // replaced. Unread, or on the direct path, the path's own contract.
+    const heldBy = (path: "direct" | "batch" | undefined) => (path === "batch" ? workspace.batchHolder ?? undefined : undefined);
 
     const rootOrder = useMemo(() => {
         if (!processModel) return null;
@@ -170,6 +174,16 @@ export function OrderTimelineView({ processId }: Props) {
                     <StatusPill tone={processTone(isResolved)} size="page" testId="order-status-pill">{pillLabel}</StatusPill>
                 </div>
                 <p className="text-sm text-ink-body">{subhead}</p>
+                {/* A replaced verifier is left over a period, not at once:
+                    the parties of a process it holds are told where the
+                    process stands and where the next one begins. */}
+                {isRetiredBatchVerifier(workspace.batchHolder) && (
+                    <p className="text-sm text-ink-body" data-testid="order-replaced-verifier-notice">
+                        {isResolved
+                            ? `This process was held by the batch verifier ${workspace.batchHolder}, which this deployment has since replaced.`
+                            : `This process is held by the batch verifier ${workspace.batchHolder}, which this deployment has replaced. It stays there until the buyer resolves it: its orders, attestations and resolution are signed and sent for that verifier, as before. This site's checkout begins a new process on the verifier that replaced it${getBatchVerifier() ? `, ${getBatchVerifier()}` : ""}.`}
+                    </p>
+                )}
                 {processModel.rootModality && (
                     // The committed modality, shown as the clause's own
                     // code (the agreement is the source) — read off the builder's
@@ -242,6 +256,7 @@ export function OrderTimelineView({ processId }: Props) {
                             buyer={order.buyer}
                             seller={order.seller}
                             path={order.path}
+                            contract={heldBy(order.path)}
                         />
                         {/* The private filings of this order, where any
                             concern this wallet: the party that does not hold
@@ -254,6 +269,7 @@ export function OrderTimelineView({ processId }: Props) {
                             <PrivateFilingsPanel
                                 orderHash={order.orderId}
                                 path={order.path}
+                                contract={heldBy(order.path)}
                                 buyer={order.buyer}
                                 seller={order.seller}
                                 attestations={workspace.processAttestations}
