@@ -57,18 +57,35 @@ async function termsOf(relay: Pick<SequencerClient, "quote">, recipients: OrderF
     return quote;
 }
 
-/** Whether `payer`'s wallet can pay `quote`'s operator: it grants an ETH
- *  allowance, or it is the operator, which pays from its own account. */
-async function paysOperator(payer: BatchPayer, quote: SequencerQuote): Promise<boolean> {
-    if (hexEqual(quote.operator, payer.account)) return true;
+/** The two parties of an order; the seller is null while none is named. */
+interface OrderParties {
+    buyer: string;
+    seller: string | null;
+}
+
+/** Whether `quote`'s operator is a party of `order`: it then pays for the
+ *  order from its own account, and the relay redeems no allowance for it. */
+const operatorIsParty = (quote: SequencerQuote, order: OrderParties): boolean =>
+    hexEqual(quote.operator, order.buyer) || hexEqual(quote.operator, order.seller);
+
+/** Whether `orders` can be paid for from `payer`'s wallet under `quote`: the
+ *  operator is a party of every one of them, or the wallet grants an ETH
+ *  allowance. */
+async function paysOperator(payer: BatchPayer, quote: SequencerQuote, orders: readonly OrderParties[]): Promise<boolean> {
+    if (orders.every((order) => operatorIsParty(quote, order))) return true;
     return payer.wallet !== null && grantsOrderAllowance(payer.wallet, payer.chainId);
 }
 
-/** Whether an order from `payer`'s wallet can be paid for through `relay`.
- *  Throws when the relay gives no quote this site can use. */
-export async function canPayThroughRelay(relay: Pick<SequencerClient, "quote">, payer: BatchPayer): Promise<boolean> {
+/** Whether the orders `payer` is about to buy, one from each of `sellers`
+ *  (null for an order whose seller is not named yet), can be paid for through
+ *  `relay`. Throws when the relay gives no quote this site can use. */
+export async function canPayThroughRelay(
+    relay: Pick<SequencerClient, "quote">,
+    payer: BatchPayer,
+    sellers: readonly (Address | null)[],
+): Promise<boolean> {
     const { recipients } = await readOrderFeeRecipients(payer.client, payer.chainId, null);
-    return paysOperator(payer, await termsOf(relay, recipients));
+    return paysOperator(payer, await termsOf(relay, recipients), sellers.map((seller) => ({ buyer: payer.account, seller })));
 }
 
 /** An order priced on the batch path: what its confirmation shows, and the
@@ -96,9 +113,8 @@ export async function priceBatchOrder(
     }
     const { recipients, checks } = await readOrderFeeRecipients(payer.client, payer.chainId, agreement);
     const quote = await termsOf(relay, recipients);
-    // The relay redeems nothing for an order its operator is a party of.
-    const operatorPays = hexEqual(quote.operator, commitment.buyer) || hexEqual(quote.operator, commitment.seller);
-    if (!operatorPays && !await paysOperator(payer, quote)) throw new Error(WALLET_CANNOT_PAY_RELAY);
+    const operatorPays = operatorIsParty(quote, commitment);
+    if (!await paysOperator(payer, quote, [commitment])) throw new Error(WALLET_CANNOT_PAY_RELAY);
     const cost = batchOrderCost(quote, isNewProcessId(commitment.processId));
     return {
         confirmation: {

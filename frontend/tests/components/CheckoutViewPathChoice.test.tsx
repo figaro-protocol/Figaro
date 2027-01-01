@@ -28,6 +28,9 @@ const m = vi.hoisted(() => ({
     // those read.
     coSeller: null as string | null,
     coPaths: undefined as ("direct" | "batch")[] | undefined,
+    /** The design's orders, and who its profile binds to sell each sub-order. */
+    agreements: [{ id: "agreement-0" }],
+    plan: [] as unknown[],
     relayVerifier: "0x2222222222222222222222222222222222222222",
     useCheckoutSpender: [] as string[],
     // Each member whose profile the page read for its relay, lowercased.
@@ -72,12 +75,12 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
             : alone),
     };
 });
-vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }], () => ({
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => m.agreements, () => ({
     coSellerBindings: m.coSeller ? [{ clauseKey: `0x${"0c".repeat(32)}`, addresses: [m.coSeller] }] : [],
     ...(m.paths ? { paths: m.paths } : {}),
 })));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
-    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: `0x${"00".repeat(32)}`, plan: () => [] }));
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: `0x${"00".repeat(32)}`, plan: () => m.plan }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => "0x00000000000000000000000000000000000000bb", (_token, spender) => {
     m.useCheckoutSpender.push(spender);
     return {};
@@ -87,6 +90,8 @@ vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checko
 import "../support/checkoutPageIdle";
 import "../support/checkoutDnmHeld";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+
+const CO = "0x00000000000000000000000000000000000000cc";
 
 let statusReads = 0;
 beforeEach(() => {
@@ -115,6 +120,8 @@ afterEach(() => {
     m.profileReads = [];
     m.coSeller = null;
     m.coPaths = undefined;
+    m.agreements = [{ id: "agreement-0" }];
+    m.plan = [];
     vi.unstubAllGlobals();
 });
 
@@ -124,8 +131,6 @@ async function renderCheckout() {
 }
 
 describe("CheckoutView — the paths are the intersection of every named seller's", () => {
-    const CO = "0x00000000000000000000000000000000000000cc";
-
     it("a lead accepting the direct path alone beside a co-seller accepting the batch path alone: the final refusal, and no order", async () => {
         m.coSeller = CO;
         m.coPaths = ["batch"];
@@ -217,6 +222,31 @@ describe("CheckoutView — the buyer picks the path among those the seller accep
         expect(screen.queryByTestId("checkout-path-option-batch")).toBeNull();
         expect(screen.getByTestId("checkout-path-direct")).toBeTruthy();
         expect(m.useCheckoutSpender.at(-1)).toBe(m.CORE);
+    });
+
+    it("a relay run by the order's seller is offered to a wallet that grants no allowance: that operator pays for its own order", async () => {
+        m.paths = ["direct", "batch"];
+        m.walletClient = { data: payingWallet({ grants: false }).wallet };
+        m.quote = quoteBody({ operator: SELLER });
+        await renderCheckout();
+        expect(await screen.findByTestId("checkout-path-option-batch")).toBeTruthy();
+        expect(screen.queryByTestId("checkout-path-batch-unpayable")).toBeNull();
+    });
+
+    it.each([
+        ["another co-seller sells", CO],
+        ["no seller is named for yet", null],
+    ])("a relay run by the lead seller is not offered to that wallet when the design holds an order %s", async (_which, seller) => {
+        m.paths = ["direct", "batch"];
+        m.coSeller = seller;
+        m.coPaths = ["direct", "batch"];
+        m.agreements = [{ id: "agreement-0" }, { id: "agreement-1" }];
+        m.plan = [{ node: { nodeId: "agreement-1" }, seller, itemId: null }];
+        m.walletClient = { data: payingWallet({ grants: false }).wallet };
+        m.quote = quoteBody({ operator: SELLER });
+        await renderCheckout();
+        expect(await screen.findByTestId("checkout-path-batch-unpayable")).toBeTruthy();
+        expect(screen.queryByTestId("checkout-path-option-batch")).toBeNull();
     });
 
     it("a relay that serves no terms leaves the direct path alone", async () => {
