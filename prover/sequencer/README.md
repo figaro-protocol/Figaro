@@ -321,8 +321,8 @@ with `BATCH_VERIFIER_ADDRESS` set, the sequencer reads the verifier's
 `programVKey()` and compares: a mismatch is a refusal to start with both
 values printed, because every proof such a binary made would be refused
 after minutes of proving. Deriving the fingerprint is SP1's key setup —
-minutes on a small host — so it is cached in the temp dir under the hash of
-the guest bytes: one setup per guest per machine. The fingerprint is a function of the guest's
+minutes on a small host — so it is cached, where `embedded_vkey`
+(`src/prover.rs`) says. The fingerprint is a function of the guest's
 source, the SP1 library version in `prover/Cargo.lock`, the SP1 toolchain
 (read from the same lock by the release workflow and the prover box), and
 the host — the reproducible build is the prover box's docker recipe.
@@ -487,9 +487,10 @@ of losing the batch:
   moves; code that answers this relay's `eth_call` otherwise than the
   transaction (branching on `tx.origin`, `gasleft()` or a block field)
   reverts the batch at no cost, and an `eth_call` re-ask may name nobody, so
-  on any refused batch the relay dead-letters the batch's wallet-code
-  resolves alone (re-submittable, each buyer counted in the adversarial
-  signal) and re-queues the rest; a batch with no wallet-code operation is
+  on a refused batch that names nobody the relay dead-letters the batch's
+  wallet-code operations alone, one whose code could not be read again
+  included (re-submittable, each party counted in the adversarial
+  signal), and re-queues the rest; a batch with no wallet-code operation is
   isolated (see Mempool bounds). The gas and the length are this
   relay's plan, never the protocol's: the verifier bounds neither. The
   `settleBatch` send carries `SETTLE_GAS_HEADROOM_PCT` over the node's
