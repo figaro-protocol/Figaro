@@ -37,6 +37,7 @@ import type { MemberSealingKey, MemberProfileMetadata } from "@figaro-protocol/s
 import { ProfileUpdatedStepFailedError } from "@/lib/registries/useUpdateMemberProfile";
 import { forgetSealingKey, heldSealingKeys, keepSealingKey, type HeldSealingKey } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { Button } from "@/components/ui/Button";
@@ -153,11 +154,9 @@ export function MemberSealingKeyPanel({
     const profileKey = existingProfile?.handoffSealingKey;
     useEffect(() => {
         if (!profileKey || !address) return;
-        let canceled = false;
-        void verifyPublishedSealingKey(profileKey, { member: address, chainId }).then((v) => {
-            if (!canceled && v.status !== "absent") setVerdict({ key: profileKey, signed: v.status === "present" });
+        return applyUntilCleanup(verifyPublishedSealingKey(profileKey, { member: address, chainId }), (v) => {
+            if (v.status !== "absent") setVerdict({ key: profileKey, signed: v.status === "present" });
         });
-        return () => { canceled = true; };
     }, [profileKey, address, chainId]);
     const checked = profileKey && verdict?.key === profileKey ? verdict : null;
     const published = publishedNow ?? (checked?.signed ? checked.key.publicKeyHex : null);

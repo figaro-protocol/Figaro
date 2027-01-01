@@ -30,6 +30,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { applyUntilCleanup, presentValue, readNetworkDocument } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary, gatewayAnswer } from "@/lib/shared/ipfsService";
@@ -74,31 +75,18 @@ export function StoredDocument({ id, contentURI, anchoredHash, anchor }: StoredD
 
     useEffect(() => {
         if (!wantsRead) return;
-        let canceled = false;
-        (async () => {
+        return applyUntilCleanup(readNetworkDocument<ReadState>("StoredDocument", async () => {
             const url = DEFAULT_IPFS_SERVICE.resolveFetchUrl(contentURI);
-            if (!url) {
-                if (!canceled) setRead({ state: "unreachable" });
-                return;
-            }
-            try {
-                // The verdict is computed over what was served: a clause key
-                // is the hash of the parsed spec without its `block`.
-                const response = await gatewayAnswer(contentURI, () => fetchCappedBinary(url));
-                if (canceled) return;
-                if (response === null || response.bytes === null) {
-                    setRead({ state: "unreachable" });
-                    return;
-                }
-                const text = new TextDecoder().decode(response.bytes);
-                setRead({ state: "read", text, verdict: verifyStoredDocument(response.bytes, anchoredHash, anchor) });
-            } catch {
-                if (!canceled) setRead({ state: "unreachable" });
-            }
-        })();
-        return () => {
-            canceled = true;
-        };
+            const response = url ? await gatewayAnswer(contentURI, () => fetchCappedBinary(url)) : null;
+            if (!response?.bytes) return null;
+            // The verdict is computed over what was served: a clause key
+            // is the hash of the parsed spec without its `block`.
+            return {
+                state: "read",
+                text: new TextDecoder().decode(response.bytes),
+                verdict: verifyStoredDocument(response.bytes, anchoredHash, anchor),
+            };
+        }), (answer) => setRead(presentValue(answer) ?? { state: "unreachable" }));
     }, [wantsRead, contentURI, anchoredHash, anchor]);
 
     const onToggle = useCallback(() => setExpanded((v) => !v), []);

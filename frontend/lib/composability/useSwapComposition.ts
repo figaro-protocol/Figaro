@@ -17,7 +17,7 @@
 import { usePublicClient } from "wagmi";
 import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
 import { readSwapFundingContracts, type SwapFundingContracts } from "@/lib/composability/swapFunding";
-import { ABSENT, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, loadOncePerKey, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 const answers = new Map<string, Promise<NetworkRead<SwapFundingContracts>>>();
@@ -26,13 +26,11 @@ function readOnce(
     key: string,
     publicClient: Parameters<typeof readSwapFundingContracts>[0],
 ): Promise<NetworkRead<SwapFundingContracts>> {
-    let answer = answers.get(key);
-    if (!answer) {
-        answer = readNetwork("swap coordinator", () => readSwapFundingContracts(publicClient));
-        answers.set(key, answer);
-        void answer.then((read) => { if (read.status !== "present") answers.delete(key); });
-    }
-    return answer;
+    return loadOncePerKey(
+        answers, key,
+        () => readNetwork("swap coordinator", () => readSwapFundingContracts(publicClient)),
+        (read) => read.status === "present",
+    );
 }
 
 export function useSwapComposition(): NetworkRead<SwapFundingContracts> {
