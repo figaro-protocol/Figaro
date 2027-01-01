@@ -13,6 +13,16 @@
  */
 
 /**
+ * Byte ceiling for a content-addressed document fetched from IPFS or HTTPS,
+ * the one the site and the agent runtime both hold. Protocol documents (clause
+ * specs, agreements, member catalogs and profiles) are KB-scale and the site's
+ * 5 MB media upload is the largest file legitimately pinned, so 8 MiB clears
+ * every real document while a hostile blob is refused before it is buffered
+ * whole and before the hash check that would reject it.
+ */
+export const MAX_IPFS_DOCUMENT_BYTES = 8 * 1024 * 1024;
+
+/**
  * Read `res`'s body as bytes, at most `maxBytes` of them. Returns `null` when
  * the body is over the cap (declared or streamed) — each caller names its own
  * refusal. A response with no readable stream (an injected test double, a
