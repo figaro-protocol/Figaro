@@ -6,13 +6,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { IMAGE_CID, gatewayServes, uriOfText } from "../support/contentAddress";
-import { SELLER, TOKEN } from "../support/parties";
+import { BUYER, SELLER, TOKEN } from "../support/parties";
 
 const registry = vi.hoisted(() => ({ uris: {} as Record<string, string> }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async (_chainId: number, member: string) => registry.uris[member] ?? null,
+    getMemberMetadataURI: async (_chainId: number, member: string) => {
+        if (registry.uris[member] === "unread") throw new Error("the node did not answer");
+        return registry.uris[member] ?? null;
+    },
 }));
 
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
@@ -66,6 +69,16 @@ describe("useMemberBranding", () => {
         expect(asked).toBeGreaterThan(0);
         await brandingOf(SELLER);
         expect(gateway).toHaveBeenCalledTimes(asked);
+    });
+
+    it("another wallet's branding goes as the wallet changes, and nothing stands in for a read that fails", async () => {
+        publishes(SELLER, { name: "Harbor Crane Co", branding: BRANDING });
+        const { result, rerender } = renderHook(({ member }) => useMemberBranding(member), { initialProps: { member: SELLER as `0x${string}` } });
+        await waitFor(() => expect(result.current.branding).toEqual(BRANDING));
+        registry.uris[BUYER] = "unread";
+        rerender({ member: BUYER });
+        expect(result.current).toEqual({ branding: null, isLoading: true });
+        await waitFor(() => expect(result.current).toEqual({ branding: null, isLoading: false }));
     });
 
     it("asks nothing and is not loading with no wallet", () => {

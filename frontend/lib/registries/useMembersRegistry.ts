@@ -11,7 +11,7 @@
  * field. Lifecycle / availability is signal-by-availability off-chain,
  * not registry state.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type { Abi } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
@@ -21,8 +21,7 @@ import { type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sd
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import { useAsyncMemberResource } from "@/lib/registries/useAsyncMemberResource";
+import { useCurrentMemberProfile } from "@/lib/registries/useMemberProfileDocument";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { PENDING, present, queryRead, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
@@ -342,30 +341,18 @@ export function useRegistrationDeposit(): NetworkRead<bigint> {
 /** The absence value: a human-operated participant (no services key). */
 const NO_AGENT_SERVICES: AgentServiceInfo = { services: {}, capabilities: [], reachable: false };
 
-/** The agent services a member profile declares. Module scope, so the
- *  fetcher `useAsyncMemberResource` keys its reset on is the same function
- *  on every render: an inline fetcher changed on each one, and the reset it
- *  keyed re-rendered without end (React error 301). */
-async function fetchAgentServices(metadataURI: string): Promise<AgentServiceInfo> {
-    // The ONE cached profile read (IPFS-only, size-capped, parsed):
-    // a document that fails to read or parse as a member profile
-    // surfaces nothing.
-    const profile = await fetchMemberProfile(metadataURI);
-    return profile ? projectAgentServices(profile) : NO_AGENT_SERVICES;
-}
-
 /**
- * Fetches a member's metadataURI and parses ERC-8004-compatible
- * agent service endpoints if present. Returns { reachable: false } for
- * human-operated participants (no services key in metadata). Absence
- * semantics all the way down: a missing/unfetchable/unparsable document is
- * a human participant, never an error. Built on the ONE member-resource
- * fetcher (`useAsyncMemberResource`).
+ * The ERC-8004-compatible agent services the member's profile declares, read
+ * through the one profile reader (`useCurrentMemberProfile`). A wallet with no
+ * profile, or a profile with no services, is a human-operated participant:
+ * `{ reachable: false }`, never an error. Undefined while the profile is read
+ * and when the read failed.
  */
 export function useAgentServices(address: `0x${string}` | undefined) {
-    const { data, isLoading } = useAsyncMemberResource<AgentServiceInfo>(address, {
-        fetcher: fetchAgentServices,
-        failureMessage: "Agent services unavailable",
-    });
-    return { data: data ?? undefined, isLoading };
+    const profile = useCurrentMemberProfile(address);
+    const data = useMemo(() => {
+        if (profile.status === "absent") return NO_AGENT_SERVICES;
+        return profile.status === "present" ? projectAgentServices(profile.value) : undefined;
+    }, [profile]);
+    return { data, isLoading: address !== undefined && profile.status === "pending" };
 }

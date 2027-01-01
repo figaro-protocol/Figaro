@@ -35,7 +35,7 @@ const askMock = vi.fn(() => ({ state: "no-prompt", reason: "unused" }));
 // default, a wallet with no member profile.
 const brandingMock = vi.hoisted(() => ({ value: null as unknown, wallets: [] as unknown[] }));
 vi.mock("@/lib/registries/useMemberBranding", () => ({
-    useMemberBranding: (wallet: unknown) => { brandingMock.wallets.push(wallet); return { branding: brandingMock.value, isLoading: false, error: null }; },
+    useMemberBranding: (wallet: unknown) => { brandingMock.wallets.push(wallet); return { branding: brandingMock.value, isLoading: false }; },
 }));
 // The wallet layer's rosette: the members as `useRegisteredCatalogs` answers
 // them (none by default, so a wallet has no profile) and the node a balance
