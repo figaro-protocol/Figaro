@@ -274,6 +274,12 @@ function statementSubject(scope: StatementScope): { label: string; value: string
     return { label: "Wallet", value: scope.wallet };
 }
 
+/** The sentence that names the orders whose payout the statements could not read; empty where none is unread. */
+function unreadPayouts(unread: FinancialStatements["unread"]): string {
+    if (unread.length === 0) return "";
+    return ` The process of these orders is resolved and their own resolution was not in the logs read, so no payout of theirs is counted: ${unread.map((u) => u.orderHash).join(", ")}.`;
+}
+
 /** The statements of one scope as one "Financial statements" document. Pure. */
 export function statementsDocument(statements: FinancialStatements): RenderedDocument {
     const kind = statements.scope.kind;
@@ -298,6 +304,6 @@ export function statementsDocument(statements: FinancialStatements): RenderedDoc
         ...(rows.length > 0 && { lines: { columns: ["kind", "order", "party", "amount"], rows } }),
         leafParts,
         ...(statements.legend.length > 0 && { legend: statements.legend }),
-        note: STATEMENT_NOTE[kind],
+        note: STATEMENT_NOTE[kind] + unreadPayouts(statements.unread),
     };
 }

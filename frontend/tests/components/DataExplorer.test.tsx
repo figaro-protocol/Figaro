@@ -774,6 +774,9 @@ describe("DataExplorer — the wallet's amounts carry the scope they were read i
         expect(buyer).toContain("paid 100 (base units");
         expect(buyer).toContain("still locked 0 (base units");
         const statement = within(panel).getByTestId("document-financial-statements-wallet").textContent!;
-        expect(statement).not.toContain(O2);
+        // The statement is the ledger's fold: the order's deposit stands, no payout of it does, and the note names it.
+        expect(statement).toContain("Payments paid (ΣP resolved)100");
+        expect(statement.split("commit-buyer-deposit").length - statement.split("resolve-buyer-refund").length).toBe(1);
+        expect(statement).toContain(`no payout of theirs is counted: ${O2}`);
     });
 });

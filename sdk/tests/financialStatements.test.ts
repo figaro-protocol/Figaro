@@ -72,10 +72,21 @@ describe("projectFinancialStatements: the process scope is the process's own led
 });
 
 describe("projectFinancialStatements: a resolved process whose order's own event was not read", () => {
-    it("holds no bond and states what resolution paid, as for an order read resolved", () => {
-        const unread = processA(OrderState.Active).map((o) => ({ ...o, processResolved: true }));
-        expect(projectFinancialStatements(unread, PROCESS_SCOPE)).toEqual(projectFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE));
-        expect(row(projectFinancialStatements(unread, PROCESS_SCOPE), TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
+    const orders = processA(OrderState.Active).map((o) => ({ ...o, processResolved: true }));
+
+    it("holds no bond, states no payout, and lists the order as unread, in every scope", () => {
+        const all = projectAllFinancialStatements(orders, PROCESS_SCOPE.processId);
+        expect(all.map((s) => s.unread.map((u) => u.orderHash))).toEqual([["0xa1"], ["0xa2"], ["0xa1", "0xa2"]]);
+        for (const s of all) expect(s.cashFlow.every((c) => c.kind.startsWith("commit-"))).toBe(true);
+        expect(row(all[0], TOKEN, "Payments received (ΣP resolved)")).toBe(0n);
+        expect(row(all[0], TOKEN, "Own bonds held by the Core (Σ2G)")).toBe(0n);
+        expect(row(all[2], TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
+    });
+
+    it("lists nothing unread for an open order or for one read resolved", () => {
+        for (const state of [OrderState.Active, OrderState.Resolved]) {
+            expect(projectFinancialStatements(processA(state), PROCESS_SCOPE).unread).toEqual([]);
+        }
     });
 });
 

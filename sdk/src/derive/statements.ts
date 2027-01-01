@@ -3,9 +3,11 @@
  *
  * The balance sheet, the income statement and the cash flow of a set of
  * orders, derived from the commit and resolution events alone. A pure fold:
- * the bonds are the Core's own (`calculateBonds`) and what resolution pays is
- * `calculateResolution`, so the Core's arithmetic is never written a second
- * time here, and a stranger with the same events gets the same statements.
+ * each side of each order is read by `sidePosition` (`position.ts`), which a
+ * wallet's ledger sums too, so the two state the same figures, and a stranger
+ * with the same events gets the same statements. An order of a resolved
+ * process whose own `OrderResolved` was not read holds no bond, has no payout
+ * in any figure, and is listed in `unread`.
  * Amounts are kept per token and never summed across tokens.
  *
  * Three scopes:
@@ -31,9 +33,9 @@
  * judgment; the labels name what the mechanism did, never revenue or expense.
  */
 
-import { calculateBonds, calculateResolution } from "../bonds.js";
 import { zeroAddress } from "viem";
-import { isOrderOpen, type OrderState } from "../types.js";
+import { sidePosition, unreadPayout, type PositionOrder } from "./position.js";
+import type { Unread } from "./scope.js";
 
 /**
  * What every label the statements emit means: the row keys of each statement
@@ -62,18 +64,11 @@ export type FinancialStatementLabel = keyof typeof FINANCIAL_STATEMENT_LEGEND;
 
 /** The fields of an order the statements read. The SDK's `Order` has them,
  *  and so does any reader's own projection of the commit events. */
-export interface StatementOrder {
-    orderHash: string;
+export interface StatementOrder extends PositionOrder {
     buyer: string;
     seller: string;
     /** The order's token; an order with none is filed under the zero address. */
     token?: string;
-    payment: bigint;
-    runningTotal: bigint;
-    state: OrderState;
-    /** True where the process is known resolved (`Order.processResolved`): the
-     *  order then counts as resolved, whether or not its own event was read. */
-    processResolved?: boolean;
     /** The order fee paid with this order's commit and who paid it, as read
      *  from the transaction that committed it (`orderFeePaidIn`,
      *  `batchOrderFeesPaidIn`). Absent where the reader did not read it, or
@@ -123,6 +118,9 @@ export interface FinancialStatements {
     /** Every leg in scope, in the order of the orders given. An order fee's
      *  leg is in wei of ETH; every other leg is in the order's token. */
     cashFlow: CashFlowEntry[];
+    /** The orders in scope whose process is resolved and whose own payout was
+     *  not read: no figure and no leg of the resolution counts them. */
+    unread: Unread[];
     /** The meaning of exactly the labels emitted, in the legend's order. */
     legend: { key: FinancialStatementLabel; description: string }[];
 }
@@ -143,6 +141,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
     const subject = scope.kind === "seller" ? scope.seller.toLowerCase() : scope.kind === "wallet" ? scope.wallet.toLowerCase() : null;
     const sums = new Map<string, TokenSums>();
     const cashFlow: CashFlowEntry[] = [];
+    const unread: Unread[] = [];
     let feesPaid = 0n;
     for (const o of orders) {
         // A fee is its payer's, whichever side of the order the payer holds:
@@ -160,26 +159,25 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
             s = { buyerBonds: 0n, sellerBonds: 0n, paymentsReceived: 0n, paymentsPaid: 0n };
             sums.set(token, s);
         }
-        const { buyerBond, sellerBond } = calculateBonds(o.runningTotal, o.payment);
-        const open = isOrderOpen(o);
-        if (asBuyer) {
-            if (open) s.buyerBonds += buyerBond;
-            cashFlow.push({ kind: "commit-buyer-deposit", orderHash: o.orderHash, party: o.buyer, amount: buyerBond });
+        const missing = unreadPayout(o);
+        if (missing) unread.push(missing);
+        const buyer = asBuyer ? sidePosition(o, "buyer") : null;
+        const seller = asSeller ? sidePosition(o, "seller") : null;
+        if (buyer) {
+            s.buyerBonds += buyer.stillLocked;
+            s.paymentsPaid += buyer.paid;
+            cashFlow.push({ kind: "commit-buyer-deposit", orderHash: o.orderHash, party: o.buyer, amount: buyer.locked });
         }
-        if (asSeller) {
-            if (open) s.sellerBonds += sellerBond;
-            cashFlow.push({ kind: "commit-seller-deposit", orderHash: o.orderHash, party: o.seller, amount: sellerBond });
+        if (seller) {
+            s.sellerBonds += seller.stillLocked;
+            s.paymentsReceived += seller.received;
+            cashFlow.push({ kind: "commit-seller-deposit", orderHash: o.orderHash, party: o.seller, amount: seller.locked });
         }
-        if (!open) {
-            const paid = calculateResolution(o.payment, sellerBond, buyerBond);
-            if (asBuyer) {
-                s.paymentsPaid += o.payment;
-                cashFlow.push({ kind: "resolve-buyer-refund", orderHash: o.orderHash, party: o.buyer, amount: paid.buyerPayout });
-            }
-            if (asSeller) {
-                s.paymentsReceived += o.payment;
-                cashFlow.push({ kind: "resolve-seller-payout", orderHash: o.orderHash, party: o.seller, amount: paid.sellerPayout });
-            }
+        if (buyer && buyer.payout !== null) {
+            cashFlow.push({ kind: "resolve-buyer-refund", orderHash: o.orderHash, party: o.buyer, amount: buyer.payout });
+        }
+        if (seller && seller.payout !== null) {
+            cashFlow.push({ kind: "resolve-seller-payout", orderHash: o.orderHash, party: o.seller, amount: seller.payout });
         }
     }
 
@@ -228,7 +226,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
     const legend = (Object.keys(FINANCIAL_STATEMENT_LEGEND) as FinancialStatementLabel[])
         .filter((key) => emitted.has(key))
         .map((key) => ({ key, description: FINANCIAL_STATEMENT_LEGEND[key] }));
-    return { boundary: "protocol-enforced", scope, byToken, native, cashFlow, legend };
+    return { boundary: "protocol-enforced", scope, byToken, native, cashFlow, unread, legend };
 }
 
 /** One process's statements: one per seller, in the order the sellers first
