@@ -6,8 +6,8 @@
  * each side of each order is read by `sidePosition` (`position.ts`), which a
  * wallet's ledger sums too, so the two state the same figures, and a stranger
  * with the same events gets the same statements. An order of a resolved
- * process whose own `OrderResolved` was not read holds no bond, has no payout
- * in any figure, and is listed in `unread`.
+ * process counts as resolved and paid, whether or not its own `OrderResolved`
+ * was read; a missing one is listed in `unread`, as an incomplete read.
  * Amounts are kept per token and never summed across tokens.
  *
  * Three scopes:
@@ -34,7 +34,7 @@
  */
 
 import { zeroAddress } from "viem";
-import { sidePosition, unreadPayout, type PositionOrder } from "./position.js";
+import { missingResolution, sidePosition, type PositionOrder } from "./position.js";
 import type { Unread } from "./scope.js";
 
 /**
@@ -118,8 +118,12 @@ export interface FinancialStatements {
     /** Every leg in scope, in the order of the orders given. An order fee's
      *  leg is in wei of ETH; every other leg is in the order's token. */
     cashFlow: CashFlowEntry[];
-    /** The orders in scope whose process is resolved and whose own payout was
-     *  not read: no figure and no leg of the resolution counts them. */
+    /** The orders in scope whose observed payout differs from the Core's
+     *  arithmetic; the figures are the amounts observed. */
+    payoutMismatches: string[];
+    /** The events the read of the logs lacks for the orders in scope: each
+     *  such order's process is resolved, so it counts as paid by the Core's
+     *  arithmetic, and the caller can read the logs again. */
     unread: Unread[];
     /** The meaning of exactly the labels emitted, in the legend's order. */
     legend: { key: FinancialStatementLabel; description: string }[];
@@ -141,6 +145,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
     const subject = scope.kind === "seller" ? scope.seller.toLowerCase() : scope.kind === "wallet" ? scope.wallet.toLowerCase() : null;
     const sums = new Map<string, TokenSums>();
     const cashFlow: CashFlowEntry[] = [];
+    const payoutMismatches: string[] = [];
     const unread: Unread[] = [];
     let feesPaid = 0n;
     for (const o of orders) {
@@ -159,10 +164,11 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
             s = { buyerBonds: 0n, sellerBonds: 0n, paymentsReceived: 0n, paymentsPaid: 0n };
             sums.set(token, s);
         }
-        const missing = unreadPayout(o);
+        const missing = missingResolution(o);
         if (missing) unread.push(missing);
         const buyer = asBuyer ? sidePosition(o, "buyer") : null;
         const seller = asSeller ? sidePosition(o, "seller") : null;
+        if (buyer?.mismatched || seller?.mismatched) payoutMismatches.push(o.orderHash);
         if (buyer) {
             s.buyerBonds += buyer.stillLocked;
             s.paymentsPaid += buyer.paid;
@@ -226,7 +232,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
     const legend = (Object.keys(FINANCIAL_STATEMENT_LEGEND) as FinancialStatementLabel[])
         .filter((key) => emitted.has(key))
         .map((key) => ({ key, description: FINANCIAL_STATEMENT_LEGEND[key] }));
-    return { boundary: "protocol-enforced", scope, byToken, native, cashFlow, unread, legend };
+    return { boundary: "protocol-enforced", scope, byToken, native, cashFlow, payoutMismatches, unread, legend };
 }
 
 /** One process's statements: one per seller, in the order the sellers first

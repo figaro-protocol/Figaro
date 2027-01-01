@@ -102,15 +102,16 @@ describe("walletLedger", () => {
         expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller.received).toBe(140n);
     });
 
-    it("lists the payout of a resolved process's order whose OrderResolved was not read, and invents none", () => {
+    it("counts an order of a resolved process as paid by the Core's arithmetic where its OrderResolved was not read, and says the event is missing", () => {
         const partial = events();
         partial.orderResolved = partial.orderResolved.slice(0, 1);
         const ledger = walletLedger(projectResolutionGraph(partial), SELLER2, SCOPE);
         expect(ledger.unread).toEqual([expect.objectContaining({ orderHash: O2 })]);
-        const t = ledger.byToken.get(TOKEN.toLowerCase())!.seller;
-        expect(t.received).toBe(0n);
-        expect(t.refunded).toBe(0n);
-        expect(t.stillLocked).toBe(0n);
+        expect(ledger.payoutMismatches).toEqual([]);
+        // No payout was observed, and the totals are those of the whole read.
+        expect(ledger.orders.map((o) => o.observedPayout)).toEqual([null]);
+        expect(ledger.byToken).toEqual(walletLedger(projectResolutionGraph(events()), SELLER2, SCOPE).byToken);
+        expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller).toEqual({ locked: 500n, paid: 0n, received: 150n, refunded: 500n, stillLocked: 0n });
     });
 
     it("gives a wallet on both sides of one order a row for each side", () => {
@@ -153,12 +154,13 @@ describe("walletLedger and the wallet's financial statements, over the same even
                     "Payments paid (ΣP resolved)": buyer.paid,
                 });
             }
-            // What came back to the wallet is every payout the events carry, and no other.
+            // What came back to the wallet is the payout the event carries, or the Core's where the event was not read.
             const back = (kind: string) => statements.cashFlow.filter((c) => c.kind === kind).map((c) => [c.orderHash, c.amount]);
-            const observed = (side: string) => ledger.orders.filter((o) => o.side === side && o.observedPayout !== null).map((o) => [o.orderHash, o.observedPayout]);
+            const observed = (side: string) => ledger.orders.filter((o) => o.side === side && !o.open).map((o) => [o.orderHash, o.observedPayout ?? o.corePayout]);
             expect(back("resolve-buyer-refund")).toEqual(observed("buyer"));
             expect(back("resolve-seller-payout")).toEqual(observed("seller"));
             expect(statements.unread).toEqual(ledger.unread);
+            expect(statements.payoutMismatches).toEqual(ledger.payoutMismatches);
         }
     });
 });

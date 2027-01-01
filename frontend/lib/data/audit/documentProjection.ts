@@ -274,10 +274,12 @@ function statementSubject(scope: StatementScope): { label: string; value: string
     return { label: "Wallet", value: scope.wallet };
 }
 
-/** The sentence that names the orders whose payout the statements could not read; empty where none is unread. */
-function unreadPayouts(unread: FinancialStatements["unread"]): string {
-    if (unread.length === 0) return "";
-    return ` The process of these orders is resolved and their own resolution was not in the logs read, so no payout of theirs is counted: ${unread.map((u) => u.orderHash).join(", ")}.`;
+/** What the note adds for the orders whose resolution event is missing from the
+ *  read or carries other amounts than the Core's arithmetic; empty for none. */
+function payoutNotes({ unread, payoutMismatches }: FinancialStatements): string {
+    const missing = unread.length === 0 ? "" : ` This read was incomplete: the logs read do not hold the OrderResolved event of every order of a resolved process (${unread.map((u) => u.orderHash).join(", ")}). The Core resolves every order of a process together, so each counts as paid, by the Core's arithmetic.`;
+    const other = payoutMismatches.length === 0 ? "" : ` The events of these orders carry other amounts than the Core's arithmetic gives: ${payoutMismatches.join(", ")}. The figures are the amounts the events carry.`;
+    return missing + other;
 }
 
 /** The statements of one scope as one "Financial statements" document. Pure. */
@@ -304,6 +306,6 @@ export function statementsDocument(statements: FinancialStatements): RenderedDoc
         ...(rows.length > 0 && { lines: { columns: ["kind", "order", "party", "amount"], rows } }),
         leafParts,
         ...(statements.legend.length > 0 && { legend: statements.legend }),
-        note: STATEMENT_NOTE[kind] + unreadPayouts(statements.unread),
+        note: STATEMENT_NOTE[kind] + payoutNotes(statements),
     };
 }

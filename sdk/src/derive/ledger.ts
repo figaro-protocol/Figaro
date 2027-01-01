@@ -9,21 +9,22 @@
  *
  * The amounts locked are the Core's own: twice the payment for the buyer and
  * twice the running total for the seller (`calculateBonds`). The amounts
- * returned are the payouts each `OrderResolved` event carries, split by the
- * bond the order locked: what comes back up to the bond is the refund, and
- * the rest is the payment received. An order whose observed payout differs
+ * returned are the payouts at resolution, split by the bond the order locked:
+ * what comes back up to the bond is the refund, and the rest is the payment
+ * received. An order whose observed payout differs
  * from what the Core's arithmetic gives (`calculateResolution`) is listed in
- * `payoutMismatches`, never corrected. An order of a resolved process whose
- * `OrderResolved` event was not read is listed in `unread`, and no payout
- * stands in for it. Each side of each order is read by `sidePosition`
- * (`position.ts`), which the financial statements sum too.
+ * `payoutMismatches`, never corrected. Every order of a resolved process is
+ * resolved and paid: where its `OrderResolved` event was not read, the
+ * payouts are the Core's arithmetic, and the missing event is listed in
+ * `unread`, since the read of the logs was incomplete. Each side of each order
+ * is read by `sidePosition` (`position.ts`), which the financial statements sum too.
  *
  * Amounts in different tokens are never summed: each token has its own row.
  */
 
 import type { Address, Hex } from "../types.js";
 import type { ResolutionGraph } from "./graphs.js";
-import { sidePosition, unreadPayout, type LedgerSide } from "./position.js";
+import { missingResolution, sidePosition, type LedgerSide } from "./position.js";
 import type { ReadScope, Unread } from "./scope.js";
 
 /** One side of one order, as the wallet holds it. */
@@ -75,6 +76,7 @@ export interface WalletLedger {
     orders: LedgerOrder[];
     /** Order hashes whose observed payout differs from the Core's arithmetic. */
     payoutMismatches: Hex[];
+    /** The events the read of the logs lacks; no figure changes for them. */
     unread: Unread[];
 }
 
@@ -108,7 +110,7 @@ export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: Rea
                 byToken.set(tokenKey, row);
             }
             const order = { ...entry, processResolved: chain.resolved };
-            const missing = unreadPayout(order);
+            const missing = missingResolution(order);
             if (missing) unread.push(missing);
             for (const side of sides) {
                 const held = sidePosition(order, side);
@@ -124,7 +126,7 @@ export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: Rea
                 });
                 const totals = row[side];
                 for (const sum of Object.keys(totals) as (keyof LedgerTotals)[]) totals[sum] += held[sum];
-                if (held.observedPayout !== null && held.observedPayout !== held.corePayout && !payoutMismatches.includes(entry.orderHash)) {
+                if (held.mismatched && !payoutMismatches.includes(entry.orderHash)) {
                     payoutMismatches.push(entry.orderHash);
                 }
             }
