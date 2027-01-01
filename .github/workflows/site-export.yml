@@ -91,7 +91,7 @@ jobs:
 
       - name: Name the public endpoint the build reads Sepolia through
         run: |
-          rpc=$(node scripts/public-rpc.mjs)
+          rpc=$(node -p 'require("./scripts/public-rpc.mjs").PUBLIC_SEPOLIA_RPC_URL')
           echo "NEXT_PUBLIC_RPC_URL_BY_CHAIN={\"11155111\":\"$rpc\"}" >> "$GITHUB_ENV"
 
       - name: Self-test of the digest script
