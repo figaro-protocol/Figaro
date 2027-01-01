@@ -123,6 +123,7 @@ export {
     type DecodedLog,
     type LogPosition,
     logReadRetry,
+    ForeignLogError,
     PRUNED_HISTORY_ATTEMPTS,
     RATE_LIMIT_ATTEMPTS,
     type LogReadRetryKind,

@@ -59,7 +59,7 @@
  * caller holds (`cachedGetReceiptLogs`).
  */
 
-import { checkEndpointLogAgreement, fetchLogsChunked, logReadRetry, type EndpointLogAgreementReport } from "@figaro-protocol/sdk";
+import { checkEndpointLogAgreement, fetchLogsChunked, ForeignLogError, logReadRetry, type EndpointLogAgreementReport } from "@figaro-protocol/sdk";
 import { getAbiItem, keccak256, stringToHex, type Abi, type Hex, type PublicClient } from "viem";
 import { hexEqual, logPlace } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
@@ -295,13 +295,6 @@ export type LogScanClient = {
     }): Promise<readonly unknown[]>;
 };
 
-/** The SDK reader's refusal of a log from a contract other than the one asked
- *  about (`fetchLogsChunked`); the SDK names it in its own words, the one
- *  error of the reader that is not a node's. */
-function isForeignLogRefusal(err: unknown): boolean {
-    return err instanceof Error && err.message.startsWith("fetchLogsChunked: the node answered a log query for ");
-}
-
 /** How many times a range is asked while the node answers it empty: a public
  *  RPC sometimes answers eth_getLogs with an empty list and no error, so an
  *  empty answer is not taken for an empty range until it was given again.
@@ -345,7 +338,7 @@ export async function getLogsAdaptive(
             // The SDK's reader spent the retry budget of an answer that is
             // the node's state, or refused a log from another contract: its
             // answer, never a range cap.
-            if (logReadRetry(err) || isForeignLogRefusal(err)) throw err;
+            if (logReadRetry(err) || err instanceof ForeignLogError) throw err;
             if (window <= 1n) throw err;
             window = window / 2n;
         }

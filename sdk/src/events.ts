@@ -15,7 +15,8 @@
  *   const events = parseOrderCommittedLogs(logs);
  */
 
-import { compareChainOrder, isAddressHex } from "./types.js";
+import { compareChainOrder, hexEqual, isAddressHex } from "./types.js";
+import { errorChain } from "./contractRefusal.js";
 import { type Abi, type AbiEvent, type PublicClient, type Log, decodeEventLog } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI, EV_ORDER_COMMITTED, EV_ORDER_RESOLVED } from "./abis.js";
 import type {
@@ -162,7 +163,7 @@ export async function fetchAttestationRecords(
 
 /** The chunked logs of `address` over `range`; none when no address is
  *  configured. */
-async function fetchOptionalLogs(
+export async function fetchOptionalLogs(
     client: PublicClient,
     address: Address | undefined,
     range: { fromBlock: bigint; toBlock: bigint | "latest"; chunkSize?: bigint },
@@ -224,13 +225,6 @@ export function parseAttestationLogs(logs: Log[]): AttestationEvent[] {
  * instead; `chunkSize` is a per-call override for those).
  */
 export const DEFAULT_LOG_CHUNK_SIZE = 9_500n;
-
-/** The error and the errors viem nests under it as `cause`, outermost first. */
-function errorChain(err: unknown): unknown[] {
-    const chain: unknown[] = [];
-    for (let e = err; e != null && chain.length < 8; e = (e as { cause?: unknown }).cause) chain.push(e);
-    return chain;
-}
 
 /** The full text of one error, so viem's wrapping never hides the node's words. */
 function errorText(err: unknown): string {
@@ -306,6 +300,16 @@ export function logReadRetry(err: unknown): { kind: LogReadRetryKind; attempts: 
     return null;
 }
 
+/** The refusal of a node's answer that holds a log of another contract than the
+ *  one asked about (`fetchLogsChunked`). It is no answer about the range, so a
+ *  reader that narrows its range on an error does not narrow it on this one. */
+export class ForeignLogError extends Error {
+    constructor(asked: Address, log: Log) {
+        super(`fetchLogsChunked: the node answered a log query for ${asked} with a log from ${log.address} (block ${log.blockNumber}) — refusing its answer`);
+        this.name = "ForeignLogError";
+    }
+}
+
 /**
  * The last block of a read: `toBlock` itself, or the chain's latest block,
  * asked now, for `"latest"`. A fetcher that reads several contracts asks it
@@ -367,7 +371,6 @@ export async function fetchLogsChunked(
 
     const resolvedToBlock = await resolveToBlock(client, params.toBlock);
 
-    const wanted = params.address.toLowerCase();
     const retryAttempts = new Map<LogReadRetryKind, number>();
     /** One answer for a sub-range: asked again on pruned history or a rate
      *  limit within the budget, and refused when it holds a foreign log. */
@@ -393,9 +396,7 @@ export async function fetchLogsChunked(
             // error, never data: the parsers decode by topic and would read
             // another contract's event as this one's.
             for (const log of chunk) {
-                if (log.address.toLowerCase() !== wanted) {
-                    throw new Error(`fetchLogsChunked: the node answered a log query for ${params.address} with a log from ${log.address} (block ${log.blockNumber}) — refusing its answer`);
-                }
+                if (!hexEqual(log.address, params.address)) throw new ForeignLogError(params.address, log);
             }
             return chunk;
         }
@@ -605,7 +606,6 @@ export async function readProcessState(
     const [rootBuyer, token, runningTotal, activeOrderCount] = await readCoreProcess(client, core, processId);
     const onCore = { processId, rootBuyer, token, runningTotal, activeOrderCount };
     if (BigInt(rootBuyer) !== 0n) return { ...onCore, path: "direct" };
-    const key = processId.toLowerCase();
     for (const verifier of batchVerifiersOf(options)) {
         const logs = await fetchLogsChunked(client as unknown as PublicClient, {
             address: verifier,
@@ -614,10 +614,10 @@ export async function readProcessState(
             chunkSize: options.chunkSize,
             events: [EV_ORDER_COMMITTED, EV_ORDER_RESOLVED],
         });
-        const committed = parseOrderCommittedLogs(logs).filter((e) => e.processId.toLowerCase() === key);
+        const committed = parseOrderCommittedLogs(logs).filter((e) => hexEqual(e.processId, processId));
         if (committed.length === 0) continue;
         const resolved = new Set(
-            parseOrderResolvedLogs(logs).filter((e) => e.processId.toLowerCase() === key).map((e) => e.orderHash.toLowerCase()),
+            parseOrderResolvedLogs(logs).filter((e) => hexEqual(e.processId, processId)).map((e) => e.orderHash.toLowerCase()),
         );
         const latest = committed.reduce((a, b) => (b.runningTotal > a.runningTotal ? b : a));
         const active = committed.filter((e) => !resolved.has(e.orderHash.toLowerCase())).length;

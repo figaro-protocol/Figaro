@@ -84,7 +84,7 @@ import { createPublicClient, getAbiItem, http } from "viem";
 import { computeClauseKey } from "../sdk/dist/discovery.js";
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/registries/abis.js";
 import { PROOF_GATEWAY_ABI } from "../sdk/dist/outside/abis.js";
-import { fetchLogsChunked, readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
+import { contractRefusal, fetchLogsChunked, readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
 import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
@@ -291,14 +291,14 @@ async function main() {
             // "absent": the deployed contract predates the getter (a stated
             // divergence until its redeploy), so the read must fail, not answer.
             if (override === "absent") {
-                // The getter must REVERT (no such function: the call returns no
-                // data); an RPC failure is a failure of the check, never the divergence.
+                // The contract must refuse the call, by a revert or by no data (no
+                // such function); an RPC failure is a failure of the check, never the
+                // divergence.
                 let answered;
                 try {
                     answered = await read(from, getter);
                 } catch (err) {
-                    const text = String(err?.shortMessage ?? err?.message ?? err);
-                    if (!/returned no data|reverted|execution reverted/i.test(text)) throw err;
+                    if (!["revert", "no-data"].includes(contractRefusal(err))) throw err;
                     answered = undefined;
                 }
                 if (answered === undefined) ok(`${from}.${getter}() is absent — the stated divergence (the deployed ${from} predates it)`);
