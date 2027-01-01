@@ -1,9 +1,14 @@
 name: Check that HEAD is the commit
-description: Fails unless the checked-out HEAD is the commit the run was asked for.
+description: >-
+    Fails unless the checked-out HEAD is the commit the run was asked for and, where a file
+    is named, unless the checkout holds it.
 inputs:
     commit:
         description: The full sha the run was asked for.
         required: true
+    file:
+        description: A file the run needs, from the repository root. Left empty, none is asked for.
+        default: ""
 runs:
     using: composite
     steps:
@@ -11,6 +16,8 @@ runs:
           shell: bash
           env:
               WANTED: ${{ inputs.commit }}
+              FILE: ${{ inputs.file }}
           run: |
               head=$(git rev-parse HEAD)
               [ "$head" = "$WANTED" ] || { echo "::error::HEAD is $head, not $WANTED"; exit 1; }
+              [ -z "$FILE" ] || [ -f "$FILE" ] || { echo "::error::$FILE is not in this checkout"; exit 1; }
