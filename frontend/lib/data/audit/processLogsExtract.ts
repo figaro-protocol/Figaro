@@ -21,12 +21,12 @@
 
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
-import type { HeldWitnessReader } from "@/lib/core/witnessContent";
+import { encodedSetPrivacy, type HeldWitnessReader } from "@/lib/core/witnessContent";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { hexEqual } from "@/lib/shared/evm";
 import { documentHeader, type ExtractedDocument } from "./types";
-import { attestationContentFields, attestationIsWitness, clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { attestationIsWitness, clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
 interface ProcessLogEntry {
     clauseKey: string;
@@ -122,7 +122,7 @@ export function extractProcessLogs(
         // where its builder kept it, and names it missing otherwise. The set
         // is the one the content was encoded from: `stages[stage]` where the
         // spec declares it, else the top-level set, a ladder event's alike.
-        const isPrivate = (attestationContentFields(clauseKey, att.stage) ?? []).some((f) => f.disposition === "private");
+        const isPrivate = encodedSetPrivacy(clauseKey, att.stage) === true;
         const withheld = heldWitness === WITHHELD_FROM_PUBLIC_FILE;
         const held = isPrivate && !withheld ? heldWitness?.(att) ?? null : null;
         if (isPrivate && !held) {

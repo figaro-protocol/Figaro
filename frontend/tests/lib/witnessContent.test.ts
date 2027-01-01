@@ -430,6 +430,18 @@ function keepTwoContents(order: Hex) {
     return { a, b };
 }
 
+describe("the stage in a kept entry's storage key", () => {
+    it("is read one way: an entry keyed under a stage no attestation can have (300) is neither counted nor exported", () => {
+        const { a } = keepTwoContents(`0x${"3e".repeat(32)}`);
+        const [key, text] = keptEntries().find(([k]) => k.endsWith(keccak256(a)))!;
+        window.localStorage.removeItem(key);
+        window.localStorage.setItem(key.replace(`:1:${keccak256(a)}`, `:300:${keccak256(a)}`), text);
+        expect(keptEntries()).toHaveLength(2);
+        expect(countHeldWitnessContent(H)).toBe(1);
+        expect(JSON.parse(exportKeptWitnessContent(H)!).entries.map((e: { stage: number }) => e.stage)).toEqual([1]);
+    });
+});
+
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;
     const values = { secretReading: "41.2", blinding: BLINDING };
