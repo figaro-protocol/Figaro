@@ -15,6 +15,13 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The verification key of the proof program after the six repeats were removed
+
+- **The key is read and recorded.** Guest Key Preview run 53131391185, at `ccdb9b6e3`, printed
+  `0x00b1dfd790c60334b9be0a243d1fbacdfc07c4039fa5d79a7d74184f58d38dda` for the proof program and
+  the same key for the relay. `deployments/11155111.expected.json`, `docs/VERIFICATION_MAP.md` § 14
+  and `docs/AUDITOR_HANDOVER.md` name it. No deployed verifier pins it.
+
 ### Two repeats removed inside the Core's own contracts
 
 The code of the Core's contracts changed, so the Sepolia deployment recorded in
