@@ -11,7 +11,7 @@
  * not hold: a frozen vector's party, a second token, an address ordered
  * against another.
  */
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { ANVIL_ACCOUNTS, DEVNET_CHAIN_ID } from "../../test/fixtures/anvilAccounts.js";
 
 export { PERMIT2 } from "../../test/fixtures/tradeAddresses.js";
 
@@ -19,7 +19,7 @@ type Address = `0x${string}`;
 type Hex = `0x${string}`;
 
 /** The local chain's id. */
-export const CHAIN_ID = 31337;
+export const CHAIN_ID = DEVNET_CHAIN_ID;
 /** Sepolia's id: the chain the tests that name a second one use. */
 export const SEPOLIA_CHAIN_ID = 11155111;
 /** A commit deadline, and an offer's: far ahead of every clock the tests set. */

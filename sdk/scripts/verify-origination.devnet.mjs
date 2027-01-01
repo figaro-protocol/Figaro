@@ -19,6 +19,7 @@ import {
     BUYER, addresses, bindDesign, buyerW, check, checkOriginated, discover, finish, originateOne, originatedWith, pickDesign, pub,
     sellerHandler, walletOf,
 } from "./devnet-origination.mjs";
+import { mined } from "../../scripts/mined.mjs";
 
 const sellerW = walletOf(1);
 const SELLER = sellerW.account.address;
@@ -44,8 +45,8 @@ const resolveAction = originatedWith(ctx, SELLER)
 check("the buyer's context proposes the resolve", !!resolveAction);
 if (resolveAction) {
     const resolved = await executeAction(buyerW, pub, addresses, resolveAction);
-    const receipt = await pub.waitForTransactionReceipt({ hash: resolved.hash });
-    check("the resolve landed on chain (status success)", receipt.status === "success");
+    await mined(pub, resolved.hash, "the resolve");
+    check("the resolve landed on chain (status success)", true);
 }
 
 finish("AUTONOMOUS ORIGINATION PROVEN — no human in the loop");
