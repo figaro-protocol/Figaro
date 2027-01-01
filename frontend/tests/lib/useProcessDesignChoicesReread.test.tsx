@@ -4,7 +4,7 @@ import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 
 import { fetchHydratedProcessDesignMock, loadErrorMock, publishedMock } from "../support/publishedDesigns";
 import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
-import { flushMicrotasks } from "../support/readStates";
+import { deferred, flushMicrotasks } from "../support/readStates";
 
 const EVENT = {
     slug: "process-design-fresh", registeredBy: "0xA", processDesignHash: "0x1", contentURI: "ipfs://fresh", blockNumber: 2n,
@@ -70,5 +70,18 @@ describe("useProcessDesignChoices — a process design the gateway has not serve
         await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
         await flushMicrotasks();
         expect(fetchHydratedProcessDesignMock).toHaveBeenCalledTimes(4);
+    });
+
+    it("asks nothing more when the list is left while a read is in flight, whatever that read answers", async () => {
+        const read = deferred<unknown>();
+        fetchHydratedProcessDesignMock.mockReturnValue(read.promise);
+        const { unmount } = renderHook(() => useProcessDesignChoices());
+        await flushMicrotasks();
+        unmount();
+        read.reject(new Error("no gateway answered"));
+        await flushMicrotasks();
+        await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
+        await flushMicrotasks();
+        expect(fetchHydratedProcessDesignMock).toHaveBeenCalledTimes(1);
     });
 });

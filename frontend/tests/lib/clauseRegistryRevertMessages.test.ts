@@ -50,28 +50,12 @@ describe("clauseWithdrawRevertMessage", () => {
         expect(clauseWithdrawRevertMessage("NothingPending")).toBe("No stake is held for this clause: it was never requested, or it has already been paid.");
     });
 
-    it("CooldownActive says the stake is still locked", () => {
-        expect(clauseWithdrawRevertMessage("CooldownActive")).toMatch(/still locked/i);
-    });
-
-    it("ZeroRecipient", () => {
-        expect(clauseWithdrawRevertMessage("ZeroRecipient")).toMatch(/zero address/i);
-    });
-
     it("NotRegisteredBy names that only the registeredBy can reclaim", () => {
         expect(clauseWithdrawRevertMessage("NotRegisteredBy")).toMatch(/only the wallet that registered/i);
     });
 
     it("NotRegistered", () => {
         expect(clauseWithdrawRevertMessage("NotRegistered")).toMatch(/no registration binding/i);
-    });
-
-    it("TransferFailed says the stake was refused where it was sent, by the wallet's own code or by the address entered, that nothing changed, and what the wallet can do", () => {
-        const msg = clauseWithdrawRevertMessage("TransferFailed");
-        expect(msg).toMatch(/refused by the code your wallet carries/i);
-        expect(msg).toMatch(/sent to an address you entered, it was refused by that address/i);
-        expect(msg).toMatch(/nothing changed/i);
-        expect(msg).toMatch(/enter another wallet of yours/i);
     });
 
     it("returns null for an unrecognized or absent error name", () => {

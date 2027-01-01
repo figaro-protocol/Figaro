@@ -345,7 +345,7 @@ nothing else is a unit of composition.
 1. Clause meaning → the clause's spec or the agreement, not view composition.
 2. Repeated action logic → the action model (`CapabilityModel`), not a new module type.
 3. A member's own endpoints → its profile's `services` (`sdk/src/memberProfile.ts`), not page code.
-4. Per-seller branding → `memberBranding.ts` + `MemberBrandingModule`, not semantic derivation.
+4. Per-seller branding → `useMemberBranding.ts` + `MemberBrandingModule`, not semantic derivation.
 
 ---
 

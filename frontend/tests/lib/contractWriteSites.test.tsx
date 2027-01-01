@@ -440,7 +440,7 @@ const CENSUS: Census = {
     "lib/composability/usePayoutRoutingActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 2 }, sites: ["usePayoutRoutingActions"], pinnedBy: THIS_FILE },
     "lib/composability/useSwapAndCommitActions.ts": { tokens: { useWriteContract: 1 }, sites: ["useSwapAndCommitActions"], pinnedBy: "tests/lib/orderFeeSend.test.tsx" },
     "lib/composability/useSwapFunding.ts": { tokens: {}, sites: ["useSwapFunding"], pinnedBy: "tests/lib/useSwapFunding.test.tsx" },
-    "lib/designer/publishProcessDesign.ts": { tokens: { useWriteContract: 1, simulateWrite: 2, simulateWriteVerify: 3 }, sites: ["useRegisterDesignedAgreement", "usePublishProcessDesign"], pinnedBy: "tests/lib/publishProcessDesignWrites.test.tsx" },
+    "lib/designer/publishProcessDesign.ts": { tokens: { useWriteContract: 1, simulateWrite: 2, simulateWriteVerify: 2 }, sites: ["useRegisterDesignedAgreement", "usePublishProcessDesign"], pinnedBy: "tests/lib/publishProcessDesignWrites.test.tsx" },
     "lib/core/useFigaroActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useFigaroActions.commit", "useFigaroActions.resolveProcess"], pinnedBy: THIS_FILE, pinnedElsewhere: { "useFigaroActions.commit": "tests/lib/orderFeeSend.test.tsx" } },
     "lib/fee/orderFee.ts": { tokens: { simulateWrite: 1, simulateWriteVerify: 1 }, notASite: "the order fee's send, through which useFigaroActions.commit and useSwapAndCommitActions send (pinned in tests/lib/orderFeeSend.test.tsx)" },
     "lib/registries/useMembersRegistry.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterMember", "useUpdateProfile", "useRequestWithdrawal", "useWithdrawDeposit"], pinnedBy: THIS_FILE },

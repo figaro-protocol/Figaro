@@ -2,8 +2,7 @@
  * lib/registries/uriFetcher.ts
  *
  * Generic fetch+parse+cache helper for a member's own IPFS documents. The
- * one pipeline its callers (`catalogFetcher`, `memberBranding`,
- * `profileFetcher`) share:
+ * one pipeline its callers (`catalogFetcher`, `profileFetcher`) share:
  *
  *   if (!uri) return null;
  *   if (cache.hit) return cache.value;
@@ -47,7 +46,7 @@ export interface UriFetcherConfig<T> {
     parse: (doc: unknown, sourceLabel: string) => T | null;
     /**
      * Cache TTL in milliseconds. `Infinity` (the default) keeps entries
-     * indefinitely until `invalidate(uri)` or `clear()` is called.
+     * indefinitely until `invalidate(uri)` is called.
      */
     cacheTtlMs?: number;
     /**
@@ -64,8 +63,6 @@ export interface UriFetcher<T> {
     fetch(uri: string): Promise<T | null>;
     /** Drop a single entry from the cache. Call after a write so the next read sees fresh data. */
     invalidate(uri: string): void;
-    /** Drop the entire cache (for tests). */
-    clear(): void;
 }
 
 interface CacheEntry<T> {
@@ -119,9 +116,6 @@ export function createUriFetcher<T>(config: UriFetcherConfig<T>): UriFetcher<T> 
         },
         invalidate(uri: string): void {
             cache.delete(uri);
-        },
-        clear(): void {
-            cache.clear();
         },
     };
 }

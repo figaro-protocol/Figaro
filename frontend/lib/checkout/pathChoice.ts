@@ -16,7 +16,7 @@
  */
 import { useChainId, usePublicClient, useWalletClient } from "wagmi";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import type { ResolutionUniverse } from "@figaro-protocol/sdk";
+import { planSubOrderSellers, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import { signedContract, signedPath } from "@/lib/core/relayTransport";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { canPayThroughRelay, type BatchPayer } from "@/lib/fee/batchPayment";
@@ -64,23 +64,46 @@ export function offeredPaths(
     return present(relay && payable ? shared : shared.filter((p) => p === "direct"));
 }
 
-/** Whether `account`'s wallet can pay `relay`'s operator for an order: read
- *  from the relay's quote and the wallet's own answer. Pending while they are
+/** The seller of each order a checkout would sign: the lead, then each
+ *  sub-order's designated co-seller. A sub-order the design leaves open takes
+ *  every seller the buyer has `picked` (chosen, or won by a race), and null
+ *  while there is none. */
+export function plannedSellers(
+    lead: `0x${string}` | null,
+    design: Parameters<typeof planSubOrderSellers>[0] | undefined,
+    picked: readonly `0x${string}`[],
+): (`0x${string}` | null)[] {
+    if (!design || design.hydratedProcessDesign.processDesign.agreements.length <= 1) return [lead];
+    try {
+        return [lead, ...planSubOrderSellers(design).flatMap<`0x${string}` | null>(({ seller }) => seller ? [seller] : picked.length > 0 ? [...picked] : [null])];
+    } catch {
+        // A design whose orders cannot be planned names no seller.
+        return [lead, null];
+    }
+}
+
+/** Whether `account`'s wallet can pay `relay`'s operator for an order from
+ *  each of `sellers` (`plannedSellers`): read from the relay's quote, which
+ *  names an operator that pays for its own orders, and the wallet's answer. Pending while they are
  *  read, and with no relay in use; false with no wallet connected; failed
  *  when the relay gives no quote this site can use. */
-export function useBatchPayable(relay: KnownRelay | null, account: `0x${string}` | undefined): NetworkRead<boolean> {
+export function useBatchPayable(
+    relay: KnownRelay | null,
+    account: `0x${string}` | undefined,
+    sellers: readonly (`0x${string}` | null)[],
+): NetworkRead<boolean> {
     const chainId = useChainId();
     const publicClient = usePublicClient();
     const { data: walletClient } = useWalletClient();
     const client = relay?.client;
     const read = useNetworkRead(
-        client && account && publicClient ? [relay?.url, client, account, chainId, publicClient, walletClient] : null,
+        client && account && publicClient ? [relay?.url, client, account, chainId, publicClient, walletClient, sellers.join()] : null,
         () => readNetwork("relay payable", () => canPayThroughRelay(client as NonNullable<typeof client>, {
             client: publicClient as unknown as BatchPayer["client"],
             chainId,
             account: account as `0x${string}`,
             wallet: (walletClient ?? null) as BatchPayer["wallet"],
-        })),
+        }, sellers)),
     );
     // A relay with no wallet connected is answered without a read.
     return relay && !account ? present(false) : read;

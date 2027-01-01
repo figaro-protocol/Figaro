@@ -51,7 +51,7 @@ import {
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
-import { batchShared, offeredPaths, useBatchPayable } from "@/lib/checkout/pathChoice";
+import { batchShared, offeredPaths, plannedSellers, useBatchPayable } from "@/lib/checkout/pathChoice";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { PENDING, mapRead, present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 import { PageUnread } from "@/components/shared/PageUnread";
@@ -250,6 +250,13 @@ export function CheckoutView({ sellerAddress }: Props) {
     // adopting seller's catalog leaves unbound (the buyer assigns it).
     const [sellerSelection, setSellerSelection] = useState<SellerSelection | null>(null);
 
+    // The dispatch race — the OTHER way to fill the same unbound sub-order:
+    // candidates countersign unsigned drafts, cheapest valid reply wins, the
+    // winner's countersignature rides the commit walk. `race.result` holds
+    // the winner + the reproduction inputs (salts, deadline).
+    const race = useDispatchRace();
+    const raceOutcome = race.result;
+
     // The path the order runs on, the buyer's pick among the paths every
     // named seller accepts in its binding: the lead seller, each designated
     // co-seller and the co-seller the buyer picked (`offeredPaths`). Each is
@@ -291,7 +298,15 @@ export function CheckoutView({ sellerAddress }: Props) {
     const batchPossible = verifierNamed && batchShared(sellersPaths);
     const checkoutRelays = useCheckedRelay(relayParties, batchPossible);
     const checkoutRelay = checkoutRelays.relay;
-    const batchPayable = useBatchPayable(checkoutRelay, buyer as `0x${string}` | undefined);
+    const batchPayable = useBatchPayable(
+        checkoutRelay,
+        buyer as `0x${string}` | undefined,
+        plannedSellers(
+            sellerAddressTyped ?? null,
+            pickedProcessDesign,
+            [sellerSelection?.seller, raceOutcome?.selection.seller].filter((a): a is `0x${string}` => !!a),
+        ),
+    );
     const pathsOffered = offeredPaths(sellersPaths, {
         verifier: verifierNamed,
         payable: batchPayable,
@@ -431,12 +446,6 @@ export function CheckoutView({ sellerAddress }: Props) {
     // The delivery of the signed order to an agent winner's endpoint: the
     // signature it is about to ask, or why it was not delivered.
     const [agentDelivery, setAgentDelivery] = useState<{ kind: "asking" | "failed"; line: string } | null>(null);
-    // The dispatch race — the OTHER way to fill the same unbound sub-order:
-    // candidates countersign unsigned drafts, cheapest valid reply wins, the
-    // winner's countersignature rides the commit walk. `race.result` holds
-    // the winner + the reproduction inputs (salts, deadline).
-    const race = useDispatchRace();
-    const raceOutcome = race.result;
     // The race outcome as the page holds it, read by an attempt's failure when
     // it lands: a reset made while the attempt signed has cleared it, and the
     // outcome the attempt's render captured is then stale.

@@ -38,13 +38,12 @@ import type {
     WalletRecord,
 } from "@figaro-protocol/sdk/derive";
 import { MARKET_GROUPINGS, TRUTH_BOUNDARY_GLOSS, marketShape, participation, participationByMarket } from "@figaro-protocol/sdk/derive";
-import { OrderState, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import { OrderState, type MemberBrandingMetadata, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
 import { shortHash } from "@/lib/shared/formatHex";
 import { memberPictureUri } from "@/lib/registries/memberListing";
-import type { ResolvedMemberBranding } from "@/lib/registries/memberBranding";
 import { plural } from "@/lib/shared/utils";
 
 export { filterRows };
@@ -733,14 +732,14 @@ export function walletOrderRows(record: WalletRecord): WalletOrderRow[] {
 }
 
 /** The cover image a wallet's own member profile names, read through the
- *  member's branding (`fetchMemberBranding`), for the wallet layer's member
+ *  member's branding (`useMemberBranding`), for the wallet layer's member
  *  row; null when the wallet has no profile, its profile names no cover, or
  *  the cover is no IPFS address (a raw http(s) locator is never fetched).
  *  No image stands in for a cover the member did not choose. */
-export function memberCover(branding: ResolvedMemberBranding | null): { uri: string; alt: string } | null {
-    const uri = memberPictureUri(branding?.branding.coverImageURI);
+export function memberCover(branding: MemberBrandingMetadata | null): { uri: string; alt: string } | null {
+    const uri = memberPictureUri(branding?.coverImageURI);
     if (!branding || !uri) return null;
-    return { uri, alt: branding.branding.coverImageAlt ?? "" };
+    return { uri, alt: branding.coverImageAlt ?? "" };
 }
 
 // ── Breadcrumb ──────────────────────────────────────────────────────────────

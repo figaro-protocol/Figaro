@@ -16,6 +16,8 @@ import {
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
 } from "@figaro-protocol/sdk";
 import { FIGARO_ERROR_MESSAGES, contractRevertMessage } from "@/lib/shared/errors";
+import { withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
+import { membersRegistryRevertMessage } from "@/lib/registries/useMembersRegistry";
 
 type AbiItem = { type: string; name?: string };
 const sdkAbis: readonly (readonly AbiItem[])[] = [
@@ -62,6 +64,20 @@ describe("the refusal texts match the contracts' errors", () => {
         expect(text).toMatch(/add an order/);
         expect(text).toMatch(/resolve/);
         expect(contractRevertMessage("NotProcessBuyer")).toBe(text);
+    });
+
+    it.each(["CooldownActive", "ZeroRecipient", "TransferFailed"])("a refused stake claim (%s) reads the same on every page: no registry words it again", (name) => {
+        const tables = [membersRegistryRevertMessage, ...(["clause", "agreement", "process design"] as const).map(withdrawRevertMessage)];
+        expect(tables.map((table) => table(name, []) ?? contractRevertMessage(name))).toEqual(tables.map(() => FIGARO_ERROR_MESSAGES[name]));
+    });
+
+    it("a stake not yet released is said to be locked, and a stake refused where it was sent says by whom and what the wallet can do", () => {
+        expect(FIGARO_ERROR_MESSAGES.CooldownActive).toMatch(/still locked/);
+        const refused = FIGARO_ERROR_MESSAGES.TransferFailed;
+        expect(refused).toMatch(/refused by the code your wallet carries/);
+        expect(refused).toMatch(/Sent to an address you entered, it was refused by that address/);
+        expect(refused).toMatch(/Nothing changed/);
+        expect(refused).toMatch(/enter another wallet of yours/);
     });
 
     it("an error name the map lacks falls back to the name itself", () => {

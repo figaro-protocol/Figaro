@@ -31,11 +31,11 @@ vi.mock("@/lib/data/analystEndpoint", () => ({
 }));
 const statusMock = vi.fn();
 const askMock = vi.fn(() => ({ state: "no-prompt", reason: "unused" }));
-// The member's branding as `fetchMemberBranding` resolves it; null by
+// The member's branding as its profile names it; null by
 // default, a wallet with no member profile.
 const brandingMock = vi.hoisted(() => ({ value: null as unknown, wallets: [] as unknown[] }));
 vi.mock("@/lib/registries/useMemberBranding", () => ({
-    useMemberBranding: (wallet: unknown) => { brandingMock.wallets.push(wallet); return { branding: brandingMock.value, isLoading: false, error: null }; },
+    useMemberBranding: (wallet: unknown) => { brandingMock.wallets.push(wallet); return { branding: brandingMock.value, isLoading: false }; },
 }));
 // The wallet layer's rosette: the members as `useRegisteredCatalogs` answers
 // them (none by default, so a wallet has no profile) and the node a balance
@@ -517,7 +517,6 @@ describe("DataExplorer — every row of the market, overlays and wallet layers n
 describe("DataExplorer — the wallet layer's member row shows the member's own cover", () => {
     const WALLET = "0x7777777777777777777777777777777777777777";
     const COVER = "ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
-    const branding = (cover: Record<string, string>) => ({ branding: cover, assets: {}, name: "Harbor Crane Co" });
 
     beforeEach(() => {
         brandingMock.value = null;
@@ -527,7 +526,7 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
     });
 
     it("renders the cover the member's profile names, read through its branding, with the member's own alt text", () => {
-        brandingMock.value = branding({ coverImageURI: COVER, coverImageAlt: "Two cranes on the quay" });
+        brandingMock.value = { coverImageURI: COVER, coverImageAlt: "Two cranes on the quay" };
         render(<DataExplorer />);
         const img = within(screen.getByTestId("wallet-member-cover")).getByRole("img");
         expect(img.getAttribute("alt")).toBe("Two cranes on the quay");
@@ -536,7 +535,7 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
     });
 
     it("a member with no cover, or no profile, shows no image and nothing in its place", () => {
-        brandingMock.value = branding({});
+        brandingMock.value = {};
         const { unmount } = render(<DataExplorer />);
         expect(screen.queryByTestId("wallet-member-cover")).toBeNull();
         expect(document.querySelector("img")).toBeNull();
@@ -547,13 +546,13 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
     });
 
     it("a cover named by a raw http(s) locator is never fetched, and nothing stands in for it", () => {
-        brandingMock.value = branding({ coverImageURI: "https://tracker.example/pixel.png" });
+        brandingMock.value = { coverImageURI: "https://tracker.example/pixel.png" };
         render(<DataExplorer />);
         expect(document.querySelector("img")).toBeNull();
     });
 
     it("a cover whose image fails to load leaves no image and no placeholder", () => {
-        brandingMock.value = branding({ coverImageURI: COVER });
+        brandingMock.value = { coverImageURI: COVER };
         render(<DataExplorer />);
         const holder = screen.getByTestId("wallet-member-cover");
         // No alt text named: the image is decorative, so it is found by its tag.

@@ -25,7 +25,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/registries/useMemberBranding", () => ({
     useMemberBranding: (address: unknown) => {
         m.askedFor.push(address);
-        return { branding: m.branding, isLoading: m.isLoading, error: null };
+        return { branding: m.branding, isLoading: m.isLoading };
     },
 }));
 
