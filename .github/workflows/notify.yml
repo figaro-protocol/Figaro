@@ -15,6 +15,7 @@ on:
         types: [opened, labeled]
 
 permissions:
+    contents: read # the checkout that reads CODEOWNERS
     issues: write
 
 concurrency:
@@ -27,6 +28,18 @@ jobs:
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         steps:
+            # An issue's event checks out the default branch, never anything the
+            # issue names. Only .github is needed.
+            - name: Checkout CODEOWNERS and its reader
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: .github
+
+            - name: Name the maintainer
+              id: maintainer
+              uses: ./.github/actions/maintainer
+
             - name: Comment once
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -34,7 +47,7 @@ jobs:
                   NUMBER: ${{ github.event.issue.number }}
                   TITLE: ${{ github.event.issue.title }}
                   URL: ${{ github.event.issue.html_url }}
-                  MAINTAINER: adaliana
+                  MAINTAINER: ${{ steps.maintainer.outputs.login }}
               run: |
                   marker="<!-- notify-maintainer -->"
                   # exact label names only — "dependencies" must not match "ci"

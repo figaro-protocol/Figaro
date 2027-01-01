@@ -1,0 +1,20 @@
+name: Name the maintainer
+description: >-
+    Reads the maintainer's account name from .github/CODEOWNERS, the owner of every path
+    (the line that starts with *), and gives it as the output login. The one reader of that
+    name for the raise-issues action and notify.yml. Called after a checkout. Fails when
+    the file names no single account.
+outputs:
+    login:
+        description: The account's name, without the @.
+        value: ${{ steps.read.outputs.login }}
+runs:
+    using: composite
+    steps:
+        - name: Read CODEOWNERS
+          id: read
+          shell: bash
+          run: |
+              login=$(awk '$1 == "*" { print $2 }' "$GITHUB_WORKSPACE/.github/CODEOWNERS")
+              [[ "$login" =~ ^@[A-Za-z0-9-]+$ ]] || { echo "::error::.github/CODEOWNERS names no single account for every path"; exit 1; }
+              echo "login=${login#@}" >> "$GITHUB_OUTPUT"
