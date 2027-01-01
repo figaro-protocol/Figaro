@@ -65,12 +65,10 @@ pub async fn rebuild_from_chain(
             ])
             .from_block(from)
             .to_block(to);
-        let mut logs = provider.get_logs(&filter).await.map_err(|e| {
-            format!(
-                "verifier log read failed ({from}..{to}): {}",
-                crate::api::without_urls(&e.to_string())
-            )
-        })?;
+        let mut logs = provider
+            .get_logs(&filter)
+            .await
+            .map_err(|e| crate::api::read_failed(&format!("verifier log ({from}..{to})"), &e))?;
         logs.sort_by_key(|l| (l.block_number, l.log_index));
         let mut pending: Option<(B256, IFigaroBatchVerifier::BatchOperations)> = None;
         for log in logs {
@@ -175,6 +173,18 @@ mod tests {
         block: u64,
         tx: B256,
         data: LogData,
+    }
+
+    /// The body of the `BatchSettled` log of `batch_id`, from root `prev` to
+    /// root `new` with `positions` net positions.
+    fn settled(batch_id: u64, prev: B256, new: B256, positions: usize) -> LogData {
+        IFigaroBatchVerifier::BatchSettled {
+            batchId: batch_id,
+            prevStateRoot: prev,
+            newStateRoot: new,
+            positionCount: alloy::primitives::U256::from(positions),
+        }
+        .encode_log_data()
     }
 
     /// A JSON-RPC double for the verifier's history: the chain head, the
@@ -282,12 +292,7 @@ mod tests {
             blockTimestamp: input.block_timestamp,
             operations: encode_operation_stream(&input.operations).into(),
         };
-        let landed = IFigaroBatchVerifier::BatchSettled {
-            batchId: 1,
-            prevStateRoot: pv.prev_state_root,
-            newStateRoot: pv.new_state_root,
-            positionCount: alloy::primitives::U256::from(positions.len()),
-        };
+        let landed = settled(1, pv.prev_state_root, pv.new_state_root, positions.len());
         (
             vec![
                 Logged {
@@ -298,7 +303,7 @@ mod tests {
                 Logged {
                     block,
                     tx,
-                    data: landed.encode_log_data(),
+                    data: landed,
                 },
             ],
             pv.prev_state_root,
@@ -438,15 +443,7 @@ mod tests {
     async fn a_history_that_does_not_replay_is_refused_naming_the_batch() {
         let tx = B256::repeat_byte(0x7a);
         let (logs, prev, reached) = landed_canonical_batch(5, tx);
-        let landed = |prev: B256, new: B256| {
-            IFigaroBatchVerifier::BatchSettled {
-                batchId: 1,
-                prevStateRoot: prev,
-                newStateRoot: new,
-                positionCount: alloy::primitives::U256::from(2),
-            }
-            .encode_log_data()
-        };
+        let landed = |prev: B256, new: B256| settled(1, prev, new, 2);
         let other = B256::repeat_byte(0x99);
 
         let cases: Vec<(Vec<Logged>, B256, &str)> = vec![
@@ -530,12 +527,6 @@ mod tests {
             blockTimestamp: build_canonical_batch_input().block_timestamp,
             operations: Vec::new().into(),
         };
-        let settled = IFigaroBatchVerifier::BatchSettled {
-            batchId: 2,
-            prevStateRoot: reached,
-            newStateRoot: reached,
-            positionCount: alloy::primitives::U256::ZERO,
-        };
         logs.push(Logged {
             block: LOG_CHUNK,
             tx,
@@ -544,7 +535,7 @@ mod tests {
         logs.push(Logged {
             block: LOG_CHUNK,
             tx,
-            data: settled.encode_log_data(),
+            data: settled(2, reached, reached, 0),
         });
         let double = verifier_double(LOG_CHUNK, logs, reached).await;
 

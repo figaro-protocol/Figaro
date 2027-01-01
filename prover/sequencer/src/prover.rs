@@ -150,13 +150,16 @@ pub fn proof_calldata_len() -> usize {
         return 0;
     }
     match proof_mode() {
-        Ok(ProofMode::Plonk) => 1_536,
+        Ok(ProofMode::Plonk) => PLONK_PROOF_BYTES,
         _ => GROTH16_PROOF_BYTES,
     }
 }
 
 /// The bytes of a Groth16 proof as `settleBatch` carries it.
 pub const GROTH16_PROOF_BYTES: usize = 356;
+
+/// The most bytes a PLONK proof takes as `settleBatch` carries it.
+pub const PLONK_PROOF_BYTES: usize = 1_536;
 
 pub fn proof_mode() -> Result<ProofMode, String> {
     match std::env::var("SP1_PROOF_MODE") {
@@ -172,7 +175,9 @@ pub fn proof_mode() -> Result<ProofMode, String> {
 /// The verification key of the guest this binary embeds — the fingerprint
 /// `FigaroBatchVerifier` pins as `programVKey`. Derived from the ELF the way
 /// `figaro-prove-test`'s `SP1_VKEY_ONLY` path derives it (setup is the cheap
-/// part of proving: seconds, no proof). Printed by `sequencer --vkey`, and
+/// part of proving: seconds, no proof). That second derivation stays: it is
+/// the release's independent check, and the box build fails unless the two
+/// keys are equal (`.github/actions/box-build/action.yml`). Printed by `sequencer --vkey`, and
 /// compared at startup with the deployed verifier's.
 ///
 /// Setup is minutes on a small host, so the result is cached under the
@@ -185,11 +190,7 @@ pub fn proof_mode() -> Result<ProofMode, String> {
 /// one setup per guest per user, not one per run.
 pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
     let elf = guest_elf();
-    let name = format!(
-        "figaro-sequencer-vkey-{:x}-{}",
-        alloy_primitives::keccak256(&elf[..]),
-        env!("CARGO_PKG_VERSION")
-    );
+    let name = vkey_cache_name(&elf[..]);
     let dir = vkey_cache_dir();
     if let Some(vkey) = dir.as_deref().and_then(|d| read_cached_vkey(d, &name)) {
         return Ok(vkey);
@@ -210,8 +211,21 @@ pub async fn embedded_vkey() -> Result<alloy_primitives::B256, String> {
     Ok(vkey)
 }
 
+/// The name [`embedded_vkey`] caches the key of the guest `elf` under, in
+/// [`VKEY_CACHE_DIR`]: the hash of the ELF bytes and this crate's version.
+pub fn vkey_cache_name(elf: &[u8]) -> String {
+    format!(
+        "figaro-sequencer-vkey-{:x}-{}",
+        alloy_primitives::keccak256(elf),
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+/// The relay's own directory under the user's cache directory.
+pub const VKEY_CACHE_DIR: &str = "figaro-sequencer";
+
 /// The user's own cache directory for the key: `$XDG_CACHE_HOME`, else
-/// `~/.cache`, then `figaro-sequencer`, made with no access for others when
+/// `~/.cache`, then [`VKEY_CACHE_DIR`], made with no access for others when
 /// it is new. Never the shared temp directory, where any user can plant a
 /// file under a name known in advance. `None` (no cache) when neither
 /// variable is set, and off unix, where the mode checks below do not exist.
@@ -227,7 +241,7 @@ fn vkey_cache_dir() -> Option<std::path::PathBuf> {
                 .filter(|v| !v.is_empty())
                 .map(|h| std::path::PathBuf::from(h).join(".cache"))
         })?;
-    let dir = base.join("figaro-sequencer");
+    let dir = base.join(VKEY_CACHE_DIR);
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
@@ -292,29 +306,11 @@ fn read_cached_vkey(dir: &std::path::Path, name: &str) -> Option<alloy_primitive
 }
 
 /// Best effort: a cache that cannot be written only costs the next run its
-/// setup. The key goes to a new file that `create_new` refuses to open
-/// through anything already at its path, a link included, and is then
-/// renamed over the cache's name: a rename replaces a link, never the file
-/// it points at.
+/// setup. Written whole, through no link (`state::write_whole`).
 #[cfg(unix)]
 fn write_cached_vkey(dir: &std::path::Path, name: &str, vkey: alloy_primitives::B256) {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    if !dir_is_private(dir) {
-        return;
-    }
-    let tmp = dir.join(format!(".{name}.{}.tmp", unique_suffix()));
-    let written = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)
-        .and_then(|mut f| f.write_all(format!("{vkey:?}\n").as_bytes()));
-    if written
-        .and_then(|()| std::fs::rename(&tmp, dir.join(name)))
-        .is_err()
-    {
-        let _ = std::fs::remove_file(&tmp);
+    if dir_is_private(dir) {
+        let _ = crate::state::write_whole(&dir.join(name), format!("{vkey:?}\n").as_bytes());
     }
 }
 

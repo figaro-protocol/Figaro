@@ -295,6 +295,8 @@ pub fn bundle_calldata(
         let total = pulled.iter().fold(U256::ZERO, |sum, (_, v)| sum + *v);
         // 53 packed bytes: zero for an increase, the account, the amount.
         let terms = Bytes::from((false, gate.operator, total).abi_encode_packed());
+        // The enforcer's two hooks take the same arguments, each in the type
+        // the interface generates for it.
         let before = INativeBalanceChangeEnforcer::beforeHookCall {
             terms: terms.clone(),
             args: Bytes::new(),

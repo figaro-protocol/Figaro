@@ -24,7 +24,7 @@ use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLo
 use figaro_sequencer::assembler;
 use figaro_sequencer::gas::{self, SettleItems};
 use figaro_sequencer::mempool::{Mempool, PendingOp, Refiltered, SubmitError};
-use figaro_sequencer::prover::GROTH16_PROOF_BYTES;
+use figaro_sequencer::prover::{vkey_cache_name, GROTH16_PROOF_BYTES, VKEY_CACHE_DIR};
 use figaro_sequencer::state::{held_state_for, Held, NextState, StateMirror, StateStore};
 use figaro_sequencer::submitter::settle_calldata;
 use figaro_test_support::{
@@ -4379,14 +4379,9 @@ fn relay_key() -> String {
 /// Lay `TEST_VKEY` as this guest's fingerprint in the relay's cache under
 /// `base`: a test build takes most of an hour to derive it.
 fn lay_vkey_cache(base: &std::path::Path) {
-    let dir = base.join("figaro-sequencer");
+    let dir = base.join(VKEY_CACHE_DIR);
     std::fs::create_dir_all(&dir).unwrap();
-    let elf = figaro_prove_test::guest_elf();
-    let name = format!(
-        "figaro-sequencer-vkey-{:x}-{}",
-        keccak256(&elf[..]),
-        env!("CARGO_PKG_VERSION")
-    );
+    let name = vkey_cache_name(&figaro_prove_test::guest_elf()[..]);
     std::fs::write(dir.join(name), format!("{TEST_VKEY:?}\n")).unwrap();
 }
 

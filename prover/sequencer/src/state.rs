@@ -14,7 +14,6 @@
 /// held state whose root is the verifier's ([`held_state_for`]).
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::io::AsyncWriteExt;
 use tokio::sync::{Mutex, RwLock};
 use tracing::warn;
 
@@ -140,21 +139,40 @@ fn next_journal(path: &Path) -> PathBuf {
     with_suffix(path, ".next.jsonl")
 }
 
-/// Write `bytes` to `path` whole or not at all: a sibling file, synced,
-/// renamed over it, and the directory synced so the rename survives a power
-/// loss.
-async fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = with_suffix(path, ".tmp");
-    let mut file = tokio::fs::File::create(&tmp).await?;
-    file.write_all(bytes).await?;
-    file.sync_all().await?;
+/// Write `bytes` to `path` whole or not at all: a new sibling file only this
+/// user can read or write, synced, renamed over it, and the directory synced
+/// so the rename survives a power loss. `create_new` refuses to open through
+/// anything already at the sibling's path, a link included, and a rename
+/// replaces a link at `path`, never the file it points at.
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = with_suffix(path, &format!(".{}.tmp", crate::prover::unique_suffix()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    tokio::fs::rename(&tmp, path).await?;
+    if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, path)) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
     let dir = match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
-        _ => PathBuf::from("."),
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
     };
-    tokio::fs::File::open(dir).await?.sync_all().await
+    std::fs::File::open(dir)?.sync_all()
+}
+
+/// [`write_whole`], off the async runtime's own threads.
+async fn store_whole(path: PathBuf, bytes: Vec<u8>) -> std::io::Result<()> {
+    tokio::task::spawn_blocking(move || write_whole(&path, &bytes))
+        .await
+        .map_err(std::io::Error::other)?
 }
 
 /// What `read` returns of the store's `what` at `path`: `None` for a file
@@ -252,7 +270,7 @@ impl StateStore {
         let mut inner = self.inner.lock().await;
         if let Some(path) = inner.path.clone() {
             let bytes = serde_json::to_vec(state).map_err(std::io::Error::other)?;
-            write_whole(&path, &bytes).await?;
+            store_whole(path, bytes).await?;
         }
         inner.next.retain(|n| n.prev_root == root && n.root != root);
         if let Err(e) = inner.write_journal().await {
@@ -274,7 +292,7 @@ impl StateStoreInner {
             serde_json::to_writer(&mut bytes, entry).map_err(std::io::Error::other)?;
             bytes.push(b'\n');
         }
-        write_whole(&next_journal(path), &bytes).await
+        store_whole(next_journal(path), bytes).await
     }
 }
 
@@ -327,8 +345,8 @@ mod tests {
         assert!(!mirror.order_active(&order).await, "a resolved order");
     }
 
-    #[tokio::test]
-    async fn a_state_file_under_a_bare_name_is_written_whole() {
+    #[test]
+    fn a_state_file_under_a_bare_name_is_written_whole() {
         let name = temp_path("state-test-bare")
             .file_name()
             .unwrap()
@@ -336,25 +354,45 @@ mod tests {
             .into_owned();
         let path = PathBuf::from(&name);
         assert!(path.parent().is_some_and(|p| p.as_os_str().is_empty()));
-        let result = write_whole(&path, b"{}").await;
+        let result = write_whole(&path, b"{}");
         let read = std::fs::read(&path);
         let _ = std::fs::remove_file(&path);
-        let _ = std::fs::remove_file(format!("{name}.tmp"));
         result.expect("a bare file name syncs the current directory");
         assert_eq!(read.unwrap(), b"{}");
+    }
+
+    /// A link where an earlier write put its sibling file is never written
+    /// through, and the state file is this user's alone.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_beside_the_state_file_is_not_written_through() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_path("state-test-link");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, target) = (dir.join("state.json"), dir.join("target"));
+        std::fs::write(&target, b"kept").unwrap();
+        std::os::unix::fs::symlink(&target, dir.join("state.json.tmp")).unwrap();
+        let result = write_whole(&path, b"{}");
+        let (state, kept) = (std::fs::read(&path), std::fs::read(&target));
+        let mode = std::fs::metadata(&path).map(|m| m.permissions().mode() & 0o777);
+        let _ = std::fs::remove_dir_all(&dir);
+        result.expect("the write does not use the link");
+        assert_eq!(state.unwrap(), b"{}");
+        assert_eq!(kept.unwrap(), b"kept", "the write followed the link");
+        assert_eq!(mode.unwrap(), 0o600);
     }
 
     /// The rename is durable once the state file's own directory is synced: a
     /// directory that cannot be opened for it fails the write.
     #[cfg(unix)]
-    #[tokio::test]
-    async fn a_state_file_whose_directory_cannot_be_synced_is_an_error() {
+    #[test]
+    fn a_state_file_whose_directory_cannot_be_synced_is_an_error() {
         use std::os::unix::fs::PermissionsExt;
         let dir = temp_path("state-test-unsynced");
         std::fs::create_dir_all(&dir).unwrap();
         // Files can be made and renamed in it; it cannot be opened to read.
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o300)).unwrap();
-        let result = write_whole(&dir.join("state.json"), b"{}").await;
+        let result = write_whole(&dir.join("state.json"), b"{}");
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(
