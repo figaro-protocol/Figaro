@@ -23,8 +23,8 @@
 //! Out of reach, each because the item is private to `prover/lib/src/kernel.rs`
 //! and this crate adds no attribute there:
 //!
-//! - the netting: `TokenTracker::deposit`, `TokenTracker::payout` and
-//!   `TokenTracker::net_positions` (`struct TokenTracker`, private) add up
+//! - the netting: `add_flow` and `TokenTracker::net_positions` (both
+//!   private, as `struct TokenTracker` is) add up
 //!   each (token, user)'s deposits and payouts across a batch;
 //! - across a batch, that no user's payouts exceed what the batch and the
 //!   state locked for it, which needs the netting and the state.

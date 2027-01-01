@@ -1,10 +1,10 @@
 [package]
 name = "figaro-prover"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 sp1-zkvm = "6.0"
-figaro-kernel = { path = "../lib" }
+figaro-kernel.workspace = true

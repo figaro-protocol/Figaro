@@ -159,10 +159,7 @@ pub fn encode_stream_parts(
                 out.push(TAG_RESOLVE);
                 out.extend_from_slice(process_id.as_slice());
                 put_signature(&mut out, buyer_sig);
-                put_count(&mut out, commitments.len());
-                for c in commitments {
-                    put_commitment(&mut out, c);
-                }
+                put_orders(&mut out, commitments);
             }
             KernelOp::ResolveByWalletCode {
                 process_id,
@@ -172,12 +169,8 @@ pub fn encode_stream_parts(
             } => {
                 out.push(TAG_RESOLVE_BY_WALLET_CODE);
                 out.extend_from_slice(process_id.as_slice());
-                put_count(&mut out, authorization.len());
-                out.extend_from_slice(authorization);
-                put_count(&mut out, commitments.len());
-                for c in commitments {
-                    put_commitment(&mut out, c);
-                }
+                put_bytes(&mut out, authorization);
+                put_orders(&mut out, commitments);
             }
             KernelOp::AttestAsSeller { .. }
             | KernelOp::AttestAsBuyer { .. }
@@ -191,8 +184,7 @@ pub fn encode_stream_parts(
         out.extend_from_slice(a.clause_id.as_slice());
         out.push(a.stage);
         out.extend_from_slice(a.content_ref.as_slice());
-        put_count(&mut out, a.authorization.len());
-        out.extend_from_slice(&a.authorization);
+        put_bytes(&mut out, &a.authorization);
     }
     out
 }
@@ -219,29 +211,21 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
     let mut attestations: Vec<WalletCodeAttestation> = Vec::new();
     while !r.done() {
         match r.u8()? {
-            TAG_COMMIT => {
-                if !attestations.is_empty() {
-                    return Err("a commit after a wallet-code attestation".into());
-                }
-                operations.push(KernelOp::Commit {
-                    commitment: r.commitment()?,
-                    buyer_sig: r.signature()?,
-                    seller_sig: r.signature()?,
-                });
+            TAG_COMMIT if !attestations.is_empty() => {
+                return Err("a commit after a wallet-code attestation".into());
             }
+            TAG_RESOLVE | TAG_RESOLVE_BY_WALLET_CODE if !attestations.is_empty() => {
+                return Err("a resolve after a wallet-code attestation".into());
+            }
+            TAG_COMMIT => operations.push(KernelOp::Commit {
+                commitment: r.commitment()?,
+                buyer_sig: r.signature()?,
+                seller_sig: r.signature()?,
+            }),
             TAG_RESOLVE => {
-                if !attestations.is_empty() {
-                    return Err("a resolve after a wallet-code attestation".into());
-                }
                 let process_id = r.b256()?;
                 let buyer_sig = r.signature()?;
-                let count = r.count()?;
-                let mut commitments = Vec::with_capacity(count);
-                for _ in 0..count {
-                    commitments.push(r.commitment()?);
-                }
-                let running_total = resolved_running_total(&commitments)
-                    .ok_or_else(|| "a resolve whose payments overflow".to_string())?;
+                let (commitments, running_total) = r.orders()?;
                 operations.push(KernelOp::Resolve {
                     process_id,
                     running_total,
@@ -250,19 +234,9 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
                 });
             }
             TAG_RESOLVE_BY_WALLET_CODE => {
-                if !attestations.is_empty() {
-                    return Err("a resolve after a wallet-code attestation".into());
-                }
                 let process_id = r.b256()?;
-                let len = r.count()?;
-                let authorization = Bytes::copy_from_slice(r.take(len)?);
-                let count = r.count()?;
-                let mut commitments = Vec::with_capacity(count);
-                for _ in 0..count {
-                    commitments.push(r.commitment()?);
-                }
-                let running_total = resolved_running_total(&commitments)
-                    .ok_or_else(|| "a resolve whose payments overflow".to_string())?;
+                let authorization = r.bytes()?;
+                let (commitments, running_total) = r.orders()?;
                 operations.push(KernelOp::ResolveByWalletCode {
                     process_id,
                     running_total,
@@ -278,8 +252,7 @@ pub fn decode_operation_stream(stream: &[u8]) -> Result<DecodedStream, String> {
                 let clause_id = r.b256()?;
                 let stage = r.u8()?;
                 let content_ref = r.b256()?;
-                let len = r.count()?;
-                let authorization = Bytes::copy_from_slice(r.take(len)?);
+                let authorization = r.bytes()?;
                 attestations.push(WalletCodeAttestation {
                     role,
                     target,
@@ -333,6 +306,21 @@ fn put_count(out: &mut Vec<u8>, n: usize) {
     out.extend_from_slice(&n.to_be_bytes());
 }
 
+/// Bytes under their `u16` length; `Reader::bytes` reads them back.
+fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
+    put_count(out, bytes.len());
+    out.extend_from_slice(bytes);
+}
+
+/// A resolve's listed commitments under their `u16` count; `Reader::orders`
+/// reads them back.
+fn put_orders(out: &mut Vec<u8>, commitments: &[Commitment]) {
+    put_count(out, commitments.len());
+    for c in commitments {
+        put_commitment(out, c);
+    }
+}
+
 struct Reader<'a> {
     data: &'a [u8],
     pos: usize,
@@ -360,6 +348,21 @@ impl<'a> Reader<'a> {
     fn count(&mut self) -> Result<usize, String> {
         let b = self.take(2)?;
         Ok(u16::from_be_bytes([b[0], b[1]]) as usize)
+    }
+    fn bytes(&mut self) -> Result<Bytes, String> {
+        let len = self.count()?;
+        Ok(Bytes::copy_from_slice(self.take(len)?))
+    }
+    /// A resolve's listed commitments, and the cumulative value they sum to.
+    fn orders(&mut self) -> Result<(Vec<Commitment>, U256), String> {
+        let count = self.count()?;
+        let mut commitments = Vec::with_capacity(count);
+        for _ in 0..count {
+            commitments.push(self.commitment()?);
+        }
+        let running_total = resolved_running_total(&commitments)
+            .ok_or_else(|| "a resolve whose payments overflow".to_string())?;
+        Ok((commitments, running_total))
     }
     fn b256(&mut self) -> Result<B256, String> {
         Ok(B256::from_slice(self.take(32)?))

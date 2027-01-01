@@ -10,11 +10,32 @@ use crate::types::*;
 
 // ── Token flow tracker ────────────────────────────────────────────
 
+/// Amounts summed per (token, user).
+type Flows = BTreeMap<(Address, Address), U256>;
+
 /// Accumulates deposit and payout amounts per (token, user) across
 /// all operations in a batch.
 struct TokenTracker {
-    deposits: BTreeMap<(Address, Address), U256>,
-    payouts: BTreeMap<(Address, Address), U256>,
+    deposits: Flows,
+    payouts: Flows,
+}
+
+/// Add `amount` to `user`'s sum in `token`.
+///
+/// Accumulation overflow is a rejectable input, not a crash: a batch whose
+/// bonds sum past U256 (a self-dealing commit with a huge payment reaches it)
+/// must fail as `KernelError::Overflow` — the same way `apply_commit`'s bond
+/// math already does — so the sequencer's batch loop rejects the op instead
+/// of panicking on `.expect()` and taking the relay down for free.
+fn add_flow(
+    flows: &mut Flows,
+    token: Address,
+    user: Address,
+    amount: U256,
+) -> Result<(), KernelError> {
+    let entry = flows.entry((token, user)).or_insert(U256::ZERO);
+    *entry = entry.checked_add(amount).ok_or(KernelError::Overflow)?;
+    Ok(())
 }
 
 impl TokenTracker {
@@ -23,23 +44,6 @@ impl TokenTracker {
             deposits: BTreeMap::new(),
             payouts: BTreeMap::new(),
         }
-    }
-
-    // Accumulation overflow is a rejectable input, not a crash: a batch whose
-    // bonds sum past U256 (a self-dealing commit with a huge payment reaches it)
-    // must fail as `KernelError::Overflow` — the same way `apply_commit`'s bond
-    // math already does — so the sequencer's batch loop rejects the op instead
-    // of panicking on `.expect()` and taking the relay down for free.
-    fn deposit(&mut self, token: Address, user: Address, amount: U256) -> Result<(), KernelError> {
-        let entry = self.deposits.entry((token, user)).or_insert(U256::ZERO);
-        *entry = entry.checked_add(amount).ok_or(KernelError::Overflow)?;
-        Ok(())
-    }
-
-    fn payout(&mut self, token: Address, user: Address, amount: U256) -> Result<(), KernelError> {
-        let entry = self.payouts.entry((token, user)).or_insert(U256::ZERO);
-        *entry = entry.checked_add(amount).ok_or(KernelError::Overflow)?;
-        Ok(())
     }
 
     fn net_positions(&self) -> Vec<NetPosition> {
@@ -164,8 +168,8 @@ fn apply_commit(
 
     // ── Token flows ──
     let (buyer_bond, seller_bond) = commit_bonds(c)?;
-    tracker.deposit(c.token, c.buyer, buyer_bond)?;
-    tracker.deposit(c.token, c.seller, seller_bond)?;
+    add_flow(&mut tracker.deposits, c.token, c.buyer, buyer_bond)?;
+    add_flow(&mut tracker.deposits, c.token, c.seller, seller_bond)?;
 
     Ok((process_id, order_hash))
 }
@@ -282,8 +286,8 @@ fn apply_resolve(
 
         let (seller_payout, buyer_payout) = resolution_payouts(c)?;
 
-        tracker.payout(token, c.seller, seller_payout)?;
-        tracker.payout(token, buyer, buyer_payout)?;
+        add_flow(&mut tracker.payouts, token, c.seller, seller_payout)?;
+        add_flow(&mut tracker.payouts, token, buyer, buyer_payout)?;
 
         state.set_order_status(order_hash, 2)?;
     }
@@ -541,7 +545,25 @@ pub fn format_leaf(key: &B256, content_hash: &B256) -> B256 {
 pub fn apply_batch_with_state(
     input: &BatchInput,
 ) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents, KernelState), KernelError> {
-    apply_batch_inner(input)
+    let mut state = KernelState::from_snapshot(&input.prev_state);
+    let prev_root = state.compute_root();
+    let ex = execute(
+        &mut state,
+        input.chain_id,
+        input.verifying_contract,
+        input.block_timestamp,
+        &input.operations,
+    )?;
+    let new_root = state.compute_root();
+    let pv = public_values(
+        prev_root,
+        new_root,
+        input.chain_id,
+        input.verifying_contract,
+        input.block_timestamp,
+        &ex,
+    );
+    Ok((pv, ex.positions, ex.events, state))
 }
 
 /// What a run of operations produced beside the state it moved: the net
@@ -756,32 +778,6 @@ fn public_values(
         block_timestamp,
         operations_hash: ex.operations_hash,
     }
-}
-
-/// Internal batch execution on the whole previous state, returning
-/// (PublicValues, positions, events, post-state). The relay's native run.
-fn apply_batch_inner(
-    input: &BatchInput,
-) -> Result<(PublicValues, Vec<NetPosition>, BatchEvents, KernelState), KernelError> {
-    let mut state = KernelState::from_snapshot(&input.prev_state);
-    let prev_root = state.compute_root();
-    let ex = execute(
-        &mut state,
-        input.chain_id,
-        input.verifying_contract,
-        input.block_timestamp,
-        &input.operations,
-    )?;
-    let new_root = state.compute_root();
-    let pv = public_values(
-        prev_root,
-        new_root,
-        input.chain_id,
-        input.verifying_contract,
-        input.block_timestamp,
-        &ex,
-    );
-    Ok((pv, ex.positions, ex.events, state))
 }
 
 /// The guest's batch: run on the witnessed entries only, and both roots

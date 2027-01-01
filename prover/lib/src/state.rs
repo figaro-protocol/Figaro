@@ -2,7 +2,7 @@ use crate::state_tree;
 use crate::types::{KernelError, KernelStateSnapshot, ProcessState, StateWitness};
 use alloy_primitives::{keccak256, B256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 /// A process leaf's tag in the state tree.
 pub const PROCESS_TAG: u8 = 0x01;
@@ -57,6 +57,26 @@ pub struct KernelState {
     touched: Mutex<BTreeSet<(u8, B256)>>,
 }
 
+/// Load one list of a witness into the state's `map`, each key noted in
+/// `keys` under `tag`. A key carried twice is refused; an entry witnessed
+/// absent is noted and not loaded.
+fn load_witnessed<V: Clone>(
+    tag: u8,
+    entries: &[(B256, Option<V>)],
+    keys: &mut BTreeSet<(u8, B256)>,
+    map: &mut BTreeMap<B256, V>,
+) -> Result<(), KernelError> {
+    for (key, value) in entries {
+        if !keys.insert((tag, *key)) {
+            return Err(KernelError::DuplicateWitnessEntry);
+        }
+        if let Some(value) = value {
+            map.insert(*key, value.clone());
+        }
+    }
+    Ok(())
+}
+
 impl Clone for KernelState {
     fn clone(&self) -> Self {
         Self {
@@ -105,22 +125,8 @@ impl KernelState {
     pub fn from_witness(w: &StateWitness) -> Result<Self, KernelError> {
         let mut state = Self::new();
         let mut keys = BTreeSet::new();
-        for (id, ps) in &w.processes {
-            if !keys.insert((PROCESS_TAG, *id)) {
-                return Err(KernelError::DuplicateWitnessEntry);
-            }
-            if let Some(ps) = ps {
-                state.processes.insert(*id, ps.clone());
-            }
-        }
-        for (hash, order) in &w.orders {
-            if !keys.insert((ORDER_TAG, *hash)) {
-                return Err(KernelError::DuplicateWitnessEntry);
-            }
-            if let Some(status) = order {
-                state.order_status.insert(*hash, *status);
-            }
-        }
+        load_witnessed(PROCESS_TAG, &w.processes, &mut keys, &mut state.processes)?;
+        load_witnessed(ORDER_TAG, &w.orders, &mut keys, &mut state.order_status)?;
         state.witnessed = Some(keys);
         Ok(state)
     }
@@ -131,19 +137,18 @@ impl KernelState {
                 return Err(KernelError::UnwitnessedKey);
             }
         }
-        self.touched
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert((tag, *key));
+        self.lock_touched().insert((tag, *key));
         Ok(())
+    }
+
+    /// The touched keys, locked; a lock a panic poisoned is taken all the same.
+    fn lock_touched(&self) -> MutexGuard<'_, BTreeSet<(u8, B256)>> {
+        self.touched.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The keys every access so far has touched.
     pub fn touched(&self) -> BTreeSet<(u8, B256)> {
-        self.touched
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.lock_touched().clone()
     }
 
     pub fn process(&self, id: &B256) -> Result<Option<&ProcessState>, KernelError> {
