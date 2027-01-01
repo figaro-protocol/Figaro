@@ -31,7 +31,7 @@
  */
 
 import type { Hex, Address, Process, Order } from "../types.js";
-import { compareChainOrder, OrderState } from "../types.js";
+import { compareChainOrder, isOrderOpen } from "../types.js";
 import { depthsOverParents } from "../topology.js";
 import { anchorAgreement } from "../anchored.js";
 import { commitOrder, type ProcessGraph } from "./graphs.js";
@@ -175,7 +175,7 @@ export function marketShape(
         for (const order of orders) {
             pairs.add(`${order.buyer.toLowerCase()}→${order.seller.toLowerCase()}`);
             volume.committed += order.payment;
-            if (order.state === OrderState.Resolved) volume.settled += order.payment;
+            if (!isOrderOpen(order)) volume.settled += order.payment;
         }
 
         // FigaroCore fixes the commit order and no edge between orders: with

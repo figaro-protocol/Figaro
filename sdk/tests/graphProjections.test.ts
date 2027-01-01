@@ -49,6 +49,12 @@ function resolvedChainEvents(): CoreEvents {
     });
 }
 
+/** The same process, the second order's own resolution event not read. */
+function oneResolutionUnread(): CoreEvents {
+    const events = resolvedChainEvents();
+    return { ...events, orderResolved: events.orderResolved.slice(0, 1) };
+}
+
 // ── Base graphs ─────────────────────────────────────────────────────────────
 
 describe("projectProcessGraph", () => {
@@ -209,6 +215,12 @@ describe("projectValueFlow", () => {
         expect(mixed.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 1, settledVolume: 150n }]);
     });
 
+    it("counts every order of a resolved process as paid, where one order's own event was not read", () => {
+        const graph = projectValueFlow(projectResolutionGraph(oneResolutionUnread()), [], []);
+        expect(graph.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 2, settledVolume: 250n }]);
+        expect(graph.nodes[0]).toMatchObject({ settledOrderCount: 2, settledVolume: 250n });
+    });
+
     it("no venue logs supplied means no venue edges — absence, never a bundled venue", () => {
         const graph = projectValueFlow(projectResolutionGraph(coreEvents()), [], []);
         expect(graph.nodes).toEqual([]);
@@ -246,6 +258,11 @@ describe("marketShape", () => {
         // edge, so the process takes no shape.
         expect(group.shapes).toEqual([]);
         expect(group.unshapedProcessCount).toBe(1);
+    });
+
+    it("settles the payment of every order of a resolved process, where one order's own event was not read", () => {
+        const group = marketShape(projectProcessGraph(oneResolutionUnread()), () => "design").groups.get("design")!;
+        expect(group.volumeByDenomination.get(TOKEN.toLowerCase())).toEqual({ committed: 250n, settled: 250n });
     });
 
     it("derives chain shapes from caller-supplied parent edges via topological order", () => {

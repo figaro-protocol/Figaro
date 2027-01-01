@@ -24,7 +24,7 @@ import type {
     RegisteredProcessDesign,
     AgreementBinding,
 } from "../registries/types.js";
-import { OrderState } from "../types.js";
+import { isOrderOpen } from "../types.js";
 import { Topology } from "../state.js";
 import { walletRecord } from "../derive/queries.js";
 import { batchVerifiersOf, fetchCoreEvents, type ResolutionUniverse } from "../events.js";
@@ -67,7 +67,7 @@ export function buildAgentContext(topology: Topology, processId: Hex): AgentProc
         seller: o.seller,
         payment: o.payment,
         runningTotal: o.runningTotal,
-        state: o.state === OrderState.Active ? "Active" : "Resolved",
+        state: isOrderOpen(o) ? "Active" : "Resolved",
     }));
 
     return {
@@ -75,9 +75,7 @@ export function buildAgentContext(topology: Topology, processId: Hex): AgentProc
         rootBuyer: process.rootBuyer,
         token: process.token,
         runningTotal: process.runningTotal,
-        activeOrderCount: [...process.orders.values()].filter(
-            (o) => o.state === OrderState.Active,
-        ).length,
+        activeOrderCount: [...process.orders.values()].filter(isOrderOpen).length,
         resolved: process.resolved,
         orders,
         ...(process.path ? { path: process.path } : {}),

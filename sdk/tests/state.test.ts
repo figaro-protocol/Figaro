@@ -260,6 +260,14 @@ describe("Topology — the edges of each check", () => {
         expect(briefing.activeOrderCount).toBe(2);
     });
 
+    it("the briefing names every order of a resolved process resolved, where one order's own event was not read", () => {
+        const topology = new Topology();
+        topology.applyEvents(coreEvents({ orderCommitted: THREE, ...RESOLVED }));
+        const briefing = buildAgentContext(topology, PID)!;
+        expect(briefing.orders.map((o) => o.state)).toEqual(["Resolved", "Resolved", "Resolved"]);
+        expect(briefing.activeOrderCount).toBe(0);
+    });
+
     it("passes over a resolution of an order or a process it never saw", () => {
         const topology = new Topology();
         topology.applyEvents(coreEvents({
