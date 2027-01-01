@@ -189,19 +189,8 @@ guard_chain_id "$DEPLOY_CHAIN_ID" "$CHAIN_NAME" \
 choose_signer "$CHAIN_NAME"
 
 # ── The swap venue stands on the chain ──────────────────────────────────────
-# Where SWAP_ROUTER is set, script/DeployBase.s.sol requires PERMIT2 and a
-# SwapRouter02 at SWAP_ROUTER (_requireSwapVenue). The treasury's Safe is created below, before forge
-# runs, so a venue that is not on the chain is refused here, before any
-# transaction. The script still probes the router for behavior.
-if [ "${VERIFIER_ONLY:-}" != "1" ] && [ -n "${SWAP_ROUTER:-}" ]; then
-  for venue in PERMIT2 SWAP_ROUTER; do
-    if ! holds_code "${!venue}"; then
-      echo "❌ Refusing to deploy — $venue=${!venue} holds no code on chain $ACTUAL_CHAIN_ID ($CHAIN_NAME)."
-      echo "   script/DeployBase.s.sol requires Permit2 and a Uniswap SwapRouter02 (_requireSwapVenue)."
-      exit 1
-    fi
-  done
-fi
+# The verifier-only deploy builds no swap coordinator.
+[ "${VERIFIER_ONLY:-}" = "1" ] || guard_swap_venue_code
 
 # ── Guard 4: the SP1 verifier gateway routes the proof form we will produce ──
 resolve_sp1_verifier
@@ -239,8 +228,7 @@ if [ "${VERIFIER_ONLY:-}" = "1" ]; then
   BATCH_VERIFIER_ADDR=$(printed_address 'NEXT_PUBLIC_BATCH_VERIFIER=')
   if [ -z "$BATCH_VERIFIER_ADDR" ]; then
     echo "❌ Could not parse the verifier's address from forge output. Aborting record update."
-    echo "   (The broadcast above may still have succeeded —"
-    echo "   check the forge output and the chain directly before retrying.)"
+    warn_broadcast_unread
     exit 1
   fi
 

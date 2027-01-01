@@ -262,3 +262,19 @@ test("deploy-local.sh refuses a chain that is not the devnet before it sends any
     assert.match(r.stdout, /deploy-local\.sh deploys to the devnet \(chain 31337\) alone/);
     assert.doesNotMatch(r.stdout, /forge ran/);
 });
+
+test("each full-stack wrapper refuses a swap venue that holds no code before its first transaction", () => {
+    for (const file of ["scripts/deploy-mainnet.sh", "scripts/deploy-sepolia.sh"]) {
+        const text = fs.readFileSync(path.join(root, file), "utf8");
+        const call = text.search(/^[^#\n]*\bguard_swap_venue_code\b/m);
+        assert.ok(call >= 0, `${file} runs guard_swap_venue_code`);
+        assert.ok(text.indexOf("\nensure_treasury_safe\n") > call, `${file} runs it before the treasury's Safe is created`);
+    }
+    // A stand-in node that holds code at the router and none at Permit2.
+    const r = spawnSync("bash", ["-c", `set -euo pipefail; source scripts/deploy-common.sh; cast() { [ "\${!#}" = "$SWAP_ROUTER" ] && echo 0x60 || echo 0x; }; guard_swap_venue_code; echo passed`], {
+        cwd: root, encoding: "utf8",
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, SWAP_ROUTER: ROUTER, PERMIT2, RPC_URL: "http://127.0.0.1:1", ACTUAL_CHAIN_ID: "1", CHAIN_NAME: "Ethereum mainnet" },
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /PERMIT2=0x[0-9a-fA-F]{40} holds no code on chain 1/);
+});
