@@ -137,7 +137,7 @@ async function main() {
         if (!member) fail(`member ${address} is not live on the registry`);
         const content = await fetchContent(member.metadataURI);
         console.log(frame({
-            source: "members-registry", refKind: "uri", ref: member.metadataURI, content,
+            source: "members-registry", ...provenanceRef(member.metadataURI), content,
         }));
         return;
     }
