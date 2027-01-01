@@ -24,7 +24,6 @@ export function HintedFieldList<K extends string>({
     value,
     onChange,
     inputType = "text",
-    hintClassName = "text-ink-muted",
     withTestIds = false,
 }: {
     fields: readonly HintedFieldDef<K>[];
@@ -33,7 +32,6 @@ export function HintedFieldList<K extends string>({
     value: (key: K) => string;
     onChange: (key: K, value: string) => void;
     inputType?: string;
-    hintClassName?: string;
     /** Stamp `data-testid={`${idPrefix}-${key}`}` on each input (e2e contract). */
     withTestIds?: boolean;
 }) {
@@ -49,7 +47,7 @@ export function HintedFieldList<K extends string>({
                         onChange={(e) => onChange(field.key, e.target.value)}
                         {...(withTestIds ? { "data-testid": `${idPrefix}-${field.key}` } : {})}
                     />
-                    <p className={`text-xs ${hintClassName} mt-1`}>{field.hint}</p>
+                    <p className="text-xs text-ink-muted mt-1">{field.hint}</p>
                 </FormField>
             ))}
         </>

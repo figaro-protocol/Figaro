@@ -133,7 +133,6 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                     fields={FIELDS}
                     idPrefix="endpoints"
                     inputType="url"
-                    hintClassName="text-ink-muted"
                     withTestIds
                     value={(key) => form[key]}
                     onChange={setField}
@@ -142,7 +141,6 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                     fields={TOKEN_FIELDS}
                     idPrefix="endpoints"
                     inputType="password"
-                    hintClassName="text-ink-muted"
                     withTestIds
                     value={(key) => form[key]}
                     onChange={setField}

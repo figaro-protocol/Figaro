@@ -74,22 +74,18 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
         await run(kind, "Evidence capture failed.", async () => {
             const raw = await captureEvidence(kind);
             const artifact = toPublicEvidence(raw);
-            if (withheld) {
-                // A private capture is never pinned: its content address is
-                // computed from the artifact's canonical bytes, and the raw
-                // capture it is derived from stays with the holder.
-                const cid = witnessContentCid(canonicalContentHash(artifact));
-                const uri = DEFAULT_IPFS_SERVICE.buildURI(cid);
-                if (!retainRawCapture(holder, { uri, cid, rawCaptureHash: artifact.rawCaptureHash, raw })) {
-                    setError("This browser could not keep the capture. Nothing was filled.");
-                    return;
-                }
-                onChange(uri);
+            // A private capture is never pinned: its content address is
+            // computed from the artifact's canonical bytes, and the raw
+            // capture it is derived from stays with the holder.
+            const cid = withheld
+                ? witnessContentCid(canonicalContentHash(artifact))
+                : await DEFAULT_IPFS_SERVICE.pinJSON(artifact);
+            const uri = DEFAULT_IPFS_SERVICE.buildURI(cid);
+            const kept = retainRawCapture(holder, { uri, cid, rawCaptureHash: artifact.rawCaptureHash, raw });
+            if (withheld && !kept) {
+                setError("This browser could not keep the capture. Nothing was filled.");
                 return;
             }
-            const cid = await DEFAULT_IPFS_SERVICE.pinJSON(artifact);
-            const uri = DEFAULT_IPFS_SERVICE.buildURI(cid);
-            retainRawCapture(holder, { uri, cid, rawCaptureHash: artifact.rawCaptureHash, raw });
             onChange(uri);
         });
     }

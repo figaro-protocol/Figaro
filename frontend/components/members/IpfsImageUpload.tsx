@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
+import { DEFAULT_IPFS_SERVICE, IMAGE_FILE_TYPES } from "@/lib/shared/ipfsService";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { Button } from "@/components/ui/Button";
@@ -28,7 +28,7 @@ export function IpfsImageUpload({
     value,
     onChange,
     label = "Upload image",
-    accept = "image/jpeg,image/png,image/webp,image/gif,image/svg+xml",
+    accept = IMAGE_FILE_TYPES.join(","),
 }: IpfsImageUploadProps) {
     const { busy: uploading, error, run } = useBusyAction();
 
