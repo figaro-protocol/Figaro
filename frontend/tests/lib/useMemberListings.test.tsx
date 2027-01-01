@@ -32,6 +32,7 @@ function row(address: string, profile: Record<string, unknown> | null, more: Par
         address: address as `0x${string}`,
         metadataURI: `ipfs://${address}`,
         blockNumber: 1n,
+        transactionHash: null,
         stakeWithdrawn: false,
         profile: profile as RegisteredMemberRow["profile"],
         profilePending: false,

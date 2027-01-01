@@ -18,7 +18,7 @@
 
 import type { Order } from "@/lib/core/store";
 import { publicForm, type Agreement } from "@figaro-protocol/sdk";
-import { getAllMemberRegistered, getActiveMembers } from "@/lib/registries/membersRegistryIndexer";
+import { getMemberRegistrations } from "@/lib/registries/membersRegistryIndexer";
 import { getAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { openHistoryView } from "@/lib/core/eventCache";
 import { heldWitnessReader, readHeldAgreement } from "@/lib/core/witnessContent";
@@ -116,27 +116,17 @@ export async function buildAuditBundleData(
     // party's tax number from the profile in force at the order's commit.
     let profileRows: ProfileRow[] | null = null;
     try {
-        // SDK-decoded rows; project to the audit extractor's shape.
-        // `getActiveMembers` already folds MemberRegistered +
-        // MemberProfileUpdated + MemberWithdrawalRequested (the same
-        // fold `getMemberState` uses for a single address) — a member
-        // absent from it has withdrawn since its most recent
-        // registration. Consuming that fold here (rather than
-        // re-deriving withdrawal from raw events) is what makes the
-        // extractor's `registered:` verdict agree with every other
-        // withdrawal-aware surface.
-        const [rows, active] = await Promise.all([
-            getAllMemberRegistered(chainId, { view: await viewed }),
-            getActiveMembers(chainId, { view: await viewed }),
-        ]);
-        const activeMembers = new Set(active.map((m) => m.address));
+        // One read of the registry. Each member's entry is the registry's
+        // one fold: its live profile, the block and transaction of its
+        // latest registration, and whether it asked to withdraw since.
+        const { rows, members } = await getMemberRegistrations(chainId, { view: await viewed });
         profileRows = rows;
-        memberRegisteredAll = rows.map((row) => ({
-            member: row.member,
-            metadataURI: row.metadataURI,
-            blockNumber: row.blockNumber,
-            transactionHash: row.transactionHash ?? undefined,
-            withdrawn: !activeMembers.has(row.member.toLowerCase()),
+        memberRegisteredAll = members.map((m) => ({
+            member: m.address,
+            metadataURI: m.metadataURI,
+            blockNumber: Number(m.blockNumber),
+            transactionHash: m.transactionHash ?? undefined,
+            withdrawn: m.stakeWithdrawn,
         }));
     } catch {
         // The extractor reports registered=false and the bundle still

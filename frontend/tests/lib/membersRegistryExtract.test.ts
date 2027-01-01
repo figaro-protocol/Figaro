@@ -28,7 +28,7 @@ describe("extractMembersRegistry — withdrawal-aware fold", () => {
     it("MemberRegistered followed by a later MemberWithdrawalRequested yields registered:false with a withdrawn-specific notice", () => {
         const order = mkOrder({ orderHash: "0xA", seller: SELLER });
         // The caller (auditBundlePdf.ts) folds MemberRegistered +
-        // MemberWithdrawalRequested via `getActiveMembers` before this point —
+        // MemberWithdrawalRequested via `getMemberRegistrations` before this point —
         // a seller who registered and has since withdrawn arrives here with
         // `withdrawn: true` on their row, not as an absent row.
         const events: MemberRegistrationRow[] = [

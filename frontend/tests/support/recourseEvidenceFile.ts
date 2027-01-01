@@ -64,7 +64,7 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({
         },
     }),
 }));
-vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
+vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getMemberRegistrations: async () => ({ rows: [], members: [] }) }));
 vi.mock("@/lib/core/witnessContent", () => ({
     heldWitnessReader: () => (place: { contentRef: string }) => evidence.byRef.get(place.contentRef.toLowerCase()) ?? null,
 }));
