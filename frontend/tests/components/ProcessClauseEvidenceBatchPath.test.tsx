@@ -113,6 +113,6 @@ describe("ProcessClauseEvidence on both paths", () => {
         logs.read = async () => { throw new Error("rpc down"); };
         render(<ProcessClauseEvidence read={read.orders as never} />);
         const block = await screen.findByTestId("audit-missing-parts");
-        expect(block.textContent).toContain("Attestations of this process");
+        expect(block.textContent).toContain(`Attestations of order ${ORDER}`);
     });
 });

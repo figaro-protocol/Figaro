@@ -239,6 +239,18 @@ describe("the evidence file names what it does not contain", () => {
         expect(data.timeline!.events.some((e) => e.orderHash === ORDER_B && e.eventName === "OrderCommitted")).toBe(true);
     });
 
+    it("reads the attestations of an order whose agreement was not loaded, and names what of them it cannot place", async () => {
+        attestations = [attest(COORD, 5n, ORDER_B, UNLOADED_CLAUSE, REF_A)];
+        const data = await build(agreementsFor([], [ORDER_B]));
+        const named = data.missing.filter((m) => m.orderHash === ORDER_B).map((m) => m.part);
+        expect(named).toHaveLength(2);
+        expect(named[1]).toContain(REF_A);
+
+        failures.attestationIndexer = true;
+        const unread = await build(agreementsFor([], [ORDER_B]));
+        expect(unread.missing.filter((m) => m.orderHash === ORDER_B).map((m) => m.part)).toContain(`Attestations of order ${ORDER_B}`);
+    });
+
     it("names an attestation whose clause spec was not loaded, with its fingerprint, and a clause whose spec was not loaded", async () => {
         attestations = [attest(COORD, 5n, ORDER_A, UNLOADED_CLAUSE, REF_A)];
         const agreements = agreementsFor([{ clause: UNLOADED_CLAUSE, data: { x: "1" } } as never]);
