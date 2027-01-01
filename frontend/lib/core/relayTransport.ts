@@ -23,9 +23,8 @@ import { SequencerClient } from "@figaro-protocol/sdk/agent";
 import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
 import { hexEqual } from "@/lib/shared/evm";
 import { sanitizeEndpointUrl } from "@/lib/shared/userEndpoints";
-import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { getBatchVerifier } from "@/lib/core/contracts";
-import { pathContract } from "@/lib/core/signedCommitment";
+import { signingContracts } from "@/lib/core/signedCommitment";
 
 /** The storage key of the relay URL the wallet's own setting names. */
 const RELAY_SETTING_KEY = "figaro-relay-url";
@@ -151,11 +150,7 @@ export async function signedContract(
     signer: `0x${string}`,
     chainId: number,
 ): Promise<{ path: ResolutionUniverse; contract: `0x${string}` } | null> {
-    const contracts: (readonly [ResolutionUniverse, `0x${string}`])[] = [
-        ["direct", pathContract("direct")],
-        ...getBatchVerifiers().map((verifier) => ["batch", verifier] as const),
-    ];
-    for (const [path, contract] of contracts) {
+    for (const { path, contract } of signingContracts()) {
         if (await verifyCommitmentSignature(commitment, signature, signer, { chainId, core: contract })) return { path, contract };
     }
     return null;

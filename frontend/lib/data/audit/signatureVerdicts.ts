@@ -78,19 +78,18 @@
  */
 import { decodeFunctionData, type Hex } from "viem";
 import {
-    BATCH_VERIFIER_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     computeOrderHash,
     orderFeeBundleIn,
     verifyCommitmentSignature,
     type Commitment,
 } from "@figaro-protocol/sdk";
-// The batch verifier's and the swap coordinator's ABIs have no re-export there.
 import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { CONTRACTS, CORE_ABI } from "@/lib/core/contracts";
 import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";
+import { readProgramVKey } from "@/lib/core/relayTransport";
 import { hexEqual } from "@/lib/shared/evm";
 
 /** One party's verdict.
@@ -235,11 +234,7 @@ async function resolveBatchProvenance(
     // readable, but its absence never invalidates the binding above.
     let programVKey: Hex | null = null;
     try {
-        programVKey = await view.client.readContract({
-            address: verifier,
-            abi: BATCH_VERIFIER_ABI,
-            functionName: "programVKey",
-        }) as Hex;
+        programVKey = await readProgramVKey(view.client, verifier);
     } catch {
         programVKey = null;
     }

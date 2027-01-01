@@ -92,7 +92,6 @@ vi.mock("@/lib/core/indexer", () => ({
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
 vi.mock("@/lib/core/signedCommitment", () => ({
-    restoreSignedProcessId: (c: unknown) => c,
     committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>) => c,
 }));
 vi.mock("@/lib/core/agreementFetch", () => ({

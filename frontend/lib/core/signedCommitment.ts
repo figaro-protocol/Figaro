@@ -14,7 +14,7 @@
 import {
     computeOrderHash,
     orderToCommitment,
-    restoreSignedProcessId as sdkRestoreSignedProcessId,
+    restoreSignedProcessId,
     type Commitment,
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
@@ -32,6 +32,19 @@ export function commitmentOrderHash(c: Commitment, chainId: number): `0x${string
     return computeOrderHash(c, chainId, configuredCore(NO_HASHES));
 }
 
+/** Every contract an order of `path` can be held by: FigaroCore on the direct
+ *  path; on the batch path the live verifier, then each verifier the
+ *  deployment replaced. */
+function pathContracts(path: ResolutionUniverse): `0x${string}`[] {
+    return path === "direct" ? [configuredCore(NO_HASHES)] : getBatchVerifiers();
+}
+
+/** Every contract an order can be signed under, with its path: FigaroCore,
+ *  then each batch verifier the deployment names. */
+export function signingContracts(): { path: ResolutionUniverse; contract: `0x${string}` }[] {
+    return (["direct", "batch"] as const).flatMap((path) => pathContracts(path).map((contract) => ({ path, contract })));
+}
+
 /** A commitment's order hash under every order emitter's domain: FigaroCore's,
  *  and each batch verifier's the deployment names, the live one and those it
  *  replaced. A signed payload does not say which contract will commit it, and
@@ -39,7 +52,7 @@ export function commitmentOrderHash(c: Commitment, chainId: number): `0x${string
  *  payload to a committed order tries each. Throws when the Core address is
  *  unconfigured. */
 export function commitmentOrderHashes(c: Commitment, chainId: number): `0x${string}`[] {
-    return [configuredCore(NO_HASHES), ...getBatchVerifiers()].map((contract) => computeOrderHash(c, chainId, contract));
+    return signingContracts().map(({ contract }) => computeOrderHash(c, chainId, contract));
 }
 
 /** The contract a path's orders are signed under and its bonds approved to:
@@ -66,33 +79,19 @@ export function namedPathContract(path: ResolutionUniverse): `0x${string}` | und
     }
 }
 
-/** Deployment-curried wrapper over the SDK's `restoreSignedProcessId` — the
- *  one home for the root-detection logic (a root reproduces its own processId
- *  as its as-root EIP-712 digest). A root's id is its digest under its own
- *  contract's domain, so a batched order is restored under its verifier's:
- *  `contract` when the caller knows which verifier holds the order
- *  (`rowContract`), else the path's own. */
-export function restoreSignedProcessId(
-    c: Commitment,
+/** The contract of `path` under whose domain `row`'s own fields hash to the
+ *  order hash it names, with the signed commitment the row carries there (the
+ *  root's id restored); null when they hash to it under none. */
+function rowSigned(
+    row: Commitment & { readonly orderHash: string },
     chainId: number,
-    path: ResolutionUniverse = "direct",
-    contract: `0x${string}` = pathContract(path),
-): Commitment {
-    return sdkRestoreSignedProcessId(c, chainId, contract);
-}
-
-/** Every contract an order of `path` can be held by: FigaroCore on the direct
- *  path; on the batch path the live verifier, then each verifier the
- *  deployment replaced. */
-function pathContracts(path: ResolutionUniverse): `0x${string}`[] {
-    return path === "direct" ? [configuredCore(NO_HASHES)] : getBatchVerifiers();
-}
-
-/** The signed commitment `row` carries under `contract`'s domain, when the
- *  row's own fields hash to the order hash it names; null when they do not. */
-function signedUnder(row: Commitment & { readonly orderHash: string }, chainId: number, contract: `0x${string}`): Commitment | null {
-    const signed = sdkRestoreSignedProcessId(orderToCommitment(row), chainId, contract);
-    return hexEqual(computeOrderHash(signed, chainId, contract), row.orderHash) ? signed : null;
+    path: ResolutionUniverse,
+): { contract: `0x${string}`; signed: Commitment } | null {
+    for (const contract of pathContracts(path)) {
+        const signed = restoreSignedProcessId(orderToCommitment(row), chainId, contract);
+        if (hexEqual(computeOrderHash(signed, chainId, contract), row.orderHash)) return { contract, signed };
+    }
+    return null;
 }
 
 /** The contract that holds the committed order `row` of `path`: the one
@@ -107,7 +106,7 @@ export function rowContract(
     chainId: number,
     path: ResolutionUniverse,
 ): `0x${string}` | null {
-    return pathContracts(path).find((contract) => signedUnder(row, chainId, contract) !== null) ?? null;
+    return rowSigned(row, chainId, path)?.contract ?? null;
 }
 
 /** The signed commitment an `OrderCommitted` row of `path` carries, when the
@@ -120,9 +119,5 @@ export function committedRowCommitment(
     chainId: number,
     path: ResolutionUniverse,
 ): Commitment | null {
-    for (const contract of pathContracts(path)) {
-        const signed = signedUnder(row, chainId, contract);
-        if (signed) return signed;
-    }
-    return null;
+    return rowSigned(row, chainId, path)?.signed ?? null;
 }

@@ -25,7 +25,7 @@ import { coreResolveCall } from "@/lib/core/useFigaroActions";
 import { OrderState, type Order } from "@/lib/core/store";
 import { madeUpOrder } from "../support/madeUpOrder";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
-import { computeCommitmentProcessId, ZERO_PROCESS_ID } from "@figaro-protocol/sdk";
+import { computeCommitmentProcessId, computeOrderHash, ZERO_PROCESS_ID } from "@figaro-protocol/sdk";
 import { BUYER, SELLER } from "../support/parties";
 import { CONFIGURED_CORE as CORE } from "../support/writeSiteMock";
 
@@ -36,6 +36,7 @@ vi.hoisted(() => {
     process.env.NEXT_PUBLIC_BATCH_VERIFIER = "0x00000000000000000000000000000000000b0e01";
 });
 
+const VERIFIER: Hex = "0x00000000000000000000000000000000000b0e01";
 const STRANGER = "0x3333333333333333333333333333333333333333";
 const PROCESS = `0x${"ab".repeat(32)}`;
 const OTHER_PROCESS = `0x${"ac".repeat(32)}`;
@@ -134,10 +135,12 @@ describe("a resolve names every active order of its process, and only those", ()
         salt: 22n,
         commitDeadline: 9_500n,
     };
-    const stored = (c: typeof signedRoot, over: Partial<Order> = {}): Order => ({
+    // Each order as the chain emits it: its hash is made from its own fields,
+    // under the contract that holds it.
+    const stored = (c: typeof signedRoot, over: Partial<Order> = {}, contract: Hex = CORE): Order => ({
         ...c,
         processId: ROOT_PROCESS,
-        orderHash: `0x${c.salt.toString(16).padStart(64, "0")}`,
+        orderHash: computeOrderHash(c, 31337, contract),
         state: OrderState.Active,
         sellerBond: 2n * c.runningTotal,
         buyerBond: 2n * c.payment,
@@ -189,8 +192,14 @@ describe("a resolve names every active order of its process, and only those", ()
         expect(() => activeProcessCommitments(closed(orders), ROOT_PROCESS, 31337)).toThrow(/No active orders/);
     });
 
+    it("builds nothing when one open order's row does not hash to its own order hash: the process resolves whole", () => {
+        const altered = stored(signedSub, { payment: signedSub.payment + 1n });
+        expect(() => activeProcessCommitments([stored(signedRoot), altered], ROOT_PROCESS, 31337)).toThrow(/does not hash to its own order hash/);
+    });
+
     it("marks a process on the batch path, whose resolve goes to a relay and has no gas cost line", () => {
-        const batched = activeProcessCommitments([stored(signedRoot, { path: "batch" })], ROOT_PROCESS, 31337);
+        const processId = computeCommitmentProcessId(signedRoot, 31337, VERIFIER);
+        const batched = activeProcessCommitments([stored(signedRoot, { path: "batch", processId }, VERIFIER)], processId, 31337);
         expect(batched.onBatchPath).toBe(true);
         expect(activeProcessCommitments([stored(signedRoot)], ROOT_PROCESS, 31337).onBatchPath).toBe(false);
     });
