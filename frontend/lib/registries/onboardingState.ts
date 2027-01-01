@@ -24,36 +24,29 @@ import type {
     ProcessDesignBindingRecord,
     BuyerProcessDesignSubscription,
     MemberAgentServices,
-    MemberAssetReferences,
     MemberProfileMetadata,
     CatalogItemMetadata,
     UnitSystem,
-    AcceptedTokenMetadata,
-    MemberBrandingMetadata,
 } from "@figaro-protocol/sdk";
 
 // ── Shape ────────────────────────────────────────────────────────────────────
 
-export interface OnboardingProfileDraft {
-    name?: string;
-    description?: string;
-    specialty?: string;
-    /** The member's tax number, as its jurisdiction writes it. Optional. */
-    taxNumber?: string;
-    location?: {
-        geohash?: string;
-        addressText?: string;
-    };
-    branding?: MemberBrandingMetadata;
-    assets?: MemberAssetReferences;
-    acceptedTokens?: AcceptedTokenMetadata[];
-    defaultTokenAddress?: `0x${string}`;
-    /** PROFILE-filled clause values (the member's master data: dimweight's
-     *  divisor, a declared credential id), clauseId → field → value —
-     *  checkout folds them onto composed profile-sourced leaves. Absent when
-     *  the member fills none. */
-    profileClauseValues?: Record<string, Record<string, unknown>>;
-}
+/** The fields of a member's profile the wizard fills, none of them required
+ *  until the profile is published. */
+export type OnboardingProfileDraft = Partial<Pick<
+    MemberProfileMetadata,
+    | "name"
+    | "description"
+    | "specialty"
+    | "taxNumber"
+    | "branding"
+    | "assets"
+    | "acceptedTokens"
+    | "defaultTokenAddress"
+    | "profileClauseValues"
+>> & {
+    location?: Partial<NonNullable<MemberProfileMetadata["location"]>>;
+};
 
 /** The profile draft an edit form starts from: the fields of a published
  *  profile the draft carries. The one mapping every edit surface seeds with. */

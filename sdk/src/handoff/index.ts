@@ -29,7 +29,6 @@ export {
     verifyPublishedSealingKey,
     verifySealedReplyKey,
     type PublishedSealingKey,
-    type PublishedSealingKeyField,
     type SealingKeyFields,
     type UnboundSealingKeyReason,
     type AuthenticatedEcdhMessage,
@@ -67,6 +66,7 @@ export {
     isCanonicalPublicKey,
     isSealingKeyPair,
     SEALING_KEY_SCHEME,
+    type MemberSealingKey,
 } from "./sealingKey.js";
 
 export {

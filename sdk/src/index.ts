@@ -582,7 +582,6 @@ export type {
     MemberBrandingMetadata,
     MemberAgentServices,
     MemberAssetReferences,
-    MemberSealingKey,
     CoSellerBinding,
     ProcessDesignBindingRecord,
     BuyerProcessDesignSubscription,
@@ -590,6 +589,7 @@ export type {
     MemberProfileReader,
     ProcessDesignBindingCheck,
 } from "./memberProfile.js";
+export type { MemberSealingKey } from "./handoff/sealingKey.js";
 
 // Member catalog document — the volatile item list pinned to
 // MemberProfileMetadata.catalogURI. Types + strict parser.

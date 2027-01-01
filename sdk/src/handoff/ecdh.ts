@@ -16,11 +16,10 @@ import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
 import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
 import { isAddressHex, isPlainRecord } from "../types.js";
 import { assertOrderWithinLimit } from "../agent/coordination.js";
-import { isCanonicalPublicKey, SEALING_KEY_SCHEME, sealingPublicKey } from "./sealingKey.js";
+import { isCanonicalPublicKey, SEALING_KEY_SCHEME, sealingPublicKey, type MemberSealingKey } from "./sealingKey.js";
 import {
     verifyPublishedSealingKey,
     type PublishedSealingKey,
-    type PublishedSealingKeyField,
     type UnboundSealingKeyReason,
 } from "./auth.js";
 
@@ -470,8 +469,8 @@ export function publicKeyOrThrow(read: PublishedSealingKey, recipientAddress: st
 export async function prepareForCarrier(params: {
     recipientAddress: string;
     /** The sealing key the recipient's profile publishes, as published
-     *  (`MemberSealingKey`); null or absent when it publishes none. */
-    recipientKey: PublishedSealingKeyField | null | undefined;
+     *  ; null or absent when it publishes none. */
+    recipientKey: MemberSealingKey | null | undefined;
     /** The chain the key's signature is checked under. */
     chainId: number;
     payload: string;

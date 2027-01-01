@@ -18,7 +18,7 @@ import {
     asAddress,
     asArrayOf,
     asBoolean,
-    asEnum,
+    asOptionalEnum,
     asOptionalNumber,
     asOptionalString,
     asRecord,
@@ -153,19 +153,6 @@ const ALLOWED_PRICING_POLICIES = new Set<NonNullable<CatalogItemMetadata["pricin
     "rate",
 ]);
 
-function parseOptionalPricingPolicy(
-    value: unknown,
-    path: string,
-): CatalogItemMetadata["pricingPolicy"] {
-    if (value === undefined) return undefined;
-    return asEnum(value, ALLOWED_PRICING_POLICIES, path);
-}
-
-function parseOptionalUnitSystem(value: unknown, path: string): UnitSystem | undefined {
-    if (value === undefined) return undefined;
-    return asEnum(value, ALLOWED_UNIT_SYSTEMS, path);
-}
-
 /** A price in the amount grammar (`isDecimalAmountString`): a catalog with an
  *  item no buyer could price is refused whole, as any other malformed item. */
 function asDecimalAmount(value: unknown, path: string): string {
@@ -191,7 +178,7 @@ function parseItem(value: unknown, path: string): CatalogItemMetadata {
         lengthMm: asOptionalNumber(record.lengthMm, `${path}.lengthMm`),
         widthMm: asOptionalNumber(record.widthMm, `${path}.widthMm`),
         heightMm: asOptionalNumber(record.heightMm, `${path}.heightMm`),
-        pricingPolicy: parseOptionalPricingPolicy(record.pricingPolicy, `${path}.pricingPolicy`),
+        pricingPolicy: asOptionalEnum(record.pricingPolicy, ALLOWED_PRICING_POLICIES, `${path}.pricingPolicy`),
         rateUnit: asOptionalString(record.rateUnit, `${path}.rateUnit`),
         rateQuantitySource: asOptionalString(record.rateQuantitySource, `${path}.rateQuantitySource`),
         clauseValues: parseClauseValueMap(record.clauseValues, `${path}.clauseValues`),
@@ -212,6 +199,6 @@ export function parseMemberCatalogDocument(
         subjectAddress: asAddress(record.subjectAddress, `${sourceLabel}.subjectAddress`),
         items: parseItems(record.items, `${sourceLabel}.items`),
         version: asString(record.version, `${sourceLabel}.version`),
-        unitSystem: parseOptionalUnitSystem(record.unitSystem, `${sourceLabel}.unitSystem`),
+        unitSystem: asOptionalEnum(record.unitSystem, ALLOWED_UNIT_SYSTEMS, `${sourceLabel}.unitSystem`),
     };
 }
