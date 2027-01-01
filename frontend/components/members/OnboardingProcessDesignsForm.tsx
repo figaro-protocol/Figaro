@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { ZERO_ADDRESS, firstOfEachAddress, hexEqual } from "@/lib/shared/evm";
 import { bindingIdOf, type ResolutionUniverse, type ProcessDesignBindingRecord, type CoSellerBinding } from "@figaro-protocol/sdk";
-import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import { onboardingPrevHref } from "@/lib/registries/onboardingState";
@@ -360,7 +360,7 @@ function CoSellerClauseEditor({
     onChange: (next: `0x${string}`[]) => void;
     onItemChange: (next: Record<string, string>) => void;
 }) {
-    const heading = getClauseSpec(clauseKey)?.title ?? clauseKey;
+    const heading = clauseTitleOrKey(clauseKey);
     // The designated wallets' own catalogs, read live: only a present read
     // with offered items for a wallet shows that wallet's list.
     const { read: catalogsRead } = useRegisteredCatalogs();
