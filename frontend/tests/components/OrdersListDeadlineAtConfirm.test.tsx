@@ -59,16 +59,8 @@ vi.mock("wagmi", async () => {
         useSignTypedData: () => ({ signTypedDataAsync: async (typedData: unknown) => { m.prompts.push(typedData); return WALLET_SIGNATURE; } }),
     });
 });
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>();
-    const quiet = (await import("../support/ordersListQuiet")).nothingPendingMock(actual);
-    return {
-        ...quiet,
-        usePendingSellerSignature: (awaits: unknown) => (awaits === actual.awaitsMyBroadcast && m.ready
-            ? { pending: [m.ready], dismiss: () => undefined }
-            : quiet.usePendingSellerSignature()),
-    };
-});
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
+    (await import("../support/ordersListQuiet")).readyPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>(), () => m.ready));
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestCommitConfirmation: async () => { m.confirms += 1; m.onConfirm(); return true; },

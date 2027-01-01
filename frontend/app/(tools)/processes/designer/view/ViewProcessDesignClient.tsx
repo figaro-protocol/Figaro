@@ -37,6 +37,7 @@
  * show.
  */
 
+import { stillToFill } from "@/components/shared/stillToFill";
 import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
@@ -383,7 +384,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
         }
         if (missingTerms.length > 0) {
             setPublishError(
-                `Still to fill: ${missingTerms.map((m) => `${m.clauseTitle} · ${m.fieldLabel}`).join("; ")}. `
+                `${stillToFill(missingTerms)}. `
                 + "A required process design term is empty; go back to the editor and fill it.",
             );
             return;
@@ -567,7 +568,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
             </Link>
             {missingTerms.length > 0 && (
                 <p className="text-xs text-warning-fg" data-testid="review-missing-terms">
-                    Still to fill: {missingTerms.map((m) => `${m.clauseTitle} · ${m.fieldLabel}`).join("; ")}
+                    {stillToFill(missingTerms)}
                 </p>
             )}
             <Button

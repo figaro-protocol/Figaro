@@ -20,6 +20,7 @@ import {
 } from "@/lib/data/audit/signatureVerdicts";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
+import { orderReadsMissing } from "@/lib/data/audit/orderMissing";
 import { attestationIsWitness, describeAttestation, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { UnreadParts } from "./UnreadParts";
@@ -323,23 +324,12 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // still in flight is not listed: its order's loading line stands for it.
     const missing = useMemo(() => {
         const parts: Unread[] = [];
-        if (attestationsRead.status === "failed") {
-            parts.push({ part: "Attestations of this process", reason: "the read of its attestations failed, so none are listed; the process may have attestations" });
-        }
         for (const { order, clauseData, processLogs } of extracted) {
-            if (!order.checkoutHash) {
-                parts.push({
-                    part: `Agreement and clauses of order ${order.orderHash}`,
-                    orderHash: order.orderHash,
-                    reason: "the order carries no checkoutHash, so no agreement was looked up",
-                });
-            } else if (agreementReads.get(order.checkoutHash)?.status === "absent" || agreementReads.get(order.checkoutHash)?.status === "failed") {
-                parts.push({
-                    part: `Agreement and clauses of order ${order.orderHash}`,
-                    orderHash: order.orderHash,
-                    reason: `the agreement under checkoutHash ${order.checkoutHash} was not loaded`,
-                });
-            }
+            const agreementState = order.checkoutHash ? agreementReads.get(order.checkoutHash)?.status : undefined;
+            parts.push(...orderReadsMissing(order, {
+                agreement: !order.checkoutHash || agreementState === "absent" || agreementState === "failed",
+                attestations: attestationsRead.status === "failed",
+            }));
             // A private clause this wallet keeps is shown in its place, so it
             // is not named missing; one it does not keep still is.
             if (clauseData) parts.push(...clauseData.missing);

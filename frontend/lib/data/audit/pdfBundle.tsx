@@ -124,6 +124,15 @@ const styles = StyleSheet.create({
         paddingTop: 3,
         paddingBottom: 3,
     },
+    anchor: {
+        borderBottom: "0.5pt solid #e5e5e5",
+        paddingTop: 3,
+        paddingBottom: 3,
+    },
+    anchorCells: {
+        flexDirection: "row",
+        marginBottom: 2,
+    },
     tableHeader: {
         backgroundColor: "#fafafa",
         fontWeight: 700,
@@ -734,15 +743,19 @@ function HashAppendixPage({ appendix }: { appendix: AuditBundle["hashAppendix"] 
                 <View style={[styles.tableRow, styles.tableHeader]}>
                     <Text style={[styles.tCell, { flex: 1.5 }]}>Kind</Text>
                     <Text style={[styles.tCell, { flex: 3 }]}>Label</Text>
-                    <Text style={[styles.tCellMono, { flex: 3 }]}>Hash</Text>
                     <Text style={[styles.tCell, { flex: 4 }]}>Source</Text>
                 </View>
+                {/* Each hash is printed whole, on a line of its own as wide as
+                    the page: a reader copies it into the audit page's look-up,
+                    which matches the whole hash. */}
                 {appendix.anchors.map((anchor, idx) => (
-                    <View key={idx} style={styles.tableRow}>
-                        <Text style={[styles.tCellMono, { flex: 1.5 }]}>{anchor.kind}</Text>
-                        <Text style={[styles.tCell, { flex: 3 }]}>{anchor.label}</Text>
-                        <Text style={[styles.tCellMono, { flex: 3 }]}>{shortHex(anchor.hash, 12, 8)}</Text>
-                        <Text style={[styles.tCell, { flex: 4 }]}>{anchor.sourceLocation}</Text>
+                    <View key={idx} style={styles.anchor} wrap={false}>
+                        <View style={styles.anchorCells}>
+                            <Text style={[styles.tCellMono, { flex: 1.5 }]}>{anchor.kind}</Text>
+                            <Text style={[styles.tCell, { flex: 3 }]}>{anchor.label}</Text>
+                            <Text style={[styles.tCell, { flex: 4 }]}>{anchor.sourceLocation}</Text>
+                        </View>
+                        <Text style={styles.tCellMono}>{anchor.hash}</Text>
                     </View>
                 ))}
             </View>

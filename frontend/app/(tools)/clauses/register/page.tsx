@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { RegisterClauseForm } from "./_components/RegisterClauseForm";
-import { RegisteredClausesReclaim } from "./_components/RegisteredClausesReclaim";
+import { RegisteredClausesReclaim } from "@/components/registries/RegisteredClausesReclaim";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 import { ToolSection } from "@/app/(tools)/_components/ToolSection";

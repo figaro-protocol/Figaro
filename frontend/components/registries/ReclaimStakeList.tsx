@@ -5,8 +5,8 @@
  * each a `ReclaimStakeRow`, under the read's own states (`RegistryListState`:
  * loading, failed, empty, list).
  *
- * `/clauses/register` lists the registered clauses with it and the designer's
- * landing the registered agreements. The caller reads its registry and says,
+ * `RegisteredClausesReclaim` lists the registered clauses with it and
+ * `RegisteredAgreementsReclaim` the registered agreements. The caller reads its registry and says,
  * in `describe`, what one of its rows is: the registration's key, the gate's
  * target and the row's labels. A row offers its reclaim only to the wallet
  * that registered it.

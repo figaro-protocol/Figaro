@@ -230,7 +230,7 @@ describe("FieldControl constraint guidance", () => {
             <FieldControl field={lawField} value="New York!!" onChange={() => {}} testId="f-law" />,
         );
         const alert = screen.getByTestId("f-law-constraint");
-        expect(alert.textContent).toMatch(/required format/);
+        expect(alert.textContent).toMatch(/does not match pattern/);
     });
 
     it("a value past its pattern's work budget reads as too long, not as a format mismatch", () => {
@@ -238,8 +238,24 @@ describe("FieldControl constraint guidance", () => {
         const wide: FieldSpec = { name: "wide", type: "string", required: true, pattern: "(?:a{0,31}){64}" };
         render(<FieldControl field={wide} value={"a".repeat(1025)} onChange={() => {}} testId="f-wide" />);
         const alert = screen.getByTestId("f-wide-constraint");
-        expect(alert.textContent).toMatch(/at most 1024 characters/);
-        expect(alert.textContent).not.toMatch(/required format/);
+        expect(alert.textContent).toMatch(/too long for pattern/);
+        expect(alert.textContent).not.toMatch(/does not match/);
+    });
+
+    // What the sign gate refuses for one field, the form says as it is typed.
+    it.each<[string, FieldSpec, unknown, RegExp]>([
+        ["a lone surrogate under no pattern", { name: "note", type: "string", required: true }, "\ud800", /lone UTF-16 surrogate/],
+        ["an integer above max", { name: "count", type: "integer", required: true, max: 10 }, 11, /above max 10/],
+        ["a value that is not of its declared format", { name: "to", type: "string", required: true, format: "address-hex" }, "0x12", /format address-hex/],
+    ])("%s shows the sign gate's refusal", (_what, field, value, refusal) => {
+        render(<FieldControl field={field} value={value} onChange={() => {}} testId="f-gate" mode="runtime" />);
+        expect(screen.getByTestId("f-gate-constraint").textContent).toMatch(refusal);
+    });
+
+    it("does not hold a value against its static format's grain while the sibling that names the format is unknown here", () => {
+        const origin: FieldSpec = { name: "origin", type: "string", required: true, format: "geohash", formatFromField: "standard" };
+        render(<FieldControl field={origin} value="85283473fffffff" onChange={() => {}} testId="f-origin" mode="runtime" />);
+        expect(screen.queryByTestId("f-origin-constraint")).toBeNull();
     });
 
     it("a conforming value shows no constraint error", () => {
@@ -254,7 +270,7 @@ describe("FieldControl constraint guidance", () => {
 
     it("length bounds are reported", () => {
         render(<FieldControl field={lawField} value="X" onChange={() => {}} testId="f-law4" />);
-        expect(screen.getByTestId("f-law4-constraint").textContent).toMatch(/at least 2/);
+        expect(screen.getByTestId("f-law4-constraint").textContent).toMatch(/shorter than minLength 2/);
     });
 
     it("the spec's description is visible at design time and absent at runtime", () => {
