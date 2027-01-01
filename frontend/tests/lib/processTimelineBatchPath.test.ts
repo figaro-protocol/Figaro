@@ -11,7 +11,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EV_ORDER_COMMITTED } from "@figaro-protocol/sdk";
-import { attestationLog, orderCommittedLog, orderResolvedLog, withArgs, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { attestationLog, orderCommittedLog, orderResolvedLog, processResolvedLog, withArgs, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { activeChain } from "@/lib/shared/chains";
 
 const { cachedMock, CORE, VERIFIER, COORD } = vi.hoisted(() => ({
@@ -47,6 +47,7 @@ const CLAUSE = word(0xc1a);
 // topics and data, so the args cannot differ from the bytes.
 const commit: FixtureLog = withArgs(orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 5_000_000n }), EV_ORDER_COMMITTED);
 const resolved = orderResolvedLog({ address: VERIFIER, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, sellerPayout: 5_000_000n, buyerPayout: 0n });
+const closed = processResolvedLog({ address: VERIFIER, blockNumber: 9n, processId: PROCESS, buyer: BUYER });
 const attested = attestationLog({ address: VERIFIER, blockNumber: 6n, orderHash: ORDER, processId: PROCESS, attester: SELLER, clauseId: CLAUSE, stage: 1, contentRef: word(0xba) });
 
 function client() {
@@ -81,6 +82,27 @@ describe("buildProcessTimeline folds both paths", () => {
         expect(tl.summary.resolvedCount).toBe(1);
         expect(tl.summary.totalPayment).toBe("5");
         expect(tl.batchVerifierAddress).toBe(VERIFIER);
+    });
+
+    it("counts an order of a resolved process as resolved and paid when its own event was not read, and names the event unread", async () => {
+        cachedMock.mockImplementation(async (_id: number, p: { address: string; eventName: string }) =>
+            p.address !== VERIFIER ? [] : p.eventName === "OrderCommitted" ? [commit] : p.eventName === "ProcessResolved" ? [closed] : []);
+        const tl = await buildProcessTimeline(PROCESS);
+        // The order's payment is 5 and its running total 5: its seller locked
+        // 10 and gets 15, its buyer locked 10 and gets 5.
+        expect(tl.summary).toEqual({ orderCount: 1, resolvedCount: 1, totalPayment: "5", totalSellerPayout: "15", totalBuyerPayout: "5" });
+        expect(tl.events.map((e) => e.eventName)).toEqual(["OrderCommitted"]);
+        expect(tl.missing).toContainEqual({
+            part: "the payout of an order of a resolved process", orderHash: ORDER, reason: "its OrderResolved event is not in the logs read",
+        });
+    });
+
+    it("counts an order of an open process as neither resolved nor unread", async () => {
+        cachedMock.mockImplementation(async (_id: number, p: { address: string; eventName: string }) =>
+            p.address === VERIFIER && p.eventName === "OrderCommitted" ? [commit] : []);
+        const tl = await buildProcessTimeline(PROCESS);
+        expect(tl.summary).toMatchObject({ resolvedCount: 0, totalSellerPayout: "0", totalBuyerPayout: "0" });
+        expect(tl.missing.filter((m) => m.part.includes("resolved process"))).toEqual([]);
     });
 
     it("never scans the site's verifier for a core other than the page's deployment's", async () => {

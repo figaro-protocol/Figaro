@@ -192,6 +192,25 @@ function SummaryBar({ timeline }: { timeline: ProcessTimeline }) {
     );
 }
 
+/** The parts the read lacks, each with the reason the reader gave, in the
+ *  words the evidence file lists them in. Nothing for a whole read. */
+function UnreadParts({ missing }: { missing: ProcessTimeline["missing"] }) {
+    if (missing.length === 0) return null;
+    return (
+        <section className="mb-6 text-xs text-ink-body" data-testid="evidence-unread">
+            <h2 className="font-semibold text-ink-muted uppercase tracking-wide mb-1">What this read lacks</h2>
+            <ul className="space-y-1">
+                {missing.map((m, i) => (
+                    <li key={i}>
+                        {m.part}
+                        {m.orderHash && <span className="font-mono break-all"> {m.orderHash}</span>}: {m.reason}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Main Page
 // ---------------------------------------------------------------------------
@@ -358,6 +377,7 @@ function EvidenceDisplayContent() {
 
                 {/* Summary */}
                 <SummaryBar timeline={timeline} />
+                <UnreadParts missing={timeline.missing} />
 
                 {/* Timeline */}
                 <div className="relative">

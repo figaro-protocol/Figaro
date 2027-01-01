@@ -21,7 +21,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OUTSIDE_CORE, OUTSIDE_RPC, PROCESS } from "../support/parties";
 import { emptyTimeline } from "../support/emptyTimeline";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 
 const m = vi.hoisted(() => {
@@ -54,7 +54,7 @@ if (!namedPageRpcUrl) throw new Error("the page names no endpoint on the local c
 const pageRpcUrl: string = namedPageRpcUrl;
 
 function timeline(over: Partial<ProcessTimeline> = {}): ProcessTimeline {
-    return emptyTimeline({ processId: PROCESS, chainId: activeChain.id, coreAddress: CONTRACTS.core, missing: [], ...over });
+    return emptyTimeline({ processId: PROCESS, chainId: activeChain.id, coreAddress: CONTRACTS.core, ...over });
 }
 
 function link(params: Record<string, string>) {
@@ -96,6 +96,24 @@ describe("/evidence-display names what its link chose", () => {
         link({ arbitrableJsonRpcUrl: pageRpcUrl });
         await rendered();
         expect(screen.getByTestId("evidence-outside-deployment")).toBeInTheDocument();
+    });
+});
+
+describe("/evidence-display names the parts its read lacks", () => {
+    it("lists each unread part with its order and the reason, and lists nothing for a whole read", async () => {
+        const orderHash = `0x${"0a".repeat(32)}`;
+        m.timeline = timeline({ missing: [{ part: "the payout of an order", orderHash, reason: "its event is not in the logs read" }] });
+        link({ arbitrableJsonRpcUrl: pageRpcUrl });
+        await rendered();
+        const unread = screen.getByTestId("evidence-unread");
+        expect(unread).toHaveTextContent("the payout of an order");
+        expect(unread).toHaveTextContent(orderHash);
+        expect(unread).toHaveTextContent("its event is not in the logs read");
+
+        cleanup();
+        m.timeline = timeline();
+        await rendered();
+        expect(screen.queryByTestId("evidence-unread")).toBeNull();
     });
 });
 
