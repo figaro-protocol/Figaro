@@ -316,6 +316,21 @@ function wordAddress(word: Hex): Address {
     return getAddress(`0x${word.slice(-40)}`);
 }
 
+/** The 32-byte word `address` stores at `storageKey`, at the block named by
+ *  number. Every node's form of the word is made whole (some drop the leading
+ *  zeros). Throws when the node cannot answer and when its answer is no word:
+ *  neither says the location is empty. */
+export async function readStorageWord(client: Pick<TokenReportClient, "request">, address: Address, storageKey: Hex, block: Hex): Promise<Hex> {
+    let value: unknown;
+    try {
+        value = await client.request({ method: "eth_getStorageAt", params: [address, storageKey, block] } as never);
+    } catch (cause) {
+        throw new Error(`eth_getStorageAt failed: ${rpcFailureLine(cause)}`, { cause });
+    }
+    if (typeof value !== "string" || !/^0x[0-9a-fA-F]{1,64}$/.test(value)) throw new Error(`eth_getStorageAt answered ${String(value)}`);
+    return numberToHex(BigInt(value), { size: 32 });
+}
+
 interface UpgradeRead {
     findings: TokenFinding[];
     /** Implementations the slots name, whose code the blocklist search reads. */
@@ -326,19 +341,14 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
     const findings: TokenFinding[] = [];
     const implementations: Address[] = [];
     for (const [name, storageKey] of Object.entries(UPGRADE_STORAGE_KEYS) as [UpgradeStorageName, Hex][]) {
-        let value: unknown;
+        let word: Hex;
         try {
-            value = await client.request({ method: "eth_getStorageAt", params: [token, storageKey, block] } as never);
+            word = await readStorageWord(client, token, storageKey, block);
         } catch (e) {
-            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: eth_getStorageAt failed: ${rpcFailureLine(e)}` });
+            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: ${(e as Error).message}` });
             continue;
         }
-        if (typeof value !== "string" || !/^0x[0-9a-fA-F]{1,64}$/.test(value)) {
-            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: eth_getStorageAt answered ${String(value)}` });
-            continue;
-        }
-        if (BigInt(value) === 0n) continue;
-        const word = numberToHex(BigInt(value), { size: 32 });
+        if (BigInt(word) === 0n) continue;
         findings.push({
             property: "upgrade", certainty: "fact", standard: name, storageKey, value: word,
             backedBy: `eth_getStorageAt(${token}, ${storageKey}) at block ${BigInt(block)} is non-zero`,

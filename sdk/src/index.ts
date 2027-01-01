@@ -327,6 +327,7 @@ export {
     HOLDER_CALL_PROBE_TOPIC,
     UPGRADE_STORAGE_KEYS,
     codePushes,
+    readStorageWord,
     readTokenReport,
 } from "./tokenReport.js";
 export type {
