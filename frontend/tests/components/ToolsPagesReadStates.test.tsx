@@ -27,6 +27,8 @@ type ReadCase = "failed" | "empty" | "pending" | "present";
 const m = vi.hoisted(() => ({
     connected: undefined as `0x${string}` | undefined,
     readCase: "pending" as "failed" | "empty" | "pending" | "present",
+    /** Whether the address's clause registration has had its stake taken back. */
+    takenBack: false,
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }, {
@@ -37,7 +39,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 lists.read = (row, subject) => ({
     read: m.readCase === "failed" ? { status: "failed" }
         : m.readCase === "pending" ? { status: "pending" }
-            : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row(subject)] },
+            : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row === ROWS.clause ? { ...row(subject), stakeWithdrawn: m.takenBack } : row(subject)] },
     refetch: () => {},
 });
 
@@ -77,6 +79,17 @@ describe("the tool pages that list one address's registrations", () => {
     beforeEach(() => {
         m.connected = WALLET;
         lists.named = undefined;
+        m.takenBack = false;
+    });
+
+    it.each([false, true])("/processes/designer shows the registrant each clause's stake state (taken back: %s) and offers no reclaim of it, nor a link to one", async (takenBack) => {
+        m.takenBack = takenBack;
+        await renderAs("present", DesignerLanding);
+        const section = screen.getByTestId(`clause-reclaim-row-${KEY}`).closest("section")!;
+        expect(screen.getByTestId(`clause-reclaim-state-${KEY}`).textContent).toBe(takenBack ? "stake reclaimed" : "live");
+        expect(screen.queryByTestId("clause-withdraw-button")).toBeNull();
+        expect(section.textContent).not.toMatch(/reclaims its stake/);
+        expect(section.querySelector('a[href^="/clauses/register"]')).toBeNull();
     });
 
     it.each(PAGES)("%s — the reads fail: each list holds the line that says so, and no row, loading line or empty sentence", async (_route, Page, rows) => {

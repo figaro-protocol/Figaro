@@ -16,7 +16,9 @@
  * VERIFIED in-flight trades compose the clause and surfaces the party-private
  * caveat otherwise — the same pattern as ViewProcessDesignClient's reclaim.
  *
- * `/clauses/register` and the designer's landing both show this list.
+ * `/clauses/register` and the designer's landing both show this list. The
+ * designer's landing switches the act off (`offersReclaim`): each row there
+ * tells its stake state and offers no reclaim.
  *
  * States are `RegistryListState`'s: loading, failed (nothing), empty, list.
  */
@@ -33,15 +35,15 @@ import { ReclaimStakeList } from "@/components/registries/ReclaimStakeList";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 
-export function RegisteredClausesReclaim() {
+export function RegisteredClausesReclaim({ offersReclaim = true }: { offersReclaim?: boolean }) {
     return (
         <OneAddressList testId="clauses-reclaim" what="registered clauses" publicHref="/registries?family=clauses">
-            {(listed) => <ClauseReclaimRows {...listed} />}
+            {(listed) => <ClauseReclaimRows {...listed} offersReclaim={offersReclaim} />}
         </OneAddressList>
     );
 }
 
-function ClauseReclaimRows({ subject, signer }: ListedAddress) {
+function ClauseReclaimRows({ subject, signer, offersReclaim }: ListedAddress & { offersReclaim: boolean }) {
     // The connected wallet's own list is what it reclaims from: a disagreement
     // with the wallet's service never fails it (`HistoryReadOptions`).
     const { read, refetch } = useRegisteredClausesByWallet(subject, { ownAct: !!signer });
@@ -67,6 +69,7 @@ function ClauseReclaimRows({ subject, signer }: ListedAddress) {
             withdraw={withdraw}
             refetch={refetch}
             describe={clauseRow}
+            offersReclaim={offersReclaim}
             empty={!signer ? "This address has registered no clauses." : (
                 <>
                     You haven&apos;t registered any clauses yet.{" "}

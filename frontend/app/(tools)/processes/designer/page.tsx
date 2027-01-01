@@ -62,9 +62,9 @@ export default function DesignerLanding() {
 
             <ToolSection title="Your clauses" bottom="pb-12">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
-                    Clauses registered on the on-chain list of keys, under the clause kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address. Clauses are first-write-wins and immutable once registered: each is keyed by the hash of its pinned spec. Only the wallet that registered a clause reclaims its stake.
+                    Clauses registered on the on-chain list of keys, under the clause kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address. Clauses are first-write-wins and immutable once registered: each is keyed by the hash of its pinned spec.
                 </p>
-                <RegisteredClausesReclaim />
+                <RegisteredClausesReclaim offersReclaim={false} />
             </ToolSection>
 
         </div>
