@@ -278,17 +278,22 @@ export interface SellerSignCtx extends CommitmentDomain {
  * policy as a DECLINE, so a bare integration never vouches for economic fields
  * it has not been told to bound.
  */
-export async function validateOffer(
-    offer: CommitmentPayload,
+export async function validateOffer(...args: PayloadCheckArgs): Promise<OfferCheck> {
+    const [offer] = args;
+    if (!offer.buyerSig) return { ok: false, reason: "offer is missing the buyer signature" };
+    return checkPayloadTerms("offer", "whole", ...args);
+}
+
+/** What a seller's check of an inbound payload takes, in order
+ *  (`validateOffer`, `validateDraft`, `validatePublicDraft`). */
+export type PayloadCheckArgs = [
+    payload: CommitmentPayload,
     expectedSeller: Address,
     policy?: OfferPolicy,
     specs?: SpecSource,
-    design: HydratedProcessDesign | null = null,
+    design?: HydratedProcessDesign | null,
     readProfile?: MemberProfileReader,
-): Promise<OfferCheck> {
-    if (!offer.buyerSig) return { ok: false, reason: "offer is missing the buyer signature" };
-    return checkPayloadTerms(offer, expectedSeller, "offer", policy, specs, design, readProfile);
-}
+];
 
 /**
  * The term check a payload passes on the offer leg (`validateOffer`) and on the
@@ -303,14 +308,9 @@ export async function validateOffer(
  * the draft carries whole and never stands in for the sign gate.
  */
 export async function checkPayloadTerms(
-    payload: CommitmentPayload,
-    expectedSeller: Address,
     noun: "offer" | "draft",
-    policy?: OfferPolicy,
-    specs?: SpecSource,
-    design: HydratedProcessDesign | null = null,
-    readProfile?: MemberProfileReader,
-    form: "whole" | "public" = "whole",
+    form: "whole" | "public",
+    ...[payload, expectedSeller, policy, specs, design = null, readProfile]: PayloadCheckArgs
 ): Promise<OfferCheck> {
     const c = payload.commitment;
     if (!hexEqual(c.seller, expectedSeller)) return { ok: false, reason: `${noun} names a different seller` };
@@ -516,14 +516,7 @@ export async function counterSignOffer(
 }
 
 /** The term check a seller leg runs on its inbound payload (`validateOffer`, `validateDraft`). */
-type PayloadTermCheck = (
-    payload: CommitmentPayload,
-    expectedSeller: Address,
-    policy: OfferPolicy | undefined,
-    specs: SpecSource,
-    design: HydratedProcessDesign | null,
-    readProfile: MemberProfileReader | undefined,
-) => Promise<OfferCheck>;
+type PayloadTermCheck = (...args: PayloadCheckArgs) => Promise<OfferCheck>;
 
 /** The gate every seller leg opens with: the spec floor (`requireSpecs`), then `gateSeller`
  *  over `check` run on `payload` with no policy (each leg applies its economic floor after).
@@ -756,7 +749,30 @@ export async function originateProcess(
     return { hash };
 }
 
-export interface SellerOfferHandlerOpts {
+/** Reads the design an agreement's provenance leaf names: the process design
+ *  by its process design hash, every registered agreement verified against its
+ *  key; null when it cannot be read. */
+export type DesignReader = (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
+
+/** What every mountable seller handler reads its gate's checks from. */
+export interface SellerHandlerOpts {
+    /** The clause-spec source for the merkle-leaf seam (`assertAgreementSignable`),
+     *  required: a payload whose clause breaks its spec, or whose denomination
+     *  pin disagrees with the commitment's `token`, is refused (thrown) before
+     *  any signature, and with no source every payload is refused. The same
+     *  source used to originate or display an offer is the one to pass here. */
+    specs: SpecSource;
+    /** The gate checks the designer's values against the design read here, and
+     *  a payload naming a design that is not read is refused. */
+    readDesign?: DesignReader;
+    /** Reads the seller's OWN member profile at acceptance time
+     *  (MembersRegistry → metadataURI → IPFS, parsed): the gate accepts a
+     *  payload only under a process design that profile binds. OMIT it and the
+     *  handler refuses every payload. */
+    readProfile?: MemberProfileReader;
+}
+
+export interface SellerOfferHandlerOpts extends SellerHandlerOpts {
     /** Business gate (the refuse-all floor): the handler counter-signs ONLY when
      *  this returns true. OMIT it and the handler declines every offer — a fresh
      *  integration is autonomous-inert by default; enabling autonomy means
@@ -775,24 +791,6 @@ export interface SellerOfferHandlerOpts {
      *  declines every offer — counter-signing bonds the seller against
      *  attacker-chosen magnitudes/token, so vouching for them is opt-IN. */
     policy?: OfferPolicy;
-    /** The clause-spec source for the merkle-leaf seam (`assertAgreementSignable`,
-     *  wired through `validateOffer`'s anti-tamper gate): an offer whose
-     *  clause breaks its spec, or whose denomination pin disagrees with the
-     *  commitment's `token`, is refused (thrown) before counter-signing. OMIT it and the
-     *  handler refuses every offer — the caller's own SpecSource (the same one
-     *  used to originate or display the offer) is the one to pass here. */
-    specs: SpecSource;
-    /** Reads the design an offer's agreement names (its provenance leaf):
-     *  the process design by its process design hash, every registered agreement
-     *  verified against its key; null when it cannot be read. The gate checks
-     *  the designer's values against it, and an offer whose design is not read
-     *  is refused. */
-    readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
-    /** Reads the seller's OWN member profile at acceptance time
-     *  (MembersRegistry → metadataURI → IPFS, parsed): the gate accepts an
-     *  offer only under a process design that profile binds. OMIT it and the
-     *  handler refuses every offer. */
-    readProfile?: MemberProfileReader;
     /** Approve the seller's 2× cumulative-value bond before returning the signed
      *  offer, so the allowance is on chain before the buyer commits (default true). */
     approveBond?: boolean;
@@ -804,7 +802,7 @@ export interface SellerOfferHandlerOpts {
  *  design. Shared by the offer and the race handlers. */
 export async function readOfferDesign(
     payload: CommitmentPayload,
-    readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>,
+    readDesign?: DesignReader,
 ): Promise<HydratedProcessDesign | null> {
     const provenance = payload.agreement.provenance;
     if (!provenance || !readDesign) return null;
