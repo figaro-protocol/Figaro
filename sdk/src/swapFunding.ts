@@ -19,7 +19,7 @@
  * canonical Permit2 deployment).
  */
 import { getAddress, keccak256, zeroAddress, type PublicClient, type TypedDataDomain } from "viem";
-import { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "./abis.js";
+import { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "./composability/abis.js";
 import { hashCommitmentStruct } from "./commitments.js";
 import type { Commitment, Hex } from "./types.js";
 

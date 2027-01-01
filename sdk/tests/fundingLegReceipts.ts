@@ -21,7 +21,7 @@
  */
 import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from "viem";
 import { labelHash, word } from "./hex.js";
-import { ERC20_ABI } from "../src/abis.js";
+import { ERC20_ABI } from "../src/outside/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
 import { encodeCoreEvent } from "./coreLogs.js";

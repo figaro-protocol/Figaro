@@ -27,14 +27,14 @@
 
 // ABIs
 export {
-    CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND,
-    ERC20_ABI, PROOF_GATEWAY_ABI, MEMBERS_REGISTRY_ABI,
-    WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE,
-    BATCH_VERIFIER_ABI,
+    CORE_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
     // Commitment struct tuple — a core primitive, used by composition-layer
     // contract ABIs that take a Commitment as a calldata arg.
     COMMITMENT_TUPLE,
 } from "./abis.js";
+export { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI } from "./registries/abis.js";
+export { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE } from "./composability/abis.js";
+export { ERC20_ABI, PROOF_GATEWAY_ABI } from "./outside/abis.js";
 
 // A deployed contract's code against a release's build
 export { maskImmutables, splitMetadata, DEPLOYMENT_LINKS, STATED_CONSTANTS } from "./releaseCode.js";
@@ -75,8 +75,9 @@ export type {
     FigaroAddresses,
     BondBreakdown,
     ResolutionBreakdown,
-    AgentProcessContext,
-    AgentOrderContext,
+} from "./types.js";
+export type { AgentProcessContext, AgentOrderContext } from "./agent/context.js";
+export type {
     ClauseRegisteredEvent,
     ClauseWithdrawnEvent,
     MemberRegisteredEvent,
@@ -89,10 +90,9 @@ export type {
     RegisteredMember,
     RegisteredProcessDesign,
     AgreementBinding,
-} from "./types.js";
+} from "./registries/types.js";
 export {
     OrderState,
-    addressesFromDeploymentRecord,
     hexEqual,
     isBytes32Hex,
     isAddressHex,
@@ -101,8 +101,8 @@ export {
     isDecimalIntegerString,
     isDecimalAmountString,
     isPlainRecord,
-    type FigaroDeploymentRecord,
 } from "./types.js";
+export { addressesFromDeploymentRecord, type FigaroDeploymentRecord } from "./deploymentRecord.js";
 export { sleep } from "./sleep.js";
 
 // Event parsers
@@ -189,14 +189,13 @@ export {
     hashResolveProcess,
     computeCommitmentProcessId,
     computeOrderHash,
-    presentationChallenge,
     orderToCommitment,
     restoreSignedProcessId,
     ZERO_BYTES32,
     isNewProcessId,
     ZERO_PROCESS_ID,
 } from "./commitments.js";
-export type { CommitmentParams, PresentationChallenge } from "./commitments.js";
+export type { CommitmentParams } from "./commitments.js";
 
 // Bond calculator
 export {
@@ -294,6 +293,7 @@ export {
     checkAgreementPresentations,
     checkPresentation,
     makePresentationAttachments,
+    presentationChallenge,
     presentationRequestsOf,
     registerPresentationVerifier,
 } from "./presentation.js";
@@ -302,6 +302,7 @@ export type {
     AgreementPresentationRequest,
     OrderPresentationContext,
     PresentationAttachment,
+    PresentationChallenge,
     PresentationCheckInput,
     PresentationMaker,
     PresentationOutcome,

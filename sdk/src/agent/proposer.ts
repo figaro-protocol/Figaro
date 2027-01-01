@@ -12,7 +12,8 @@
  * The agent (human or autonomous) decides which to execute.
  */
 
-import type { Hex, Address, Process, Commitment, ResolutionBreakdown, RegisteredProcessDesign } from "../types.js";
+import type { Hex, Address, Process, Commitment, ResolutionBreakdown } from "../types.js";
+import type { RegisteredProcessDesign } from "../registries/types.js";
 import { OrderState } from "../types.js";
 import { calculateBonds, calculateResolution } from "../bonds.js";
 import { orderToCommitment, ZERO_PROCESS_ID } from "../commitments.js";

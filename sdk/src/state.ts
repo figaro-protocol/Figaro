@@ -14,8 +14,6 @@ import type {
     OrderCommittedEvent,
     OrderResolvedEvent,
     ProcessResolvedEvent,
-    AgentProcessContext,
-    AgentOrderContext,
 } from "./types.js";
 import { compareChainOrder, OrderState as OS } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
@@ -118,37 +116,6 @@ export class Topology {
         return [...this.orderIndex.values()].filter(
             (o) => o.seller.toLowerCase() === lc,
         );
-    }
-
-    /**
-     * Build a structured context object for an agent.
-     * This is the JSON briefing an LLM or specialized agent receives.
-     */
-    buildAgentContext(processId: Hex): AgentProcessContext | null {
-        const process = this.processes.get(processId);
-        if (!process) return null;
-
-        const orders: AgentOrderContext[] = [...process.orders.values()].map((o) => ({
-            orderHash: o.orderHash,
-            buyer: o.buyer,
-            seller: o.seller,
-            payment: o.payment,
-            runningTotal: o.runningTotal,
-            state: o.state === OS.Active ? "Active" : "Resolved",
-        }));
-
-        return {
-            processId,
-            rootBuyer: process.rootBuyer,
-            token: process.token,
-            runningTotal: process.runningTotal,
-            activeOrderCount: [...process.orders.values()].filter(
-                (o) => o.state === OS.Active,
-            ).length,
-            resolved: process.resolved,
-            orders,
-            ...(process.path ? { path: process.path } : {}),
-        };
     }
 
     // ── Internal event handlers ─────────────────────────────────────────────

@@ -92,7 +92,7 @@ const MODE_BATCH: B256 = b256!("010000000000000000000000000000000000000000000000
 const MODE_SINGLE: B256 = B256::ZERO;
 
 /// `keccak256("figaro:process-design")`: the kind a process design is
-/// registered under (`PROCESS_DESIGN_KIND`, `sdk/src/abis.ts`).
+/// registered under (`PROCESS_DESIGN_KIND`, `sdk/src/registries/abis.ts`).
 pub const PROCESS_DESIGN_KIND: B256 =
     b256!("e1e691c201cae3f35548b0c75c754b477c10410859b8ac3e7aba2cb16327d617");
 

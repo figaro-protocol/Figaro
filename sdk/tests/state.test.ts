@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { reconstruct, Topology, isProcessRoot } from "../src/state.js";
+import { buildAgentContext } from "../src/agent/context.js";
 import { parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs } from "../src/events.js";
 import { coreEvents, oneOrderResolved, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { KERNEL_SCENARIO_COUNT, KERNEL_SCENARIOS, type KernelScenario } from "./kernelVectors.js";
@@ -138,7 +139,7 @@ describe("Topology", () => {
         topology.applyEvents(coreEvents({
             orderCommitted: [FIRST],
         }));
-        const ctx = topology.buildAgentContext(PID);
+        const ctx = buildAgentContext(topology, PID);
         expect(ctx).not.toBeNull();
         expect(ctx!.processId).toBe(PID);
         expect(ctx!.orders).toHaveLength(1);
@@ -147,7 +148,7 @@ describe("Topology", () => {
 
     it("buildAgentContext returns null for unknown process", () => {
         const topology = new Topology();
-        const ctx = topology.buildAgentContext(PID);
+        const ctx = buildAgentContext(topology, PID);
         expect(ctx).toBeNull();
     });
 });
@@ -254,7 +255,7 @@ describe("Topology — the edges of each check", () => {
             orderCommitted: THREE,
             orderResolved: [{ orderHash: word(2), processId: PID, sellerPayout: 300n, buyerPayout: 0n } as OrderResolvedEvent],
         }));
-        const briefing = topology.buildAgentContext(PID)!;
+        const briefing = buildAgentContext(topology, PID)!;
         expect(briefing.orders.map((o) => o.state)).toEqual(["Active", "Resolved", "Active"]);
         expect(briefing.activeOrderCount).toBe(2);
     });

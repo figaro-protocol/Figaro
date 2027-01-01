@@ -1,6 +1,6 @@
 /**
- * The SDK's hand-written ABIs (`src/abis.ts`) against the ABIs the contracts
- * compile to (`abi/*.json`, emitted from the forge artifacts by
+ * The SDK's hand-written ABIs (`src/abis.ts`, `src/registries/abis.ts` and
+ * `src/composability/abis.ts`) against the ABIs the contracts compile to (`abi/*.json`, emitted from the forge artifacts by
  * `scripts/emit-abi-bundle.sh`). Every function, event and error the SDK
  * declares must exist in the contract with the same name, the same input
  * types — events with the same `indexed` flags, since the topics decode by
@@ -33,9 +33,10 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { parseAbi, type Abi, type AbiEvent, type AbiParameter } from "viem";
 import {
-    CORE_ABI, ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI,
-    BATCH_VERIFIER_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
+    CORE_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI,
 } from "../src/abis.js";
+import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "../src/registries/abis.js";
+import { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "../src/composability/abis.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 

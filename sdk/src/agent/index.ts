@@ -31,7 +31,7 @@
  */
 
 // Context provider
-export { FigaroContext } from "./context.js";
+export { FigaroContext, buildAgentContext } from "./context.js";
 export type { SyncResult } from "./context.js";
 
 // Action proposer

@@ -188,7 +188,7 @@ case "$STEP" in
     for ref in $(plan --get clauses-for daoVault | tr ',' ' '); do
       KEY=$(plan --get clause-key "$ref")
       # bindings(kind, key): (registeredBy, registeredAt, depositWithdrawn, contentURI); a time of 0 is
-      # unregistered. The clause kind is keccak256("figaro:clause") (CLAUSE_KIND, sdk/src/abis.ts).
+      # unregistered. The clause kind is keccak256("figaro:clause") (CLAUSE_KIND, sdk/src/registries/abis.ts).
       if [ "$(cast call "$(rec keyRegistry)" 'bindings(bytes32,bytes32)(address,uint64,bool,string)' "$(cast keccak figaro:clause)" "$KEY" --rpc-url "$RPC_URL" | sed -n 2p | awk '{print $1}')" = "0" ]; then
         echo "❌ $ref, which the plan gives the vault, is not registered yet: run vault-clauses first"; exit 1
       fi

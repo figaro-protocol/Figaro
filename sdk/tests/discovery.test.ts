@@ -11,7 +11,7 @@ import {
     fetchDiscoveryEvents,
     type DiscoveryEvents,
 } from "../src/discovery.js";
-import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../src/abis.js";
+import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../src/registries/abis.js";
 import type { Address, FigaroAddresses, Hex } from "../src/types.js";
 import { canonicalize } from "../src/agreement.js";
 import { logClient, noDiscoveryEvents } from "./coreLogs.js";

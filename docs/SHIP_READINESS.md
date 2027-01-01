@@ -872,5 +872,5 @@ On 2026-12-19 the scan passes on `main` (Supply Chain CI run 50540628739) with 2
 
 #### Facts the scoring found beside the rows
 
-1. The npm SDK 0.2.0 was published from `15eaf918d` (`npm view @figaro-protocol/sdk@0.2.0 gitHead`). Its tarball has no `KEY_REGISTRY_ABI`, while `sdk/src/abis.ts` on `main` has it. `sdk/package.json` still says `0.2.0`.
+1. The npm SDK 0.2.0 was published from `15eaf918d` (`npm view @figaro-protocol/sdk@0.2.0 gitHead`). Its tarball has no `KEY_REGISTRY_ABI`, while `sdk/src/registries/abis.ts` on `main` has it. `sdk/package.json` still says `0.2.0`.
 2. `docs/VERIFICATION_MAP.md` § 15 says no check shows that the published SDK equals a build of its commit. The npm provenance ties the tarball to the commit and the workflow, but no run of the workflow that rebuilds and compares it (`.github/workflows/sdk-tarball-check.yml`) is recorded.

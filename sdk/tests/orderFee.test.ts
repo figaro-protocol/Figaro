@@ -27,7 +27,8 @@ import {
     type Call3Value,
 } from "../src/orderFee.js";
 import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
-import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
+import { CORE_ABI } from "../src/abis.js";
+import { PROCESS_DESIGN_KIND } from "../src/registries/abis.js";
 import type { Address, Commitment, Hex } from "../src/types.js";
 import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG, totalOf } from "./madeUpCommitment.js";
 import { CHAIN_ID, ZERO_ADDRESS } from "./parties.js";

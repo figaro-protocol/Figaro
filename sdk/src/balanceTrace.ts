@@ -19,7 +19,7 @@
  */
 
 import { BaseError, encodeFunctionData, numberToHex, type Address, type Hex, type PublicClient } from "viem";
-import { ERC20_ABI } from "./abis.js";
+import { ERC20_ABI } from "./outside/abis.js";
 import { isBytes32Hex } from "./types.js";
 
 /** The one chain call the trace makes: a client's raw JSON-RPC request. */

@@ -30,7 +30,7 @@
 
 import { hexEqual, errorMessage } from "./types.js";
 import { computeCheckoutHash, type Agreement } from "./agreement.js";
-import { presentationChallenge } from "./commitments.js";
+import { computeOrderHash } from "./commitments.js";
 import {
     encodePresentation,
     parsePresentation,
@@ -42,6 +42,36 @@ import {
 import { formatValidationErrors } from "./clauses/validate.js";
 import type { SpecSource } from "./projection.js";
 import type { Address, Commitment, Hex } from "./types.js";
+
+/** The value a presentation is bound to, and the audience it is made for:
+ *  see `presentationChallenge`. */
+export interface PresentationChallenge {
+    /** The order's orderHash, `computeOrderHash(c, chainId, contract)`. */
+    challenge: Hex;
+    /** `eip155:<chainId>:<contract>`, the contract lower-cased. */
+    audience: string;
+}
+
+/**
+ * The challenge a credential presentation for one order is bound to: the
+ * order's `orderHash` under the contract the parties sign for, `FigaroCore`
+ * on the direct path or `FigaroBatchVerifier` on the batch path, each under
+ * its own EIP-712 domain. The `orderHash` covers the chain id and that
+ * contract through the process id, and the order's parties, token, amounts,
+ * `checkoutHash`, salt and deadline through the struct hash, so it is fixed
+ * once the struct is, before either signature, and differs for any other
+ * order. `checkoutHash` covers the committed request and never attested
+ * content, so the presentation made against it does not change it. The
+ * audience names the chain and the contract for a standard that takes one
+ * apart from the challenge. Where each standard places the two values is
+ * the verifier's: this function only derives them.
+ */
+export function presentationChallenge(c: Commitment, chainId: number, contract: Address): PresentationChallenge {
+    return {
+        challenge: computeOrderHash(c, chainId, contract),
+        audience: `eip155:${chainId}:${contract.toLowerCase()}`,
+    };
+}
 
 /** What a verifier is handed: the signed request, the holder's
  *  presentation, the order's challenge and audience, and a document fetch

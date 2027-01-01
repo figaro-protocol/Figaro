@@ -15,6 +15,21 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The SDK's files that restate the Core hold the Core
+
+- **The other layers' parts have files of their own.** From `sdk/src/abis.ts`, the registries'
+  interfaces and kinds moved to `sdk/src/registries/abis.ts`, the swap coordinator's interface to
+  `sdk/src/composability/abis.ts`, and the standard token's and the proof gateway's to
+  `sdk/src/outside/abis.ts`. From `sdk/src/types.ts`, the registries' shapes moved to
+  `sdk/src/registries/types.ts`, the deployment record and its translation to
+  `sdk/src/deploymentRecord.ts`, and the agent's briefing to `sdk/src/agent/context.ts`.
+  `presentationChallenge` moved from `sdk/src/commitments.ts` to `sdk/src/presentation.ts`. Every
+  name the package exports is exported under the same name, and `abiParity.test.ts` still compares
+  all six contracts' interfaces.
+- **The briefing is a function of the agent's part.** `Topology.buildAgentContext(processId)` is
+  now `buildAgentContext(topology, processId)`, exported from `@figaro-protocol/sdk/agent`. It
+  returns the same briefing, and `FigaroContext.getProcessBriefing` is unchanged.
+
 ### Jobs written twice in different words; the relay's duplicates; tests for planted bugs no test caught
 
 - **Jobs written twice (step 6 of the plan).** The rule for a transaction the wallet replaced was
