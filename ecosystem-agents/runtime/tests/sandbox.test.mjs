@@ -517,8 +517,8 @@ test("the signer's directory is never writable; its socket stays connectable", a
 
 test("the launcher refuses a signer socket in a directory the sandbox may write", () => {
     const { workspace, policyFile } = workspaceWithPolicy();
-    const launch = (socket) => spawnSync("node", [
-        ...launcherArgs({ policyFile, workspace, signerSocket: socket }),
+    const launch = (socket, writable = workspace) => spawnSync("node", [
+        ...launcherArgs({ policyFile, workspace: writable, signerSocket: socket }),
         "--", "/bin/sh", "-c", "true",
     ], { encoding: "utf-8" });
     try {
@@ -550,6 +550,10 @@ test("the launcher refuses a signer socket in a directory the sandbox may write"
         try {
             const ok = launch(path.join(own, "signer.sock"));
             assert.equal(ok.status, 0, ok.stderr);
+            // A workspace of `/` contains every directory, this one too.
+            const wholeDisk = launch(path.join(own, "signer.sock"), "/");
+            assert.notEqual(wholeDisk.status, 0, "launched with the whole disk as the workspace");
+            assert.match(wholeDisk.stderr, /directory of its own/);
         } finally {
             fs.rmSync(own, { recursive: true, force: true });
         }
