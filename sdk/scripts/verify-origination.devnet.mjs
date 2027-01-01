@@ -16,10 +16,9 @@
  */
 import { InProcessChannel, proposeActions, executeAction } from "@figaro-protocol/sdk/agent";
 import {
-    BUYER, addresses, bindDesign, buyerW, check, checkOriginated, discover, finish, originateOne, originatedWith, pickDesign, pub,
+    BUYER, addresses, bindDesign, buyerW, check, checkMined, checkOriginated, discover, finish, originateOne, originatedWith, pickDesign, pub,
     sellerHandler, walletOf,
 } from "./devnet-origination.mjs";
-import { mined } from "../../scripts/mined.mjs";
 
 const sellerW = walletOf(1);
 const SELLER = sellerW.account.address;
@@ -45,8 +44,7 @@ const resolveAction = originatedWith(ctx, SELLER)
 check("the buyer's context proposes the resolve", !!resolveAction);
 if (resolveAction) {
     const resolved = await executeAction(buyerW, pub, addresses, resolveAction);
-    await mined(pub, resolved.hash, "the resolve");
-    check("the resolve landed on chain (status success)", true);
+    await checkMined("the resolve landed on chain (status success)", resolved.hash);
 }
 
 finish("AUTONOMOUS ORIGINATION PROVEN — no human in the loop");

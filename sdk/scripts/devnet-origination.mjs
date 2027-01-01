@@ -14,18 +14,18 @@ import { privateKeyToAccount } from "viem/accounts";
 import { existsSync } from "node:fs";
 import { FigaroContext, originateProcess, makeSellerOfferHandler } from "@figaro-protocol/sdk/agent";
 import {
-    anchorProcessDesign, clauseSpecView, computeDeadline, hexEqual, hydrateProcessDesign, readChainTimestamp, agreementClauses,
+    anchorProcessDesign, clauseSpecView, computeDeadline, errorMessage, hexEqual, hydrateProcessDesign, readChainTimestamp, agreementClauses,
 } from "@figaro-protocol/sdk";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
 import { ENV_LOCAL_PATH, readEnvLocal } from "../../scripts/env-local.mjs";
-import { DEVNET_RPC_URL } from "../../scripts/devnet-rpc.mjs";
+import { rpcUrlFromEnv } from "../../scripts/devnet-rpc.mjs";
 import { mined } from "../../scripts/mined.mjs";
 
 if (!existsSync(ENV_LOCAL_PATH)) throw new Error(`${ENV_LOCAL_PATH} is missing: deploy the local chain first (scripts/devup.sh).`);
 export const env = readEnvLocal();
-const RPC = process.env.RPC_URL || DEVNET_RPC_URL;
+const RPC = rpcUrlFromEnv();
 const GATEWAY = "http://127.0.0.1:8080/ipfs/";
 const IPFS_API = env.NEXT_PUBLIC_IPFS_API_URL || "http://127.0.0.1:5001";
 export const addresses = {
@@ -49,6 +49,13 @@ export const deadline = computeDeadline(await readChainTimestamp(pub));
 
 let failed = 0;
 export const check = (name, held) => { console.log(`${held ? "✓" : "✗ FAIL"} ${name}`); if (!held) failed++; };
+/** One check that the transaction `hash` was mined and did not revert. A
+ *  failure is recorded and said, and the proof goes on to its other checks. */
+export async function checkMined(name, hash) {
+    const fault = await mined(pub, hash, name).then(() => null, errorMessage);
+    if (fault) console.log(fault);
+    check(name, !fault);
+}
 /** Print the verdict and end the program. */
 export function finish(proven) {
     console.log(`\n${failed === 0 ? proven : failed + " CHECK(S) FAILED"}`);
@@ -152,8 +159,7 @@ export const originatedWith = (ctx, seller) => ctx.getProcessesAsBuyer(BUYER.add
 export async function checkOriginated(ctx, result, seller) {
     check("origination returned a tx (seller counter-signed, commit submitted)", !!result?.hash);
     if (result?.hash) {
-        await mined(pub, result.hash, "the initiate-process commit");
-        check("initiate-process commit landed on chain (status success)", true);
+        await checkMined("initiate-process commit landed on chain (status success)", result.hash);
     }
     await ctx.sync();
     check("the originated process is discoverable on chain with the right seller + payment", originatedWith(ctx, seller).length > 0);
