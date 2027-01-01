@@ -3,6 +3,6 @@
 // against. No `import.meta` here, so a Playwright helper can load it as well as
 // Node. A workflow reads it with:
 //
-//   node -p 'require("./scripts/public-rpc.mjs").PUBLIC_SEPOLIA_RPC_URL'
+//   node -e 'import("./scripts/public-rpc.mjs").then((m) => console.log(m.PUBLIC_SEPOLIA_RPC_URL))'
 
 export const PUBLIC_SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
