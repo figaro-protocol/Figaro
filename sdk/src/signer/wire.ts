@@ -10,7 +10,12 @@
 import { bigintAsDecimal, isPlainRecord } from "../types.js";
 import { strippingReviver } from "../safeJson.js";
 
-export type SignerOp = "health" | "signTypedData" | "signTransaction" | "signMessage";
+const SIGNER_OPS = ["health", "signTypedData", "signTransaction", "signMessage"] as const;
+
+/** The operations a client may ask of the daemon. */
+export type SignerOp = (typeof SIGNER_OPS)[number];
+
+const isSignerOp = (op: unknown): op is SignerOp => (SIGNER_OPS as readonly unknown[]).includes(op);
 
 export interface WireRequest {
     id: number;
@@ -42,9 +47,7 @@ export function parseRequest(line: string): WireRequest | null {
     if (!isPlainRecord(raw)) return null;
     const r = raw as Record<string, unknown>;
     if (typeof r.id !== "number" || !Number.isInteger(r.id)) return null;
-    if (r.op !== "health" && r.op !== "signTypedData" && r.op !== "signTransaction" && r.op !== "signMessage") {
-        return null;
-    }
+    if (!isSignerOp(r.op)) return null;
     if (r.params !== undefined && !isPlainRecord(r.params)) {
         return null;
     }

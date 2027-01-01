@@ -21,7 +21,7 @@ export {
 export {
     evaluateTypedData, evaluateTransaction, evaluateSimulation,
     type GateDecision, type RiskDelta, type SpentWindow,
-    type TypedDataRequest, type TransactionRequest, type SimulationOutcome,
+    type TypedDataRequest, type TypedDataToSign, type TransactionRequest, type SimulationOutcome,
 } from "./gate.js";
 export { decryptKeystore, type KeystoreV3 } from "./keystore.js";
 export { keyCustody, type SignerCustody } from "./custody.js";
