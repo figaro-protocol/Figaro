@@ -23,6 +23,12 @@ import * as net from "node:net";
 
 const DEFAULT_PORT = { "http:": 80, "https:": 443, "ws:": 80, "wss:": 443 };
 
+/** The port `url` reaches: its own, or its scheme's default. */
+const portOf = (url) => Number(url.port || DEFAULT_PORT[url.protocol]);
+
+/** Is `host` this machine's loopback, by address or by name? */
+const isLoopback = (host) => host === "127.0.0.1" || host === "localhost";
+
 /**
  * The allowlist: one `{ protocol, host, port }` per policy origin (+ the RPC
  * origin). An origin without an explicit port takes its scheme's default. A
@@ -39,7 +45,7 @@ export function egressOrigins(policy) {
             origins.push({
                 protocol: url.protocol,
                 host: url.hostname.toLowerCase(),
-                port: Number(url.port || DEFAULT_PORT[url.protocol]),
+                port: portOf(url),
             });
             continue;
         }
@@ -70,7 +76,7 @@ function rpcRelayUpstream(origins, rpcUpstream) {
     if (url.protocol !== "http:" && url.protocol !== "https:") {
         throw new Error(`an RPC endpoint must be an http(s) URL, not ${url.protocol}`);
     }
-    const port = Number(url.port || DEFAULT_PORT[url.protocol]);
+    const port = portOf(url);
     if (!originAllowed(origins, { host: url.hostname, port, protocol: url.protocol })) {
         // The origin only: the URL's path may carry the key.
         throw new Error(`the RPC endpoint's origin ${url.protocol}//${url.hostname}:${port} is not on the policy egress allowlist`);
@@ -124,8 +130,8 @@ function relayIndex(rawUrl, ownPort) {
     try { url = new URL(rawUrl, "http://relay.local"); } catch { return -1; }
     if (!rawUrl.startsWith("/")) {
         const toSelf = url.protocol === "http:"
-            && (url.hostname === "127.0.0.1" || url.hostname === "localhost")
-            && Number(url.port || 80) === ownPort;
+            && isLoopback(url.hostname)
+            && portOf(url) === ownPort;
         if (!toSelf) return -1;
     }
     const m = RPC_RELAY_PATH.exec(url.pathname);
@@ -250,7 +256,7 @@ export function startEgressProxy({ policy, port, onDecision, rpcUpstreams = [] }
         // whose rules apply inside it; it is how a proxied client reaches the
         // relay path.
         const toSelf = upstreamUrls.length > 0
-            && (host === "127.0.0.1" || host === "localhost")
+            && isLoopback(host)
             && targetPort === server.address().port;
         const entry = toSelf || !Number.isInteger(targetPort)
             ? undefined
