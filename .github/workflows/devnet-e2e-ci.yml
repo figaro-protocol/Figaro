@@ -123,7 +123,8 @@ jobs:
                           scripts/prover-box/run-sequencer.sh | scripts/prover-box/test-run-sequencer.sh) ;;
                           scripts/prover-box/checks.sh) ;;
                           # What the watched scripts above import.
-                          scripts/rpc-retry.mjs) ;;
+                          scripts/rpc-retry.mjs | scripts/url-host.mjs | scripts/publish-content.mjs) ;;
+                          scripts/env-lines.mjs | scripts/env-local.mjs) ;;
                           # What the sp1 action runs.
                           scripts/prover-box/sp1-version.sh | scripts/prover-box/install-sp1.sh) ;;
                           # The stack's setup: every local action, whichever of

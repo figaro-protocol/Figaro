@@ -6,9 +6,8 @@ on:
         branches: [main, develop]
         paths: &paths
             - "sdk/**"
-            # The agent runtime consumes the SDK's build; either moving re-runs it.
+            # The agent runtime consumes the SDK's build and one script; each moving re-runs it.
             - "ecosystem-agents/runtime/**"
-            - "scripts/url-host.mjs"
             - "scripts/run-as-program.mjs"
             # The ABI parity test reads the compiled ABIs: a contract that
             # re-emits abi/ re-runs it against the SDK's.
@@ -28,6 +27,8 @@ on:
             - "scripts/coverage-floor.mjs"
             # The ESLint config of the tests imports this.
             - "scripts/vitest-rules.mjs"
+            # The tests' parties take the local chain's id from this.
+            - "scripts/devnet-rpc.mjs"
             # Every local action: a change to one starts the workflow, whichever
             # of them its jobs call.
             - ".github/actions/**"
