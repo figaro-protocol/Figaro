@@ -27,7 +27,7 @@ import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodePac
 import type { SequencerQuote } from "./agent/sequencer.js";
 import { BATCH_VERIFIER_ABI } from "./abis.js";
 import { orderFee, type OrderFeePaid } from "./orderFee.js";
-import { hexEqual, isBytesHex, isPlainRecord, type Address, type Hex } from "./types.js";
+import { hexEqual, isBytesHex, isHexQuantity, isPlainRecord, type Address, type Hex } from "./types.js";
 
 /** What an order costs its party on the batch path, in wei. */
 export interface BatchOrderCost {
@@ -116,7 +116,7 @@ export async function grantsOrderAllowance(wallet: WalletRpc, chainId: number): 
     }
     const kind = isPlainRecord(answer) ? answer[ETH_ALLOWANCE_PERMISSION] : undefined;
     if (!isPlainRecord(kind) || !Array.isArray(kind.chainIds) || !Array.isArray(kind.ruleTypes)) return false;
-    return kind.ruleTypes.includes("expiry") && kind.chainIds.some((id) => typeof id === "string" && /^0x[0-9a-f]+$/i.test(id) && BigInt(id) === BigInt(chainId));
+    return kind.ruleTypes.includes("expiry") && kind.chainIds.some((id) => isHexQuantity(id) && BigInt(id) === BigInt(chainId));
 }
 
 /**

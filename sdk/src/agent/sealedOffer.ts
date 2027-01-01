@@ -50,7 +50,7 @@
  * endpoint URL, a peer ID). It never sees the agreement, the parties'
  * addresses or the order hash.
  */
-import { hexEqual, type Hex } from "../types.js";
+import { errorMessage, hexEqual, type Hex } from "../types.js";
 import type { CommitmentPayload, OfferHandler } from "./coordination.js";
 import {
     deserializeCommitmentPayload,
@@ -407,7 +407,7 @@ export async function answerOffer(
     try {
         signed = await handler(offer);
     } catch (e) {
-        return { outcome: "rejected", inbound: inbound.form, reason: e instanceof Error ? e.message : "offer rejected" };
+        return { outcome: "rejected", inbound: inbound.form, reason: errorMessage(e) };
     }
     if (!signed) return { outcome: "declined" };
 
@@ -424,7 +424,7 @@ export async function answerOffer(
         });
         return { outcome: "signed", answeredAs, wire: serializeSealedOrderMessage(message) };
     } catch (e) {
-        return { outcome: "rejected", inbound: inbound.form, reason: e instanceof Error ? e.message : "the answer could not be sealed" };
+        return { outcome: "rejected", inbound: inbound.form, reason: errorMessage(e) };
     }
 }
 

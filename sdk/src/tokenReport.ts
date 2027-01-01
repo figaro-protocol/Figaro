@@ -101,7 +101,7 @@ import {
     toFunctionSelector, zeroAddress, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./outside/abis.js";
-import { isBytes32Hex, isBytesHex, isPlainRecord } from "./types.js";
+import { isBytes32Hex, isBytesHex, isHexQuantity, isPlainRecord } from "./types.js";
 import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, transferRefusal, type BalanceTraceClient } from "./balanceTrace.js";
 import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
@@ -327,7 +327,7 @@ export async function readStorageWord(client: Pick<TokenReportClient, "request">
     } catch (cause) {
         throw new Error(`eth_getStorageAt failed: ${rpcFailureLine(cause)}`, { cause });
     }
-    if (typeof value !== "string" || !/^0x[0-9a-fA-F]{1,64}$/.test(value)) throw new Error(`eth_getStorageAt answered ${String(value)}`);
+    if (!isHexQuantity(value) || value.length > 66) throw new Error(`eth_getStorageAt answered ${String(value)}`);
     return numberToHex(BigInt(value), { size: 32 });
 }
 
@@ -686,7 +686,7 @@ export async function readTokenReport(
     let block: bigint;
     try {
         const answered = await client.request({ method: "eth_blockNumber" } as never);
-        if (typeof answered !== "string" || !/^0x[0-9a-fA-F]+$/.test(answered)) {
+        if (!isHexQuantity(answered)) {
             return { ...base, block: null, findings: undetermined(`eth_blockNumber answered ${String(answered)}`) };
         }
         block = BigInt(answered);

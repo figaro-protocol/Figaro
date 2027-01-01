@@ -25,7 +25,8 @@ export function isBytes32Hex(value: unknown): value is Hex {
 }
 
 /** True for a 20-byte hex string (`0x` + 40 hex chars) — an EVM address
- *  (shape only; no checksum verification). */
+ *  (shape only; no checksum verification). The scripts that run without a built
+ *  SDK have the same test in `scripts/same-hex.mjs`. */
 export function isAddressHex(value: unknown): value is Address {
     return typeof value === "string" && ADDRESS_HEX_RE.test(value);
 }
@@ -34,6 +35,15 @@ export function isAddressHex(value: unknown): value is Address {
  *  code, of a call's data and of content. */
 export function isBytesHex(value: unknown): value is Hex {
     return typeof value === "string" && BYTES_HEX_RE.test(value);
+}
+
+const HEX_QUANTITY_RE = /^0x[0-9a-fA-F]+$/;
+
+/** True for a quantity as JSON-RPC writes one (a chain id, a block number):
+ *  `0x` and one hex digit or more, an odd count included. Bytes are
+ *  `isBytesHex`'s. */
+export function isHexQuantity(value: unknown): value is Hex {
+    return typeof value === "string" && HEX_QUANTITY_RE.test(value);
 }
 
 /** Two hex values (addresses, hashes, keys, ids) are the same, whatever the

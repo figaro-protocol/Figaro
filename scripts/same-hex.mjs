@@ -5,7 +5,10 @@
 // it answers false where viem's isAddressEqual would throw: the checks that
 // call this report a missing value as a failure, never stop on it.
 
-/** `v` is an address by its form: 0x and 40 hex digits, either case. */
+/** `v` is an address by its form: 0x and 40 hex digits, either case. The SDK
+ *  declares the same test (`isAddressHex`, `sdk/src/types.ts`) for its callers.
+ *  It is not imported here: some of the scripts that use this file run without
+ *  a built SDK, and Node does not load types.ts itself, which declares an enum. */
 export const isAddressHex = (v) => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v);
 
 /** `v` is 32 bytes of hex in lower case: 0x and 64 digits. */

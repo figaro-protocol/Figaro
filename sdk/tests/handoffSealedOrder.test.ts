@@ -356,6 +356,13 @@ describe("sealed order — the edges of each check", () => {
         }
     });
 
+    it("sealed bytes of a length no whole number of bytes has, and none at all, are malformed", async () => {
+        const { message } = await sealedTo(seller.address, order());
+        for (const sealedB64 of [message.sealedB64.slice(0, 401), ""]) {
+            expect(() => parseSealedOrderMessage(JSON.stringify({ ...message, sealedB64 }))).toThrow(malformed);
+        }
+    });
+
     it("a message with keys the format does not read parses to its own four fields", async () => {
         const { message } = await sealedTo(seller.address, order());
         expect(parseSealedOrderMessage(JSON.stringify({ ...message, valueOf: 1, toString: 1 }))).toStrictEqual(message);

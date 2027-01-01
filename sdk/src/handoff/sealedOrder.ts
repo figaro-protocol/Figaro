@@ -28,7 +28,9 @@ import { assertOrderWithinLimit, deserializeCommitmentPayload, payloadOverLimit,
 import { computeOrderHash, random32Bytes } from "../commitments.js";
 import { isPlainRecord, isAddressHex, type Address } from "../types.js";
 import {
+    isBase64Url,
     isEncapsulatedKey,
+    normalizeAddress,
     openSealed,
     SealedOpenError,
     sealToKey,
@@ -57,7 +59,6 @@ export const MAX_SEALED_ORDER_MESSAGE_BYTES =
     Math.ceil(((12 + MAX_SEALED_PLAINTEXT_BYTES + 16) * 4) / 3) + 4096;
 
 const THREAD_ID_RE = /^0x[0-9a-f]{64}$/;
-const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 /** 32 random bytes as `0x` and 64 lowercase hex characters. */
 export function newThreadId(): string {
@@ -72,7 +73,7 @@ function checkShape(value: unknown): SealedCommitmentPayloadMessage {
     if (m.type !== "SEALED_COMMITMENT_PAYLOAD") throw new SealedOpenError("malformed");
     if (typeof m.sealedB64 !== "string") throw new SealedOpenError("malformed");
     if (m.sealedB64.length > MAX_SEALED_ORDER_MESSAGE_BYTES) throw new SealedOpenError("too-large");
-    if (!BASE64URL_RE.test(m.sealedB64)) throw new SealedOpenError("malformed");
+    if (m.sealedB64 === "" || !isBase64Url(m.sealedB64)) throw new SealedOpenError("malformed");
     if (typeof m.threadId !== "string" || !THREAD_ID_RE.test(m.threadId)) throw new SealedOpenError("malformed");
     if (!isEncapsulatedKey(m.encapsulatedKeyHex)) throw new SealedOpenError("malformed");
     return {
@@ -195,7 +196,7 @@ export async function openSealedOrder(params: {
     deployment: HandoffDeployment;
 }): Promise<OpenedOrder> {
     const message = checkShape(params.message);
-    if (!isAddressHex(params.recipientAddress)) throw new Error(`Not an address: ${params.recipientAddress}`);
+    const me = normalizeAddress(params.recipientAddress);
     const contents = await openSealed({
         sealed: { encapsulatedKeyHex: message.encapsulatedKeyHex, sealedB64: message.sealedB64 },
         recipientAddress: params.recipientAddress,
@@ -218,7 +219,6 @@ export async function openSealedOrder(params: {
         throw new SealedOpenError("not-an-order");
     }
 
-    const me = params.recipientAddress.toLowerCase();
     const buyer = order.commitment.buyer.toLowerCase();
     const seller = order.commitment.seller.toLowerCase();
     if (me !== buyer && me !== seller) throw new SealedOpenError("not-a-party");

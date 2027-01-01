@@ -54,6 +54,7 @@ const {
     topologyContentRef,
     hashCommitmentStruct,
     hashClauseData,
+    isBytesHex,
     verifyCommitmentSignature,
 } = await import(join(repoRoot, "sdk", "dist", "index.js"));
 
@@ -83,7 +84,7 @@ function usage(problem) {
 const args = parseArgs(process.argv.slice(2));
 if (!args.agreement || !args["typed-data"]) usage("--agreement and --typed-data are required");
 for (const sigFlag of ["buyer-sig", "seller-sig"]) {
-    if (args[sigFlag] !== undefined && !/^0x[0-9a-fA-F]+$/.test(args[sigFlag])) {
+    if (args[sigFlag] !== undefined && (!isBytesHex(args[sigFlag]) || args[sigFlag] === "0x")) {
         usage(`--${sigFlag} must be a 0x-prefixed hex signature`);
     }
 }

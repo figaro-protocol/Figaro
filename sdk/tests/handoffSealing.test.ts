@@ -455,6 +455,8 @@ describe("handoff sealing — a reply key's time and signature", () => {
         ["a time that is no whole number", { ts: 1.5 }],
         ["a signature that is no hex", { sig: "zz" }],
         ["a signature inside a list", { sig: [signature] }],
+        ["a signature that ends in half a byte", { sig: `${signature}a` }],
+        ["a signature of no bytes", { sig: "0x" }],
     ])("%s is neither sealed nor opened", async (_what, over) => {
         await expect(sealWithReply(over)).rejects.toThrow("The reply key is not a canonical public key");
         expect(await refusalOf(openWithReply(over))).toBe("malformed");

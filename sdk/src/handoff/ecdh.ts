@@ -14,7 +14,7 @@ import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
 import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
-import { isAddressHex, isPlainRecord } from "../types.js";
+import { isAddressHex, isBytesHex, isPlainRecord } from "../types.js";
 import { assertOrderWithinLimit } from "../agent/coordination.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME, sealingPublicKey } from "./sealingKey.js";
 import {
@@ -91,8 +91,8 @@ export function b64UrlEncode(bytes: Uint8Array): string {
 }
 
 /** Whether a text is unpadded base64url: only the alphabet, and a length a
- *  whole number of bytes can have. */
-const isBase64Url = (b64: string) => /^[A-Za-z0-9_-]*$/.test(b64) && b64.length % 4 !== 1;
+ *  whole number of bytes can have. The empty text is one, of no bytes. */
+export const isBase64Url = (b64: string) => /^[A-Za-z0-9_-]*$/.test(b64) && b64.length % 4 !== 1;
 
 /** The bytes of an unpadded base64url text (RFC 4648 § 5). Throws for a text
  *  that is not one, in place of passing over the characters it cannot read. */
@@ -284,12 +284,12 @@ export class SealedOpenError extends Error {
     }
 }
 
-function normalizeAddress(address: string): string {
+/** `address` in lowercase, the spelling the sealed format names a wallet in.
+ *  Throws for a text that is no address. */
+export function normalizeAddress(address: string): string {
     if (!isAddressHex(address)) throw new Error(`Not an address: ${address}`);
     return address.toLowerCase();
 }
-
-const SIGNATURE_RE = /^0x[0-9a-fA-F]+$/;
 
 function paddedLength(byteLength: number): number {
     let n = SEALED_MIN_PADDED_BYTES;
@@ -407,7 +407,7 @@ function parseReply(value: unknown): SealedReplyKey | null {
     if (!isCanonicalPublicKey(r.key)) return null;
     if (!isAddressHex(r.sender)) return null;
     if (typeof r.ts !== "number" || !Number.isSafeInteger(r.ts) || r.ts < 0) return null;
-    if (typeof r.sig !== "string" || !SIGNATURE_RE.test(r.sig)) return null;
+    if (!isBytesHex(r.sig) || r.sig === "0x") return null;
     return { publicKeyHex: r.key, senderAddress: r.sender, ts: r.ts, sig: r.sig };
 }
 

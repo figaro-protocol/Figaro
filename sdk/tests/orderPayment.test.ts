@@ -85,7 +85,7 @@ describe("the request for the allowance", () => {
         const grants = (answer: unknown) => grantsOrderAllowance(wallet({ wallet_getSupportedExecutionPermissions: answer }), SEPOLIA_CHAIN_ID);
         const kind = { chainIds: ["0x1", "0xaa36a7"], ruleTypes: ["expiry"] };
         expect(await grants({ "native-token-allowance": kind })).toBe(true);
-        expect(await grants({ "native-token-allowance": { ...kind, chainIds: ["0x1"] } })).toBe(false);
+        for (const chainIds of [["0x1"], ["0Xaa36a7"], ["0x"]]) expect(await grants({ "native-token-allowance": { ...kind, chainIds } })).toBe(false);
         expect(await grants({ "native-token-allowance": { ...kind, ruleTypes: [] } })).toBe(false);
         expect(await grants({ "erc20-token-stream": kind })).toBe(false);
         expect(await grants(null)).toBe(false);

@@ -753,6 +753,12 @@ describe("the sealed offer — the edges of each check", () => {
         expect(answer).toEqual({ outcome: "rejected", inbound: "sealed", reason: expect.stringMatching(/\S/) });
     });
 
+    it("a handler that throws a text is a rejection with that text as its reason", async () => {
+        const prepared = await prepareOffer(SELLER.address, await buildOffer(), { sealing: BUYER_SEALING });
+        const answer = await answerOffer(prepared.wire, () => Promise.reject("no stock"), { sealing: SELLER_SEALING, readProfile: PUBLISHED });
+        expect(answer).toEqual({ outcome: "rejected", inbound: "sealed", reason: "no stock" });
+    });
+
     it("answerRefusalText gives each result its own sentence", () => {
         const noKey = "no key to seal the answer to: the buyer signed no reply key";
         const text = (answer: unknown) => answerRefusalText(answer as never);
