@@ -9,6 +9,8 @@
  *   written.
  * - An address that holds no code is refused before anything is written: no
  *   approval is asked.
+ * - The split is decided by one read of the contract's code before the
+ *   approval, never by a second read that could answer otherwise.
  * - With none named, nothing routes.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,6 +88,12 @@ describe("usePayoutRoutingActions — the seller's own payout-routing contract",
         writePayoutRoutingContract(SECOND);
         await expect(route()).rejects.toThrow(/answers no split interface/);
         expect(w.write).not.toHaveBeenCalled();
+    });
+
+    it("reads the named contract's code once when it opens and once before the approval", async () => {
+        writePayoutRoutingContract(FIRST);
+        await route();
+        expect(w.client.getCode).toHaveBeenCalledTimes(2);
     });
 
     it("routes nothing with no contract named", async () => {

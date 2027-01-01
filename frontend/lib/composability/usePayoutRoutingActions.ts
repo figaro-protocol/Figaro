@@ -28,17 +28,14 @@ import { erc20ApproveCall } from "@/lib/core/useTokenApproval";
 import { readPayoutRoutingContract, writePayoutRoutingContract } from "@/lib/composability/payoutRoutingSetting";
 import {
     findPayoutSplitReader, payoutTotal, validatePayoutLegs,
-    type PayoutLeg, type PayoutSplitContext, type PayoutSplitReader,
+    type PayoutLeg, type PayoutSplitContext, type PayoutSplitLookup, type PayoutSplitReader,
 } from "@/lib/composability/payoutRouting";
-import { isEmptyHex } from "@/lib/shared/evm";
 
 /** Which split interface the named contract answers. */
 export type PayoutSplitInterface =
     | { status: "reading" }
     | { status: "none" }
     | { status: "answered"; role: string };
-
-type FoundReader = { role: string; reader: PayoutSplitReader };
 
 export function usePayoutRoutingActions() {
     const { writeContractAsync } = useWriteContract();
@@ -48,22 +45,24 @@ export function usePayoutRoutingActions() {
     // Read from this browser when the state is created; the panel renders
     // only once mounted, so the server render never shows it.
     const [contract, setContractState] = useState<`0x${string}` | null>(() => readPayoutRoutingContract());
-    // The reader that answered for one contract. A result for another
+    // What the read of one contract found, null when it failed. A result for another
     // contract than the one named counts as a read in flight.
-    const [answered, setAnswered] = useState<{ contract: `0x${string}`; found: FoundReader | null } | null>(null);
+    const [answered, setAnswered] = useState<{ contract: `0x${string}`; lookup: PayoutSplitLookup | null } | null>(null);
 
     useEffect(() => {
         if (!contract || !publicClient) return;
         let canceled = false;
         void findPayoutSplitReader(splitClient(publicClient), contract)
             .catch(() => null)
-            .then((found) => { if (!canceled) setAnswered({ contract, found }); });
+            .then((lookup) => { if (!canceled) setAnswered({ contract, lookup }); });
         return () => { canceled = true; };
     }, [contract, publicClient]);
 
-    const found = contract && answered?.contract === contract ? answered.found : undefined;
+    const lookup = contract && answered?.contract === contract ? answered.lookup : undefined;
     const splitInterface: PayoutSplitInterface =
-        found === undefined ? { status: "reading" } : found === null ? { status: "none" } : { status: "answered", role: found.role };
+        lookup === undefined ? { status: "reading" }
+            : lookup?.found === "reader" ? { status: "answered", role: lookup.role }
+                : { status: "none" };
 
     /** Name (or, with null, clear) the payout-routing contract for the page's
      *  chain. Returns false when the value is not an address. */
@@ -86,12 +85,11 @@ export function usePayoutRoutingActions() {
         const total = payoutTotal(legs);
         setIsRouting(true);
         try {
-            const code = await publicClient.getCode({ address: router });
-            if (isEmptyHex(code)) {
+            const current = await findPayoutSplitReader(splitClient(publicClient), router);
+            if (current.found === "no-code") {
                 throw new Error(`No contract is deployed at ${router} on this chain. Nothing was approved.`);
             }
-            const reader = (await findPayoutSplitReader(splitClient(publicClient), router))?.reader;
-            if (!reader) {
+            if (current.found === "no-reader") {
                 throw new Error(`The contract at ${router} answers no split interface this page knows. Nothing was approved.`);
             }
             const allowance = await publicClient.readContract({
@@ -100,7 +98,7 @@ export function usePayoutRoutingActions() {
                 functionName: "allowance",
                 args: [account, router],
             }) as bigint;
-            const calls = payoutRoutingCalls(reader, router, token, legs, account);
+            const calls = payoutRoutingCalls(current.reader, router, token, legs, account);
             if (allowance < total) {
                 await simulateWriteVerify({
                     client: publicClient,
@@ -128,7 +126,7 @@ export function usePayoutRoutingActions() {
      *  named contract, or null with none named, no wallet, or no reader that
      *  answers the contract. */
     const payoutCalls = (token: `0x${string}`, legs: readonly PayoutLeg[]): PayoutRoutingCalls | null =>
-        contract && account && found ? payoutRoutingCalls(found.reader, contract, token, legs, account) : null;
+        contract && account && lookup?.found === "reader" ? payoutRoutingCalls(lookup.reader, contract, token, legs, account) : null;
 
     return { contract, account, setContract, splitInterface, routeTokenPayout, payoutCalls, isRouting, isAvailable: !!account };
 }
