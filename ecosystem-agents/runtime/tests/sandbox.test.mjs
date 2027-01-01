@@ -51,9 +51,19 @@ const SBX_POLICY = {
     egress: [], rpcUrl: "http://127.0.0.1:1",
 };
 
+/** A workspace of its own under the temp directory, by its real path. */
+function workspaceDir() {
+    return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-")));
+}
+
+/** A test's teardown: each directory it made, with all under it. */
+function removeDirs(...dirs) {
+    for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
+}
+
 /** A workspace holding the policy file a launcher run reads. */
 function workspaceWithPolicy(policy = SBX_POLICY) {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const workspace = workspaceDir();
     const policyFile = path.join(workspace, "policy.json");
     fs.writeFileSync(policyFile, JSON.stringify(policy));
     return { workspace, policyFile };
@@ -83,7 +93,7 @@ function sandboxedAsync(opts) {
 }
 
 test("a write outside the workspace is denied; inside, it lands", () => {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const workspace = workspaceDir();
     const outside = fs.mkdtempSync(path.join(os.homedir(), ".sbx-outside-"));
     try {
         const escape = sandboxed({ workspace, cmd: `echo pwned > ${outside}/x` });
@@ -94,13 +104,12 @@ test("a write outside the workspace is denied; inside, it lands", () => {
         assert.equal(inside.status, 0, inside.stderr);
         assert.equal(fs.readFileSync(`${workspace}/x`, "utf-8").trim(), "ok");
     } finally {
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(outside, workspace);
     }
 });
 
 test("a named secret path is unreadable", () => {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const workspace = workspaceDir();
     const secretDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sbx-secret-")));
     const secret = path.join(secretDir, "keystore.json");
     fs.writeFileSync(secret, "{}");
@@ -108,13 +117,12 @@ test("a named secret path is unreadable", () => {
         const read = sandboxed({ workspace, denyRead: secretDir, cmd: `cat ${secret}` });
         assert.notEqual(read.status, 0, "secret was readable");
     } finally {
-        fs.rmSync(secretDir, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(secretDir, workspace);
     }
 });
 
 test("a read nobody granted is denied; the system and the workspace stay readable", () => {
-    const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-")));
+    const workspace = workspaceDir();
     const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-unnamed-")));
     const unnamed = path.join(outside, "notes.txt");
     fs.writeFileSync(unnamed, "not secret, not granted");
@@ -127,8 +135,7 @@ test("a read nobody granted is denied; the system and the workspace stay readabl
         const own = sandboxed({ workspace, cmd: `cat ${workspace}/w.txt && cat /etc/hosts >/dev/null && /usr/bin/true` });
         assert.equal(own.status, 0, own.stderr);
     } finally {
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(outside, workspace);
     }
 });
 
@@ -142,7 +149,7 @@ function nestedLoopbackBlocked(port) {
 }
 
 test("direct outbound network is denied, and so is every loopback port but the proxy's", async () => {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const workspace = workspaceDir();
     // One loopback listener stands in for the egress proxy; the other for
     // what else listens on a host — a local IPFS API, a devnet, a proxy that
     // forwards anywhere. Only the first is a way out.
@@ -152,7 +159,7 @@ test("direct outbound network is denied, and so is every loopback port but the p
     if (nestedLoopbackBlocked(proxyPort)) {
         await proxy.close();
         await other.close();
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(workspace);
         throw new Error("the shell is already sandboxed: a nested sandbox-exec cannot reach the loopback port of the stand-in proxy even under a permissive profile, so this host cannot run the test; run it from a shell outside any sandbox");
     }
     try {
@@ -179,7 +186,7 @@ test("direct outbound network is denied, and so is every loopback port but the p
     } finally {
         await proxy.close();
         await other.close();
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(workspace);
     }
 });
 
@@ -255,7 +262,7 @@ test("the launcher makes the secret paths unreadable BY DEFAULT; every --deny-re
             assert.match(refused.stderr, /--allow-read refused/, broad);
         }
     } finally {
-        for (const d of [home, workspace, signerDir, elsewhere]) fs.rmSync(d, { recursive: true, force: true });
+        removeDirs(home, workspace, signerDir, elsewhere);
     }
 });
 
@@ -272,7 +279,7 @@ test("the launcher scrubs key-shaped environment variables", () => {
             env: {
                 ...process.env, PRIVATE_KEY: "0xdead", PINATA_DAO_JWT: "j", MY_PASSPHRASE: "p",
                 DB_PASSWORD: "hunter2", GH_AUTH: "ghauth", AWS_CREDENTIALS: "awscred", SITE_COOKIE: "cookie",
-                PROVIDER_URL: "https://eth-sepolia.g.alchemy.com/v2/AbCdEfGh1234567890ijklMN",
+                PROVIDER_URL: `https://eth-sepolia.g.alchemy.com/v2/${RPC_KEY}`,
                 DATABASE_URL: "postgres://user:pw0rd@db.example:5432/app",
                 PUBLIC_RPC: "https://ethereum-sepolia-rpc.publicnode.com",
             },
@@ -283,7 +290,7 @@ test("the launcher scrubs key-shaped environment variables", () => {
         for (const leaked of ["PINATA_DAO_JWT", "MY_PASSPHRASE", "DB_PASSWORD", "GH_AUTH", "AWS_CREDENTIALS", "SITE_COOKIE", "PROVIDER_URL", "DATABASE_URL"]) {
             assert.ok(!new RegExp(`^${leaked}=`, "m").test(out), `${leaked} crossed into the sandbox`);
         }
-        for (const value of ["hunter2", "AbCdEfGh1234567890ijklMN", "pw0rd"]) assert.ok(!out.includes(value));
+        for (const value of ["hunter2", RPC_KEY, "pw0rd"]) assert.ok(!out.includes(value));
         assert.match(out, /^PUBLIC_RPC=https:\/\/ethereum-sepolia-rpc\.publicnode\.com$/m, "a credential-free URL crosses");
         // The launcher names what it held back — names only, never values.
         assert.match(run.stderr, /held back from the sandbox's environment: .*PROVIDER_URL/);
@@ -291,8 +298,7 @@ test("the launcher scrubs key-shaped environment variables", () => {
         assert.match(out, /HTTPS_PROXY=http:\/\/127\.0\.0\.1:\d+/);
         assert.match(out, /FIGARO_SIGNER_SOCKET=/);
     } finally {
-        fs.rmSync(signerDir, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(signerDir, workspace);
     }
 });
 
@@ -325,8 +331,7 @@ test("the launcher keeps keyed RPC endpoints outside and hands the agent the pro
         assert.ok(stub.seen.includes(`/v3/${RPC_KEY}`), "the relay never reached the keyed path");
     } finally {
         await stub.close();
-        fs.rmSync(signerDir, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(signerDir, workspace);
     }
 
     // An RPC_URL whose origin the policy does not name is refused at launch.
@@ -341,8 +346,7 @@ test("the launcher keeps keyed RPC endpoints outside and hands the agent the pro
         assert.match(refused.stderr, /not on the policy egress allowlist/);
         assert.ok(!refused.stderr.includes(RPC_KEY));
     } finally {
-        fs.rmSync(own, { recursive: true, force: true });
-        fs.rmSync(offList, { recursive: true, force: true });
+        removeDirs(own, offList);
     }
 });
 
@@ -393,8 +397,7 @@ test("the analyst starts under the wrapper with keyed RPC endpoints, syncs throu
     } finally {
         try { process.kill(-launcher.pid, "SIGTERM"); } catch { /* already gone */ }
         await stub.close();
-        fs.rmSync(signerDir, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(signerDir, workspace);
     }
 });
 
@@ -463,9 +466,7 @@ test("figaro-fetch under the wrapper: a file read nobody granted is refused prom
     } finally {
         await rpc.close();
         await gateway.close();
-        fs.rmSync(recordDir, { recursive: true, force: true });
-        fs.rmSync(signerDir, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(recordDir, signerDir, workspace);
     }
 });
 
@@ -473,7 +474,7 @@ test("the signer's directory is never writable; its socket stays connectable", a
     // The spend journal bounds the period and the audit log is the owner's
     // record. Both sit beside the socket, in a directory the sandbox may not
     // write, under the home directory as the default is.
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const workspace = workspaceDir();
     const signerDir = fs.realpathSync(signerHome());
     const socket = path.join(signerDir, "signer.sock");
     const journal = path.join(signerDir, "window.jsonl");
@@ -510,8 +511,7 @@ test("the signer's directory is never writable; its socket stays connectable", a
         assert.ok(!fs.existsSync(`${signerDir}-moved`), "the directory moved");
     } finally {
         await new Promise((r) => stub.close(r));
-        fs.rmSync(signerDir, { recursive: true, force: true });
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(signerDir, workspace);
     }
 });
 
@@ -539,7 +539,7 @@ test("the launcher refuses a signer socket in a directory the sandbox may write"
                 assert.match(refused.stderr, /directory of its own/, socket);
             }
         } finally {
-            fs.rmSync(underTmp, { recursive: true, force: true });
+            removeDirs(underTmp);
         }
         // A directory that does not exist yet has no real path to deny.
         const missing = launch(path.join(os.homedir(), ".sbx-signer-missing", "signer.sock"));
@@ -555,17 +555,17 @@ test("the launcher refuses a signer socket in a directory the sandbox may write"
             assert.notEqual(wholeDisk.status, 0, "launched with the whole disk as the workspace");
             assert.match(wholeDisk.stderr, /directory of its own/);
         } finally {
-            fs.rmSync(own, { recursive: true, force: true });
+            removeDirs(own);
         }
     } finally {
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(workspace);
     }
 });
 
 test("an outside process cannot be signalled from the sandbox; the agent's own children can", async () => {
     // The signer daemon runs outside. An agent that could kill it could force
     // a restart, or deny the owner every signature.
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const workspace = workspaceDir();
     const victim = spawn("sleep", ["30"]);
     try {
         const kill = sandboxed({ workspace, cmd: `kill -9 ${victim.pid}` });
@@ -576,6 +576,6 @@ test("an outside process cannot be signalled from the sandbox; the agent's own c
         assert.equal(own.status, 0, own.stderr);
     } finally {
         victim.kill();
-        fs.rmSync(workspace, { recursive: true, force: true });
+        removeDirs(workspace);
     }
 });

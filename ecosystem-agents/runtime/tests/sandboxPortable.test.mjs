@@ -257,7 +257,7 @@ test("the environment scrub drops secret-shaped names and URL-embedded credentia
         GH_AUTH: "a",
         MY_CREDENTIALS: "c",
         SITE_COOKIE: "k",
-        RPC_URL: "https://eth-sepolia.g.alchemy.com/v2/AbCdEfGh1234567890ijklMN",
+        RPC_URL: `https://eth-sepolia.g.alchemy.com/v2/${RPC_KEY}`,
         INFURA: "https://sepolia.infura.io/v3/0123456789abcdef0123456789abcdef",
         DATABASE_URL: "postgres://user:hunter2@db.example:5432/app",
         GATEWAYS: "https://ipfs.io,https://gw.example/?apikey=abc",
