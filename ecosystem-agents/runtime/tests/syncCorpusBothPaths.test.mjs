@@ -223,6 +223,17 @@ test("a record with no batch verifier reads the direct path alone: the batched t
     assert.equal(tradeStory(corpus, BATCH_PROCESS).found, false);
 });
 
+test("DEPLOYMENT_BLOCK sets where the scan starts: a trade before it is outside the corpus", async () => {
+    process.env.DEPLOYMENT_BLOCK = "20";
+    try {
+        const corpus = await sync();
+        assert.equal(corpus.fromBlock, 20n);
+        assert.deepEqual(corpus.core.orderCommitted.map((o) => o.orderHash), [BATCH_ORDER]);
+    } finally {
+        delete process.env.DEPLOYMENT_BLOCK;
+    }
+});
+
 test("the corroboration of endpoints covers the batch verifier when the record names it", async () => {
     const report = await corroborateEndpoints({
         endpoints: [rpcUrl, rpcUrl],

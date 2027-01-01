@@ -360,7 +360,7 @@ test("the analyst starts under the wrapper with keyed RPC endpoints, syncs throu
         ...process.env, RPC_URL: stub.keyedUrl, FIGARO_ANALYST_CROSSCHECK_RPC_URLS: stub.keyedUrl,
         DEPLOYMENT_RECORD: record, FIGARO_ANALYST_PORT: String(analystPort),
     };
-    for (const name of ["IPFS_GATEWAY_URL", "FIGARO_AGREEMENTS_DIR", "FIGARO_ANALYST_FROM_BLOCK", "FIGARO_ANALYST_BEARER_FILE"]) delete env[name];
+    for (const name of ["IPFS_GATEWAY_URL", "FIGARO_AGREEMENTS_DIR", "DEPLOYMENT_BLOCK", "FIGARO_ANALYST_BEARER_FILE"]) delete env[name];
     // Detached: the launcher and the sandboxed analyst share one process
     // group, ended together below.
     const launcher = spawn("node", [

@@ -26,7 +26,6 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createPublicClient, http } from "viem";
 import {
-    addressesFromDeploymentRecord,
     computeCheckoutHash,
     designClauseSets,
     fetchAttestationRecords,
@@ -54,6 +53,7 @@ import {
     witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
 import { frame } from "./dataChannel.mjs";
+import { openDeployment } from "./deployment.mjs";
 import { errorText } from "./errorText.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 import { fetchWitnessContent } from "./witnessContent.mjs";
@@ -325,19 +325,13 @@ export async function readDesigns(discovery, specs, {
 export async function syncCorpus({
     rpcUrl,
     deploymentRecord,
-    fromBlock,
     gateways = ipfsGateways(),
     agreementsDir,
     recoverSubstance = true,
     crosscheckRpcUrls = [],
     fundingLegsByTx = new Map(),
 }) {
-    const record = typeof deploymentRecord === "string"
-        ? JSON.parse(fs.readFileSync(deploymentRecord, "utf-8"))
-        : deploymentRecord;
-    const addresses = addressesFromDeploymentRecord(record);
-    const client = createPublicClient({ transport: http(rpcUrl) });
-    const start = fromBlock ?? BigInt(record.deploymentBlock ?? 0);
+    const { record, addresses, client, fromBlock: start } = openDeployment({ rpcUrl, deploymentRecord });
     const syncedToBlock = await client.getBlockNumber();
 
     // 1. FETCH — both resolution paths for the order and process events and

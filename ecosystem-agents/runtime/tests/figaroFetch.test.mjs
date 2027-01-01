@@ -1,6 +1,7 @@
 /**
  * figaro-fetch run as an agent runs it, against a chain and a gateway on
- * loopback: what its data block names as the content's origin.
+ * loopback: what its data block names as the content's origin, and the block its
+ * read of the registries starts at.
  */
 
 import { test, before, after } from "node:test";
@@ -49,4 +50,14 @@ test("a member's profile on IPFS is labelled by its CID, as every other content 
     const run = await figaroFetch(["profile", SELLER_A]);
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, new RegExp(`^⟦FIGARO-DATA [0-9a-f]{24} source=members-registry cid=${PROFILE_CID} `));
+});
+
+test("the registries are read from DEPLOYMENT_BLOCK, and an empty one leaves the record's own start", async () => {
+    const earlier = await figaroFetch(["profile", SELLER_A], { deploymentBlock: 1, env: { DEPLOYMENT_BLOCK: "" } });
+    assert.equal(earlier.status, 0, earlier.stderr);
+    const absent = /is not live on the registry/;
+    // The stub's chain ends at block 1, where the member registered.
+    for (const start of [{ deploymentBlock: 2, env: { DEPLOYMENT_BLOCK: "" } }, { env: { DEPLOYMENT_BLOCK: "2" } }]) {
+        assert.match((await figaroFetch(["profile", SELLER_A], start)).stderr, absent, JSON.stringify(start));
+    }
 });
