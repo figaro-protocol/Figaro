@@ -105,6 +105,10 @@ jobs:
               with:
                   commit: ${{ env.COMMIT }}
 
+            - name: Check that the contract is in the checkout
+              run: |
+                  [ -f "$CONTRACT" ] || { echo "::error::$CONTRACT is not in this checkout"; exit 1; }
+
             - name: Install Foundry
               uses: ./.github/actions/foundry
 

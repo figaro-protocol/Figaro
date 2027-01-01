@@ -43,13 +43,6 @@ outputs:
 runs:
     using: composite
     steps:
-        - name: Check that the target is in the checkout
-          shell: bash
-          env:
-              TARGET: ${{ inputs.target }}
-          run: |
-              [ -f "$TARGET" ] || { echo "::error::$TARGET is not in this checkout"; exit 1; }
-
         - name: Install mewt at its pinned revision
           shell: bash
           run: |
