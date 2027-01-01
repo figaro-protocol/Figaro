@@ -23,7 +23,7 @@ import { minedTransaction } from "../minedTransaction.js";
 import { maxUint256, type Account, type WalletClient, type PublicClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
-import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
+import { assertAgreementSignable, assertPublicFormAnswerable, buildOrderAgreement, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../outside/abis.js";
 import { contractRefusal } from "../contractRefusal.js";
 import { type TxResult } from "./autonomous.js";
@@ -32,7 +32,7 @@ import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
 import { assertClauseKeysAtOneLevel, foldedOrderClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
 import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../process.js";
-import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
+import { reconstructOrdersFromProcessDesign, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
 import { calculateBonds, calculateRootApproval } from "../bonds.js";
 import { checkSellerBindsProcessDesign, type MemberProfileReader } from "../memberProfile.js";
 import {
@@ -66,12 +66,13 @@ export interface InstantiateParams {
 /**
  * Instantiate a hydrated process design's ROOT agreement into a signable
  * Agreement. Merges the buyer's overrides onto the agreement's clause bag
- * (its registered agreement's clauses and its own fills); the resulting
- * merkle root becomes the commitment's `checkoutHash`. Refuses a design with
+ * (its registered agreement's clauses and its own fills) and builds the
+ * agreement against the clause specs, as the walk builds each order of a
+ * chain (`buildOrderAgreement`); the resulting merkle root becomes the commitment's `checkoutHash`. Refuses a design with
  * a clause key at two levels (`foldedOrderClauses`), as every buyer path that
  * instantiates through here then does.
  */
-export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params: InstantiateParams): Agreement {
+export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params: InstantiateParams, specs: SpecSource): Agreement {
     const { processDesign } = hydrated;
     if (processDesign.agreements.length === 0) throw new Error("process design has no agreements to instantiate");
     // A root follows no other entry, so it signs the empty topology. A design
@@ -83,14 +84,13 @@ export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params
     // The walk's own fold (`foldedOrderClauses`): without it the design's pin
     // would escape the sign gate.
     const merged = mergeOverrides(foldedOrderClauses(hydrated, root), params.overrides);
-    // The one clause-bag → Agreement builder (root and multi-order alike)
-    // lives with the process design walk: ../reconstructOrders.js. The agreement
+    // The one clause-bag → Agreement builder, the walk's own. The agreement
     // names the registered agreement and the design it instantiates in its
     // provenance leaf, and the root's empty topology in its topology leaf,
     // the same fills the walk performs on every order.
     return fillWalkTopology(
         fillWalkProvenance(
-            agreementFromClauses(merged, params.buyer, params.seller),
+            buildOrderAgreement(params.buyer, params.seller, merged, specs).agreement,
             { agreementHash: root.agreementHash, processDesignHash: processDesignHashOf(processDesign) },
             root.id ?? "root",
         ),
@@ -130,7 +130,7 @@ export function blindedRootAgreement(
     params: InstantiateParams,
     specs: SpecSource,
 ): Agreement {
-    return withAgreementBlinding(instantiateRootAgreement(processDesign, params), specs);
+    return withAgreementBlinding(instantiateRootAgreement(processDesign, params, specs), specs);
 }
 
 /** The commitment of a root order: no process id yet, and a cumulative value

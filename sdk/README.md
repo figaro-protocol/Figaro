@@ -425,7 +425,7 @@ definition) constant is a **root** export.
 | `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postToEndpoint`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
 | `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. Throws when a clause key of the design's `processDesignClauses` also stands in an agreement it binds, naming the key and the agreement: a clause key stands at one level only. |
-| `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
+| `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement, built against the clause specs as `buildChainOffers` builds it; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
 | `isDecimalAmountString` | root | Is this value an amount in whole token units, digits with an optional fraction (`"180"`, `"0.25"`)? The grammar of a catalog item's `price`; the shape only, never the token's decimals. |
@@ -1372,7 +1372,7 @@ channel.register(courierAddr, makeSellerQuoteHandler(courierWallet, { chainId, c
 // with no priced lines quotes with []. The list is read from the buyer's own
 // root agreement, its fills applied: no clause key and no path is written here.
 const pricedFields = derivePricedFields(
-    instantiateRootAgreement(processDesign, { buyer, seller: candidates[0], overrides }).clauses, specs);
+    instantiateRootAgreement(processDesign, { buyer, seller: candidates[0], overrides }, specs).clauses, specs);
 const drafts = candidates.map((seller) => buildQuoteRequest({
     processDesign, buyer, seller, token, ceiling, chainId, core,
     pricedFields,
@@ -2508,9 +2508,9 @@ const linesOverride = (clauses, lineItems) => {
 // nodes with their clause bags (keyed by clause key) + local parent edges.
 const planned = planProcessOrders(processDesign);
 
-// 2. The full realization. `specs` present ⇒ checkout semantics (spec-default
-//    projection via buildOrderAgreement, process-log clauses stay empty
-//    anchors); omit it for the raw override-merge, which fills no default.
+// 2. The full realization. Each agreement is built against `specs`
+//    (buildOrderAgreement): a spec's default fills a field the inputs leave
+//    out, and a process-log clause stays an empty anchor.
 //    Commits MUST be submitted in the returned order — root first — so the
 //    FigaroCore sees a consistent running cumulative total.
 const orders = await reconstructOrdersFromProcessDesign(processDesign, {
@@ -2558,7 +2558,7 @@ provenance leaf (`PROVENANCE_LEAF_KEY`, the keccak256 of
 `"figaro-agreement-provenance"`; its committed bytes are
 `{"agreementHash":"0x<lowercase hex>","processDesignHash":"0x<lowercase hex>"}`).
 It is a leaf of the agreement, never a clause: no spec declares it,
-and the walk writes it on every order, with or without `specs`. An agreement
+and the walk writes it on every order. An agreement
 already naming a different key or hash is refused before hashing. The leaf is
 what the buyer attests while the process is open
 (`provenanceLeafAttestation`), which attributes the process to its process

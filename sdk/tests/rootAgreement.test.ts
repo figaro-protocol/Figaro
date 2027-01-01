@@ -13,9 +13,10 @@ import { planSubOrderSellers } from "../src/checkoutPlan.js";
 import { planProcessOrders } from "../src/reconstructOrders.js";
 import { designOf as design } from "./hydrate.js";
 import { BUYER, SELLER } from "./parties.js";
-import { jsonFilesIn, readAuthored } from "./specFixtures.js";
+import { jsonFilesIn, readAuthored, specSourceFromFixtures } from "./specFixtures.js";
 
 const H = `0x${"11".repeat(32)}` as const;
+const NO_SPECS = specSourceFromFixtures([]);
 const entry = (id: string, follows?: unknown[]): ProcessDesignAgreement =>
     ({ id, agreementHash: H, clauses: {}, ...(follows === undefined ? {} : { follows: follows as string[] }) });
 
@@ -58,7 +59,7 @@ describe("the SDK's readers of the root use the one rule", () => {
         const d = design({ id: "b", follows: ["a"] }, { id: "a", follows: [] });
         expect(planProcessOrders(d)[0]!.nodeId).toBe("a");
         expect(rootAgreementOf(d.processDesign).id).toBe("a");
-        expect(instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }).follows).toEqual([]);
+        expect(instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }, NO_SPECS).follows).toEqual([]);
         expect(planSubOrderSellers({ hydratedProcessDesign: d, coSellerBindings: [] }).map((s) => s.node.nodeId)).toEqual(["b"]);
     });
 
@@ -68,14 +69,14 @@ describe("the SDK's readers of the root use the one rule", () => {
         // both refuse.
         const d = design({ id: "b", follows: ["a"] }, { id: "a", follows: ["ghost"] });
         expect(() => planSubOrderSellers({ hydratedProcessDesign: d, coSellerBindings: [] })).toThrow(/no root agreement/);
-        expect(() => instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER })).toThrow(/no root agreement/);
+        expect(() => instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }, NO_SPECS)).toThrow(/no root agreement/);
     });
 
     it("a design with two entries that follow nothing: the first is the root, and the second is planned as a sub-order", () => {
         const d = design({ id: "a", follows: [] }, { id: "b", follows: [] });
         expect(planProcessOrders(d)[0]!.nodeId).toBe("a");
         expect(rootAgreementOf(d.processDesign).id).toBe("a");
-        expect(instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }).follows).toEqual([]);
+        expect(instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }, NO_SPECS).follows).toEqual([]);
         expect(planSubOrderSellers({ hydratedProcessDesign: d, coSellerBindings: [] }).map((s) => s.node.nodeId)).toEqual(["b"]);
     });
 });

@@ -1164,9 +1164,9 @@ the seed derives every sibling's `b`. A zero seed makes no tree.
 any optional field among them; an object- or array-valued field goes out
 whole; a counter-signer whose tooling predates the tree
 refuses, or is refused by, a private clause's entry built after it, since the
-two hash it differently; a reader that rebuilds orders without specs
-(`reconstructOrdersFromProcessDesign` with no `specs`) cannot tell a private
-set and rebuilds no field tree.
+two hash it differently; a reader that rebuilds orders
+(`reconstructOrdersFromProcessDesign`) without the spec of a private clause
+cannot tell its set is private and rebuilds no field tree.
 
 *Tests*: `sdk/tests/privateFieldTree.test.ts` (the SDK against the frozen
 vectors that `sdk/tests/fieldTreeReference.ts`, a second implementation,

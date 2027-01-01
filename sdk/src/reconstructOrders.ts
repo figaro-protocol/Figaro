@@ -30,7 +30,6 @@ import {
     computeCheckoutHash,
     type Agreement,
     type AgreementProvenance,
-    type AgreementClause,
 } from "./agreement.js";
 import {
     buildCommitment,
@@ -91,23 +90,6 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
     });
 }
 
-/** Build an Agreement from a process design node's clause bag: each clause key → a
- *  clause, caller overrides merged in (`mergeOverrides`: a value for a clause
- *  the bag does not hold adds that clause, never drops). The key is the clause's identity, so
- *  the process design pinned WHICH clause it composed and no registry read is made. */
-export function agreementFromClauses(
-    clauses: Record<string, Record<string, unknown>>,
-    buyer: Address,
-    seller: Address,
-    overrides?: Record<string, Record<string, unknown>>,
-): Agreement {
-    const clauseEntries: AgreementClause[] = Object.entries(mergeOverrides(clauses, overrides)).map(([clauseKey, data]) => ({
-        clause: clauseKey as Hex,
-        data: { ...data },
-    }));
-    return { version: "a1", buyer, seller, clauses: clauseEntries };
-}
-
 // ── Layer 2: full realization ───────────────────────────────────────────────
 
 /** The caller's per-node inputs: who sells, what it pays, and how the node's
@@ -132,21 +114,13 @@ export interface ReconstructParams {
     core: Address;
     /** One spec per process design node id. */
     nodes: (planned: PlannedProcessOrder) => ReconstructNodeSpec;
-    /**
-     * When supplied, agreements build through the spec-default projection
-     * (`buildOrderAgreement` — checkout semantics: registry-declared defaults
-     * fill omitted fields, process-log clauses stay empty anchors).
-     * Without `specs`, the raw override-merge (`agreementFromClauses`)
-     * applies, which fills no default. Either way the token and
-     * the payment go into the commitment only, never into a clause. Only a
-     * spec says which committed sets are private, so without `specs` no
-     * entry is marked as a field tree (`withPrivateFieldTree`): an order
-     * with a private clause rebuilt that way has a root no order signed
-     * now carries, and the sign gate refuses it. Rebuild such an order with
-     * `specs`, or read the agreement its parties hold, whose entries carry
-     * their own marker.
-     */
-    specs?: SpecSource;
+    /** The clause specs the agreements are built against
+     *  (`buildOrderAgreement`): a field's declared default fills it where the
+     *  inputs leave it out, and a private committed set is marked as a field
+     *  tree. The token and the payment go into the commitment only, never into
+     *  a clause. A clause whose spec the source does not hold is carried as it
+     *  is, and the sign gate refuses the order. */
+    specs: SpecSource;
     /** Optional deterministic salt per node (testing). */
     salt?: (nodeId: string) => bigint | undefined;
     /** CHAIN-time deadline for every reconstructed commitment (maintainer
@@ -214,20 +188,12 @@ export async function reconstructOrdersFromProcessDesign(
         // Process-design-local parent ids → the REAL order hashes built for those
         // nodes, written into the agreement's topology leaf ([] on the root).
         const follows = realParents(node, realHash);
-        const clauses = node.clauses;
-        const built = params.specs
-            ? buildOrderAgreement(
-                  params.buyer,
-                  spec.seller,
-                  mergeOverrides(clauses, spec.overrides),
-                  params.specs,
-              ).agreement
-            : agreementFromClauses(
-                  clauses,
-                  params.buyer,
-                  spec.seller,
-                  spec.overrides,
-              );
+        const { agreement: built } = buildOrderAgreement(
+            params.buyer,
+            spec.seller,
+            mergeOverrides(node.clauses, spec.overrides),
+            params.specs,
+        );
         const agreement = fillWalkTopology(
             fillWalkProvenance(built, { agreementHash: node.agreementHash, processDesignHash }, node.nodeId),
             follows,
