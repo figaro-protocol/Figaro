@@ -7,8 +7,8 @@ import type { Unread } from "@figaro-protocol/sdk/derive";
  * page's own: an order's signatures, which the page checks and the PDF does
  * not carry. States what is missing and draws no conclusion about why.
  * Renders nothing when no part is missing. Another page that lists what its
- * figures did not read (the data explorer's wallet view) names its own
- * heading and test id.
+ * read lacks (the data explorer's wallet view, `/evidence-display`) names
+ * its own heading and test id.
  */
 export function UnreadParts({
     missing,

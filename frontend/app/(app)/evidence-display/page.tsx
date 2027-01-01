@@ -41,6 +41,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { pageRpcUrl } from "@/lib/shared/publicClient";
 import { hexEqual } from "@/lib/shared/evm";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { UnreadParts } from "@/app/(app)/audit/_components/UnreadParts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -189,25 +190,6 @@ function SummaryBar({ timeline }: { timeline: ProcessTimeline }) {
                 </div>
             ))}
         </div>
-    );
-}
-
-/** The parts the read lacks, each with the reason the reader gave, in the
- *  words the evidence file lists them in. Nothing for a whole read. */
-function UnreadParts({ missing }: { missing: ProcessTimeline["missing"] }) {
-    if (missing.length === 0) return null;
-    return (
-        <section className="mb-6 text-xs text-ink-body" data-testid="evidence-unread">
-            <h2 className="font-semibold text-ink-muted uppercase tracking-wide mb-1">What this read lacks</h2>
-            <ul className="space-y-1">
-                {missing.map((m, i) => (
-                    <li key={i}>
-                        {m.part}
-                        {m.orderHash && <span className="font-mono break-all"> {m.orderHash}</span>}: {m.reason}
-                    </li>
-                ))}
-            </ul>
-        </section>
     );
 }
 
@@ -377,7 +359,7 @@ function EvidenceDisplayContent() {
 
                 {/* Summary */}
                 <SummaryBar timeline={timeline} />
-                <UnreadParts missing={timeline.missing} />
+                <UnreadParts missing={timeline.missing} heading="What this read lacks" testId="evidence-unread" />
 
                 {/* Timeline */}
                 <div className="relative">
