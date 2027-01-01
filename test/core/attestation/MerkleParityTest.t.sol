@@ -5,6 +5,7 @@ import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
+import {IAttestationEvents} from "src/core/attestation/IAttestationEvents.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 import {TestConstants} from "test/helpers/TestConstants.sol";
 
@@ -69,7 +70,7 @@ contract MerkleParityTest is FigaroCoreFixture {
     ///      refused by name.
     function _coordinatorOpens(Placed memory p, bytes32 key, bytes32 dataHash, bytes32[] memory proof) internal {
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(p.orderHash, p.processId, seller1, key, 0, dataHash);
+        emit IAttestationEvents.Attestation(p.orderHash, p.processId, seller1, key, 0, dataHash);
         vm.prank(seller1);
         coordinator.attestAsSeller(p.c, key, 0, dataHash, proof, dataHash);
 

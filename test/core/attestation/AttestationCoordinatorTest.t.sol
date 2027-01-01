@@ -110,7 +110,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         // All six fields: the order and process the Core assigned, the seller
         // as attester, the clause, the stage and the content reference.
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(
+        emit IAttestationEvents.Attestation(
             orderHash, processId, seller1, EMISSIONS_CLAUSE, 2, keccak256(ipfsCidContent)
         );
         vm.prank(seller1);
@@ -129,7 +129,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         // from the clause data hash, so an event carrying the wrong one fails.
         bytes32 evidence = keccak256("the buyer's receipt");
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(orderHash, processId, buyer, LIFECYCLE_CLAUSE, 5, evidence);
+        emit IAttestationEvents.Attestation(orderHash, processId, buyer, LIFECYCLE_CLAUSE, 5, evidence);
         vm.prank(buyer);
         coordinator.attestAsBuyer(c, LIFECYCLE_CLAUSE, 5, EMPTY, _emptyProof(), evidence);
     }
@@ -177,7 +177,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         coordinator.attestAsSeller(rootC, LIFECYCLE_CLAUSE, 3, EMPTY, _emptyProof(), EMPTY);
 
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(subHash, processId, seller2, LIFECYCLE_CLAUSE, 3, EMPTY);
+        emit IAttestationEvents.Attestation(subHash, processId, seller2, LIFECYCLE_CLAUSE, 3, EMPTY);
         vm.prank(seller2);
         coordinator.attestAsSeller(subC, LIFECYCLE_CLAUSE, 3, EMPTY, _emptyProof(), EMPTY);
     }
@@ -360,7 +360,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         // ── The final Delivered attestation: the driver's order, the driver
         //    as attester, the lifecycle clause, stage 4, the proximity proof ──
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(driverHash, processId, seller2, LIFECYCLE_CLAUSE, 4, deliveryProofRef);
+        emit IAttestationEvents.Attestation(driverHash, processId, seller2, LIFECYCLE_CLAUSE, 4, deliveryProofRef);
         vm.prank(seller2);
         coordinator.attestAsSeller(driverC, LIFECYCLE_CLAUSE, 4, EMPTY, proofLifecycle, deliveryProofRef);
     }
@@ -409,7 +409,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         bytes memory content = "arbitrary-content-bytes";
 
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(orderHash, processId, seller1, LIFECYCLE_CLAUSE, 1, keccak256(content));
+        emit IAttestationEvents.Attestation(orderHash, processId, seller1, LIFECYCLE_CLAUSE, 1, keccak256(content));
         vm.prank(seller1);
         coordinator.attestAsSeller(c, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), keccak256(content));
     }
@@ -424,7 +424,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
             _commitRootSingle(1 ether, 4, LIFECYCLE_CLAUSE, "");
 
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(orderHash, processId, seller1, LIFECYCLE_CLAUSE, 1, keccak256(content));
+        emit IAttestationEvents.Attestation(orderHash, processId, seller1, LIFECYCLE_CLAUSE, 1, keccak256(content));
         vm.prank(seller1);
         coordinator.attestAsSeller(c, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), keccak256(content));
     }

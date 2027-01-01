@@ -730,7 +730,7 @@ contract CoreBatchEquivalenceTest is Test {
         if (sig == OrderEvents.ProcessResolved.selector) {
             return (true, E_PROCESS, abi.encode(_pid(t, l.topics[1]), l.topics[2], l.data));
         }
-        if (sig == AttestationCoordinator.Attestation.selector) {
+        if (sig == IAttestationEvents.Attestation.selector) {
             return (true, E_ATTESTATION, abi.encode(_oid(t, l.topics[1]), _pid(t, l.topics[2]), l.topics[3], l.data));
         }
         return (false, 0, "");

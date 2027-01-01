@@ -247,7 +247,7 @@ contract ResolutionWindowReadersTest is FigaroCoreFixture {
     /// Every attestation on an order is emitted before that order's
     /// `OrderResolved`; `ProcessResolved` is last.
     function _expectEventSequence(Vm.Log[] memory logs, bytes32[] memory h, bytes32 pid) internal view {
-        bytes32 attestation = AttestationCoordinator.Attestation.selector;
+        bytes32 attestation = IAttestationEvents.Attestation.selector;
         bytes32 orderResolved = OrderEvents.OrderResolved.selector;
         uint256[2] memory resolvedAt = [type(uint256).max, type(uint256).max];
         uint256[2] memory attestations;

@@ -23,7 +23,7 @@ export interface ProcessExchangeFigureProps extends BaseFigureProps {
  * locks twice the running total at its order, so a later seller locks more
  * (`_pullExact`, `src/core/kernel/FigaroCore.sol:154-155`); at the closing
  * each seller receives its bond and its payment, and the buyer its bonds less
- * the payments (`FigaroCore.sol:231-235`).
+ * the payments (`FigaroCore.sol:212-215`).
  */
 export function ProcessExchangeFigure({
     payments = [100n, 50n, 30n],

@@ -2,6 +2,7 @@
 pragma solidity 0.8.39;
 
 import "src/core/kernel/CommitmentTypes.sol";
+import "src/core/attestation/IAttestationEvents.sol";
 import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 
 /// @notice Minimal FigaroCore surface the coordinator reads.
@@ -68,30 +69,8 @@ interface IFigaroCore {
 ///      forums reject garbage). The `contentRef` recorded in the Attestation
 ///      event binds the off-chain content to its hash, exactly as the batched
 ///      path's `bytes32` convention does.
-contract AttestationCoordinator {
-    using CommitmentTypes for CommitmentTypes.Commitment;
-
+contract AttestationCoordinator is IAttestationEvents, OrderIds {
     IFigaroCore public immutable core;
-
-    // ── Events ──────────────────────────────────────────────────────
-
-    /// @notice A role-gated, merkle-checked attestation against a signed clause.
-    /// @dev `contentRef` is the caller-supplied `keccak256(content)` — content is
-    ///      bound to its hash, but the preimage lives off-chain, never in calldata.
-    /// @param orderHash  The order attested about.
-    /// @param processId  The process it belongs to.
-    /// @param attester   The order's seller or buyer, who attests.
-    /// @param clauseId   The key of the clause attested against.
-    /// @param stage      The clause's stage the attestation belongs to.
-    /// @param contentRef The fingerprint of the attestation's content.
-    event Attestation(
-        bytes32 indexed orderHash,
-        bytes32 indexed processId,
-        address indexed attester,
-        bytes32 clauseId,
-        uint8 stage,
-        bytes32 contentRef
-    );
 
     // ── Errors ──────────────────────────────────────────────────────
 
@@ -200,16 +179,16 @@ contract AttestationCoordinator {
         view
         returns (bytes32 orderHash, bytes32 processId)
     {
-        bytes32 structHash = c.hashStruct();
-        // The domain is read from the Core this contract was deployed against, so the
-        // id is the one that Core derived at commit; a sub-order names its process.
-        processId = c.processId == bytes32(0)
-            ? CommitmentTypes.rootProcessId(core.DOMAIN_SEPARATOR(), structHash)
-            : c.processId;
-        orderHash = CommitmentTypes.orderHashOf(processId, structHash);
+        (processId, orderHash) = _idsOf(c);
 
         uint8 status = core.orderStatus(orderHash);
         if (status == 0) revert UnknownOrder();
         if (status != 1) revert OrderAlreadyResolved();
+    }
+
+    /// @dev Read from the Core this contract was deployed against, so a root
+    ///      order's id is the one that Core derived at commit.
+    function _orderDomainSeparator() internal view override returns (bytes32) {
+        return core.DOMAIN_SEPARATOR();
     }
 }

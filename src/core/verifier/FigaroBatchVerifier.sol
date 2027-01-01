@@ -9,6 +9,7 @@ import "src/core/verifier/ISP1Verifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/kernel/ExactPull.sol";
 import "src/core/kernel/OrderEvents.sol";
+import "src/core/attestation/IAttestationEvents.sol";
 
 /// @title FigaroBatchVerifier — Resolves batched Figaro operations via SP1 proof
 /// @custom:security-contact figarosecurity@gmail.com
@@ -88,7 +89,7 @@ import "src/core/kernel/OrderEvents.sol";
 ///         that ran out of gas is a refusal like any other; no reading of
 ///         the gas left tells one from the other when the code runs a call
 ///         frame below the account, as a proxy's does.
-contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, OrderEvents {
+contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, OrderEvents, OrderIds, IAttestationEvents {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -151,7 +152,7 @@ contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, Ord
     // ── Events (protocol-compatible re-emissions) ─────────────────
 
     // The Core's own order and process events are `OrderEvents`, emitted here
-    // from the batch's stream.
+    // from the batch's stream; an attestation's is `IAttestationEvents`.
 
     /// @notice The batch's operation stream and the input its replay needs
     ///         beside it: the clock the guest checked deadlines against (the
@@ -171,23 +172,6 @@ contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, Ord
     /// @param positionCount The number of net positions it moved.
     event BatchSettled(
         uint64 indexed batchId, bytes32 indexed prevStateRoot, bytes32 indexed newStateRoot, uint256 positionCount
-    );
-
-    /// @dev WARNING: This event shares its topic hash with AttestationCoordinator.Attestation.
-    ///      Indexers MUST filter by contract address to distinguish batch from direct events.
-    /// @param orderHash  The order attested about.
-    /// @param processId  The process it belongs to.
-    /// @param attester   The order's seller or buyer, who attests.
-    /// @param clauseId   The key of the clause attested against.
-    /// @param stage      The clause's stage the attestation belongs to.
-    /// @param contentRef The fingerprint of the attestation's content.
-    event Attestation(
-        bytes32 indexed orderHash,
-        bytes32 indexed processId,
-        address indexed attester,
-        bytes32 clauseId,
-        uint8 stage,
-        bytes32 contentRef
     );
 
     // ── Errors ────────────────────────────────────────────────────
@@ -532,7 +516,9 @@ contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, Ord
                 // A cut entry is the decoder's refusal before its deadline is read.
                 if (p + COMMITMENT_BYTES + 2 * SIGNATURE_BYTES > n) revert MalformedOperationStream();
                 if (publish) {
-                    _emitCommitted(_readCommitment(s, p));
+                    CommitmentTypes.Commitment memory c = _readCommitment(s, p);
+                    (bytes32 processId, bytes32 orderHash) = _idsOf(c);
+                    _emitCommitted(orderHash, processId, c);
                 } else if (uint256(_wordAt(s, p + COMMITMENT_DEADLINE_OFFSET)) < block.timestamp) {
                     // `FigaroCore.commit`'s first gate, against this block:
                     // the guest checked the deadline against the proven
@@ -602,7 +588,7 @@ contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, Ord
     /// @dev A `0x05` entry from its role byte on: `role(1) commitment(252)
     ///      clauseId(32) stage(1) contentRef(32) len(2) authorization`. With
     ///      `publish` false the target's ids are derived under this contract's
-    ///      domain as `_emitCommitted` derives them, the attester is the
+    ///      domain by `_idsOf`, as a commit entry's are, the attester is the
     ///      role's party of the commitment (`0x00` its seller, `0x01` its
     ///      buyer; any other byte is malformed), and that account is asked
     ///      about the role's digest; the coordinator's `Attestation` is emitted
@@ -753,41 +739,19 @@ contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, Ord
         c.commitDeadline = uint256(_wordAt(s, p + COMMITMENT_DEADLINE_OFFSET));
     }
 
-    /// @dev The ids FigaroCore derives at commit, under this contract's domain:
-    ///      a root order's processId is its EIP-712 digest, an extension names
-    ///      its process; the orderHash is keccak256(processId ‖ structHash).
-    function _idsOf(CommitmentTypes.Commitment memory c) private view returns (bytes32 processId, bytes32 orderHash) {
-        bytes32 structHash = c.hashStruct();
-        processId =
-            c.processId == bytes32(0) ? CommitmentTypes.rootProcessId(_domainSeparatorV4(), structHash) : c.processId;
-        orderHash = CommitmentTypes.orderHashOf(processId, structHash);
-    }
-
-    /// @dev The two events in `FigaroCore.commit`'s order: `OrderCommitted`,
-    ///      then `OrderSeller`.
-    function _emitCommitted(CommitmentTypes.Commitment memory c) private {
-        (bytes32 processId, bytes32 orderHash) = _idsOf(c);
-        emit OrderCommitted(
-            orderHash,
-            processId,
-            c.buyer,
-            c.seller,
-            c.token,
-            c.payment,
-            c.runningTotal,
-            c.checkoutHash,
-            c.salt,
-            c.commitDeadline
-        );
-        emit OrderSeller(orderHash, c.seller);
+    /// @dev This contract's own domain, the one a batch's orders were signed under.
+    function _orderDomainSeparator() internal view override returns (bytes32) {
+        return _domainSeparatorV4();
     }
 
     /// @dev The payouts FigaroCore.resolveProcess computes: the seller its bond
     ///      and payment (2G + P), the buyer its bond less the payment (P).
     function _emitResolved(bytes32 processId, CommitmentTypes.Commitment memory c) private {
         bytes32 orderHash = CommitmentTypes.orderHashOf(processId, c.hashStruct());
-        emit OrderResolved(orderHash, processId, c.runningTotal * 2 + c.payment, c.payment);
+        (uint256 sellerPayout, uint256 buyerPayout) = CommitmentTypes.payoutsOf(c.payment, c.runningTotal);
+        emit OrderResolved(orderHash, processId, sellerPayout, buyerPayout);
     }
+
     // ── Event re-emission ─────────────────────────────────────────
 
     function _emitAttestations(AttestationData[] calldata attestations) internal {

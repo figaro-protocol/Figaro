@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
+import {IAttestationEvents} from "src/core/attestation/IAttestationEvents.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 import {TestConstants} from "test/helpers/TestConstants.sol";
@@ -130,7 +131,7 @@ contract TopologyLeafNeverOpensTest is FigaroCoreFixture {
     /// known and open, and the proof is the tree's.
     function test_theClauseLeafOfTheSameOrderOpensInTheCoordinator() public {
         vm.expectEmit(true, true, true, true, address(coordinator));
-        emit AttestationCoordinator.Attestation(orderHash, processId, buyer, CLAUSE_KEY, 0, bytes32(0));
+        emit IAttestationEvents.Attestation(orderHash, processId, buyer, CLAUSE_KEY, 0, bytes32(0));
         vm.prank(buyer);
         coordinator.attestAsBuyer(order, CLAUSE_KEY, 0, keccak256(CLAUSE_DATA), clauseProof, bytes32(0));
     }

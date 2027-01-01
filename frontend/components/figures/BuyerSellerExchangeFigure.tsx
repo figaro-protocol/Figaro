@@ -40,7 +40,7 @@ export function paymentWavePath(xFrom: number, xTo: number, y: number): string {
  * locks twice the payment and each seller twice the running total
  * (`_pullExact`, `src/core/kernel/FigaroCore.sol:154-155`); at the closing
  * the seller receives its bond and the payment, and the buyer its bond less
- * the payment (`FigaroCore.sol:231-235`). One order is drawn, so its running
+ * the payment (`FigaroCore.sol:212-215`). One order is drawn, so its running
  * total is its payment.
  *
  * In the `open` state no lower branch is drawn and no payment passes: no

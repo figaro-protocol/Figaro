@@ -6,7 +6,7 @@ import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/Messa
 /// @title CommitmentTypes — Enforcement-only commitment struct
 /// @notice Defines the typed-data structure that both parties sign off-chain,
 ///         the ids an order and its process are known by (`rootProcessId`,
-///         `orderHashOf`), and the agreement format's one merkle leaf (`clauseLeaf`).
+///         `orderHashOf`), an order's payouts and the agreement format's one merkle leaf (`clauseLeaf`).
 ///         Fixed-size struct with 9 fields. No dynamic arrays.
 library CommitmentTypes {
     /// @notice Parameters both parties agree to off-chain.
@@ -85,5 +85,43 @@ library CommitmentTypes {
     /// @param structHash The commitment's `hashStruct`.
     function orderHashOf(bytes32 processId, bytes32 structHash) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(processId, structHash));
+    }
+
+    /// @notice What one order pays out at resolution. Checked arithmetic: it
+    ///         reverts where the seller's payout passes the largest uint256.
+    /// @param payment      The order's payment.
+    /// @param runningTotal The process's running total through the order.
+    /// @return sellerPayout The seller's bond and the payment: `runningTotal * 2 + payment`.
+    /// @return buyerPayout  The buyer's bond less the payment: `payment`.
+    function payoutsOf(uint256 payment, uint256 runningTotal)
+        internal
+        pure
+        returns (uint256 sellerPayout, uint256 buyerPayout)
+    {
+        sellerPayout = runningTotal * 2 + payment;
+        buyerPayout = payment;
+    }
+}
+
+/// @title OrderIds — the ids of an order, from its commitment
+/// @custom:security-contact figarosecurity@gmail.com
+/// @notice The one derivation of both ids from a commitment alone.
+///         `AttestationCoordinator` and `FigaroBatchVerifier` inherit it, and each
+///         names the domain its orders were signed under. `FigaroCore.commit` holds
+///         the digest already, from checking the signatures, and takes the ids from
+///         it. No state, no external function.
+abstract contract OrderIds {
+    /// @dev The EIP-712 domain the orders were signed under.
+    function _orderDomainSeparator() internal view virtual returns (bytes32);
+
+    /// @dev The ids FigaroCore derives at commit: a root order's processId is its
+    ///      EIP-712 digest, a sub-order names its process. The domain is read for
+    ///      a root order alone.
+    function _idsOf(CommitmentTypes.Commitment memory c) internal view returns (bytes32 processId, bytes32 orderHash) {
+        bytes32 structHash = CommitmentTypes.hashStruct(c);
+        processId = c.processId == bytes32(0)
+            ? CommitmentTypes.rootProcessId(_orderDomainSeparator(), structHash)
+            : c.processId;
+        orderHash = CommitmentTypes.orderHashOf(processId, structHash);
     }
 }
