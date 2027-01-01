@@ -107,7 +107,7 @@ import {
     type Commitment,
     type PresentationAttachment,
 } from "@figaro-protocol/sdk";
-import { decodeContentFromSpec, parsePresentation } from "@figaro-protocol/sdk/clauses";
+import { decodeContentFromSpec, isStageNumber, parsePresentation } from "@figaro-protocol/sdk/clauses";
 import { isCanonicalPublicKey, isSealingKeyPair } from "@figaro-protocol/sdk/handoff";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import {
@@ -118,7 +118,7 @@ import {
     type IpfsService,
 } from "@/lib/shared/ipfsService";
 import { attestationContentFields, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
-import { hexEqual, isBytes32Hex, isEmptyHex, isBytesHex, isUint8Stage } from "@/lib/shared/evm";
+import { hexEqual, isBytes32Hex, isEmptyHex, isBytesHex } from "@/lib/shared/evm";
 import { listStorageKeys, readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { forgetHolderEntries, holderPrefix, usableHolder, type WitnessHolder, EXPORTED_BY_ANOTHER_HOLDER, NOT_A_FILINGS_EXPORT, isSameHolder } from "@/lib/shared/holderStorage";
 import {
@@ -540,7 +540,7 @@ function checkedPresentationContent(stored: unknown): Record<string, string> | n
 
 function validPresentationPlace(place: { orderHash: unknown; clause: unknown; stage: unknown }): boolean {
     return isBytes32Hex(place.orderHash) && isBytes32Hex(place.clause)
-        && isUint8Stage(place.stage);
+        && isStageNumber(place.stage);
 }
 
 /**
@@ -866,7 +866,7 @@ export function importKeptWitnessContent(
     for (const raw of file.entries) {
         const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
         const stage = e.stage;
-        if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isUint8Stage(stage)) continue;
+        if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isStageNumber(stage)) continue;
         const place = { orderHash: e.orderHash as Hex, clauseId: e.clauseId as Hex, stage, contentRef: e.contentRef as string };
         const checked = checkedEntry({ content: e.content, received: e.received }, place.contentRef);
         if (!checked) continue;

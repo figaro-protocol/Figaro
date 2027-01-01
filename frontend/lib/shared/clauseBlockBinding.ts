@@ -41,8 +41,7 @@
  */
 
 import { isPlainRecord, parseFieldNameMark, parseHeldValuesHint, readBlockHints, type HeldValuesHint, type ProjectionHints } from "@figaro-protocol/sdk";
-import { parseEachFieldSpec, type SpecParseError, type FieldSpec } from "@figaro-protocol/sdk/clauses";
-import { isUint8Stage } from "@/lib/shared/evm";
+import { isStageNumber, parseEachFieldSpec, type SpecParseError, type FieldSpec } from "@figaro-protocol/sdk/clauses";
 
 /** The `design` section — read by the designer's canvas and drawer. The
  *  article, the scope and the designer's fills are the SDK's reading
@@ -373,7 +372,7 @@ function parsePresentation(
             const digest = raw.runtime.contentDigest;
             const field = isObject(digest) ? parseFieldNameMark({ field: digest.field }, ["field"], []) : null;
             const stage = isObject(digest) ? digest.stage : undefined;
-            if (field === null || !isUint8Stage(stage)) {
+            if (field === null || !isStageNumber(stage)) {
                 errors.push({ path: `${path}.runtime.contentDigest`, message: "contentDigest must name its stage (an integer 0..255) and its field (a non-empty string)" });
                 return null;
             }

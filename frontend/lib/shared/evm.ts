@@ -2,11 +2,11 @@ import { bytesToHex, getAddress, zeroAddress, type Address } from "viem";
 
 /** The zero address: viem's, under the name this site reads it by. */
 export const ZERO_ADDRESS: Address = zeroAddress;
-// The bytes32 sentinels, the shape predicates and case-insensitive hex
-// equality (a missing value equals nothing) — single home is the SDK;
+// The bytes32 sentinels, the shape predicates, a log's place on the chain and
+// case-insensitive hex equality (a missing value equals nothing) — single home is the SDK;
 // re-exported here so frontend call sites keep one import path.
 import { hexEqual, isAddressHex } from "@figaro-protocol/sdk";
-export { ZERO_BYTES32, ZERO_PROCESS_ID, isBytes32Hex, isBytesHex } from "@figaro-protocol/sdk";
+export { ZERO_BYTES32, ZERO_PROCESS_ID, isBytes32Hex, isBytesHex, logPlace } from "@figaro-protocol/sdk";
 export { hexEqual };
 
 /** The items whose address none before them has, letter case ignored, in order. */
@@ -50,17 +50,6 @@ export function isValidAddress(addr: string): addr is `0x${string}` {
 /** A deployment record's field as an address: `""` where the record has none. */
 export function recordAddress(value: string | undefined): `0x${string}` {
     return (value || "") as `0x${string}`;
-}
-
-/** True for a whole number a `uint8` holds, the type of an attestation's stage. */
-export function isUint8Stage(n: unknown): n is number {
-    return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 255;
-}
-
-/** A log's place on the chain: its block, its transaction and its index there,
- *  the key two readings of one log are deduplicated by. */
-export function logPlace(log: { blockNumber?: unknown; transactionHash?: unknown; logIndex?: unknown }): string {
-    return `${log.blockNumber}:${log.transactionHash}:${log.logIndex}`;
 }
 
 /** `addr` when it is a well-formed address, else null: an absent or malformed

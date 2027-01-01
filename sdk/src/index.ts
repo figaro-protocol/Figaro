@@ -139,6 +139,7 @@ export {
 export {
     checkEndpointLogAgreement,
     fetchEndpointLogAgreement,
+    logPlace,
 } from "./logAgreement.js";
 export type {
     EndpointLogSet,
