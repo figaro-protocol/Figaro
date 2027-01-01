@@ -53,6 +53,16 @@ describe("AuditBundlePdf — the hash appendix page", () => {
         for (const anchor of bundle.hashAppendix.anchors) expect(printed).toContain(anchor.hash);
     });
 
+    // A line of the page holds no more than about a hundred characters, and a
+    // word is never hyphenated, so a longer word would run past the margin.
+    it("writes the orders a topology leaf follows as words a line can hold", () => {
+        const follows: `0x${string}`[] = [`0x${"1b".repeat(32)}`, `0x${"2c".repeat(32)}`];
+        const { anchors } = buildAuditBundle(ORDER, { ...AGREEMENT, follows }, []).hashAppendix;
+        const words = anchors.flatMap((anchor) => anchor.sourceLocation.split(" "));
+        expect(words.filter((word) => word.length > 100)).toEqual([]);
+        expect(words.join(" ")).toContain(follows[1]);
+    });
+
     it("draws the page \"What this evidence file does not contain\" with each missing part and its reason", () => {
         const { container } = render(
             <AuditBundlePdf data={{
