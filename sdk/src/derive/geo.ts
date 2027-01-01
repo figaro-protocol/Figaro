@@ -71,6 +71,9 @@ export function isGeohash(value: string): boolean {
     return value.length > 0 && [...value].every((char) => BASE32.includes(char));
 }
 
+/** The cell a geohash of no characters names: the whole world. */
+const WORLD_BOUNDS = { minLat: -90, maxLat: 90, minLng: -180, maxLng: 180 };
+
 /**
  * Encode a lat/lng to a geohash of the given precision — the standard base32
  * interleaved encoding (the inverse of `decodeGeohash`).
@@ -82,10 +85,7 @@ export function encodeGeohash(lat: number, lng: number, precision: number = 6): 
     let bit = 0;
     let evenBit = true;
     let hash = "";
-    let minLat = -90,
-        maxLat = 90,
-        minLng = -180,
-        maxLng = 180;
+    let { minLat, maxLat, minLng, maxLng } = WORLD_BOUNDS;
 
     while (hash.length < precision) {
         if (evenBit) {
@@ -131,10 +131,7 @@ export function encodeGeohash(lat: number, lng: number, precision: number = 6): 
 export function decodeGeohash(geohash: string): { lat: number; lng: number } {
     if (!geohash) throw new Error("decodeGeohash: empty geohash");
     let evenBit = true;
-    let minLat = -90,
-        maxLat = 90,
-        minLng = -180,
-        maxLng = 180;
+    let { minLat, maxLat, minLng, maxLng } = WORLD_BOUNDS;
     for (const char of geohash.toLowerCase()) {
         const idx = BASE32.indexOf(char);
         if (idx === -1) throw new Error(`decodeGeohash: invalid geohash character "${char}"`);

@@ -26,7 +26,7 @@ import type { Hex, Address } from "../types.js";
 import { ERC20_ABI } from "../outside/abis.js";
 import { forEachConcurrently } from "../boundedConcurrency.js";
 import { readSwapCoordinatorContracts } from "../swapFunding.js";
-import type { VenueEvent, SwapLeg } from "./composition.js";
+import { addressKey, type VenueEvent, type SwapLeg } from "./composition.js";
 
 /** A swap leg with the party whose bond it funded. Assignable to `SwapLeg`,
  *  so the legs feed `projectValueFlow` as they are. */
@@ -50,11 +50,6 @@ interface Transfer {
     from: Address;
     to: Address;
     value: bigint;
-}
-
-/** Case-insensitive address key (addresses arrive checksummed or not). */
-function key(address: string): string {
-    return address.toLowerCase();
 }
 
 function decodeTransfer(log: ReceiptLogInput): Transfer | null {
@@ -89,9 +84,9 @@ export function readFundingLegs(
     commitment: { buyer: Address; seller: Address; token: Address },
     coordinator: Address,
 ): VenueEvent<FundingLeg>[] {
-    const parties = new Set([key(commitment.buyer), key(commitment.seller)]);
-    const bondToken = key(commitment.token);
-    const hub = key(coordinator);
+    const parties = new Set([addressKey(commitment.buyer), addressKey(commitment.seller)]);
+    const bondToken = addressKey(commitment.token);
+    const hub = addressKey(coordinator);
 
     type Open = {
         party: string;
@@ -129,9 +124,9 @@ export function readFundingLegs(
     for (const log of logs) {
         const t = decodeTransfer(log);
         if (!t) continue;
-        const token = key(t.token);
-        const from = key(t.from);
-        const to = key(t.to);
+        const token = addressKey(t.token);
+        const from = addressKey(t.from);
+        const to = addressKey(t.to);
 
         // The input: a party's own token, not the denomination, into the
         // coordinator. It opens the party's leg.
@@ -139,7 +134,7 @@ export function readFundingLegs(
             close();
             open = {
                 party: from,
-                partyAddress: key(commitment.buyer) === from ? commitment.buyer : commitment.seller,
+                partyAddress: addressKey(commitment.buyer) === from ? commitment.buyer : commitment.seller,
                 tokenIn: t.token,
                 pulled: t.value,
                 unspent: 0n,
@@ -153,7 +148,7 @@ export function readFundingLegs(
         }
         const leg: Open | null = open;
         if (!leg || from !== hub) continue;
-        const sameToken = token === key(leg.tokenIn);
+        const sameToken = token === addressKey(leg.tokenIn);
         if (to === leg.party && token === bondToken && leg.amountOut === null) {
             // The output: the denomination, forwarded to the party.
             leg.tokenOut = t.token;
@@ -199,6 +194,23 @@ function ordersByTransaction<C extends FundedCommit>(orderCommitted: readonly C[
     return ordersByTx;
 }
 
+/** The logs of a commit transaction's receipt, or null when it cannot be read. */
+async function receiptLogs(client: ReceiptReader, tx: string): Promise<readonly ReceiptLogInput[] | null> {
+    try {
+        return (await client.getTransactionReceipt({ hash: tx as Hex })).logs;
+    } catch {
+        return null;
+    }
+}
+
+/** The cache a reading carries its legs in, and how many receipts it reads at a time. */
+function readingOf(params: { cache?: Map<string, VenueEvent<FundingLeg>[]>; concurrency?: number }) {
+    return {
+        cache: params.cache ?? new Map<string, VenueEvent<FundingLeg>[]>(),
+        concurrency: Math.max(1, params.concurrency ?? 8),
+    };
+}
+
 /**
  * The funding legs of every commit transaction the given `OrderCommitted`
  * events came from: each transaction's receipt read once, each of its orders
@@ -218,17 +230,14 @@ export async function readCommitFundingLegs(params: {
 }): Promise<{ legs: VenueEvent<FundingLeg>[]; unreadReceipts: number }> {
     const { client, orderCommitted, coordinator } = params;
     if (!coordinator) return { legs: [], unreadReceipts: 0 };
-    const cache = params.cache ?? new Map<string, VenueEvent<FundingLeg>[]>();
-    const concurrency = Math.max(1, params.concurrency ?? 8);
+    const { cache, concurrency } = readingOf(params);
     const ordersByTx = ordersByTransaction(orderCommitted);
     const txs = [...ordersByTx.keys()];
     let unreadReceipts = 0;
     await forEachConcurrently(txs, concurrency, async (tx) => {
         if (cache.has(tx)) return;
-        let logs: readonly ReceiptLogInput[];
-        try {
-            logs = (await client.getTransactionReceipt({ hash: tx as Hex })).logs;
-        } catch {
+        const logs = await receiptLogs(client, tx);
+        if (logs === null) {
             unreadReceipts += 1;
             return;
         }
@@ -236,7 +245,7 @@ export async function readCommitFundingLegs(params: {
         const txLegs: VenueEvent<FundingLeg>[] = [];
         for (const order of ordersByTx.get(tx) ?? []) {
             for (const leg of readFundingLegs(logs, order, coordinator)) {
-                const legKey = `${key(leg.payload.party)}|${key(leg.payload.tokenIn)}`;
+                const legKey = `${addressKey(leg.payload.party)}|${addressKey(leg.payload.tokenIn)}`;
                 if (seen.has(legKey)) continue;
                 seen.add(legKey);
                 txLegs.push(leg);
@@ -263,11 +272,11 @@ function candidateCoordinators(
     for (const log of logs) {
         const transfer = decodeTransfer(log);
         if (!transfer) continue;
-        const to = key(transfer.to);
+        const to = addressKey(transfer.to);
         if (emitters.has(to)) continue;
-        const from = key(transfer.from);
+        const from = addressKey(transfer.from);
         const fromAParty = orders.some((o) =>
-            (key(o.buyer) === from || key(o.seller) === from) && key(o.token) !== key(transfer.token));
+            (addressKey(o.buyer) === from || addressKey(o.seller) === from) && addressKey(o.token) !== addressKey(transfer.token));
         if (fromAParty) candidates.add(to);
     }
     return candidates;
@@ -305,9 +314,8 @@ export async function discoverCommitFundingLegs(params: {
     concurrency?: number;
 }): Promise<{ legs: VenueEvent<FundingLeg>[]; unreadReceipts: number; unreadTransactions: number }> {
     const { client, orderCommitted } = params;
-    const cache = params.cache ?? new Map<string, VenueEvent<FundingLeg>[]>();
-    const concurrency = Math.max(1, params.concurrency ?? 8);
-    const emitters = new Set(params.emitters.filter((e): e is string => !!e).map(key));
+    const { cache, concurrency } = readingOf(params);
+    const emitters = new Set(params.emitters.filter((e): e is string => !!e).map(addressKey));
     const ordersByTx = ordersByTransaction(orderCommitted);
     const txs = [...ordersByTx.keys()];
 
@@ -316,11 +324,9 @@ export async function discoverCommitFundingLegs(params: {
     const txsByCandidate = new Map<string, string[]>();
     let unreadReceipts = 0;
     await forEachConcurrently(txs.filter((tx) => !cache.has(tx)), concurrency, async (tx) => {
-        try {
-            receipts.set(tx, (await client.getTransactionReceipt({ hash: tx as Hex })).logs);
-        } catch {
-            unreadReceipts += 1;
-        }
+        const logs = await receiptLogs(client, tx);
+        if (logs === null) unreadReceipts += 1;
+        else receipts.set(tx, logs);
     });
     for (const [tx, logs] of receipts) {
         for (const candidate of candidateCoordinators(logs, ordersByTx.get(tx) ?? [], emitters)) {
