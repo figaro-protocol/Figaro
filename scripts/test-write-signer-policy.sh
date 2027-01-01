@@ -27,8 +27,8 @@ p="$tmp/signer-policy.11155111.json"
 # 1. A record with no endpoint: the policy carries the published policy's.
 (unset POLICY_RPC_URL; RPC_URL=https://provider.invalid/KEY write_signer_policy "$tmp/11155111.json") > "$tmp/out" 2>&1 || { cat "$tmp/out"; echo "FAIL: the policy was not written"; exit 1; }
 [ -f "$p" ] || { echo "FAIL: no $p"; exit 1; }
-node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" --check "$p" "$tmp/11155111.json" 2> "$tmp/err" > /dev/null || { echo "FAIL: the written policy fails its check"; exit 1; }
-[ ! -s "$tmp/err" ] || { cat "$tmp/err"; echo "FAIL: the generator writes a warning into a deployment's output"; exit 1; }
+node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" --check "$p" "$tmp/11155111.json" > /dev/null || { echo "FAIL: the written policy fails its check"; exit 1; }
+grep -qi "warning" "$tmp/out" && { cat "$tmp/out"; echo "FAIL: the generator prints a warning into a deployment's output"; exit 1; }
 grep -q "provider.invalid" "$p" && { echo "FAIL: the deploy's RPC_URL entered the policy"; exit 1; }
 [ "$(jq -r .rpcUrl "$p")" = "$(jq -r .rpcUrl "$published")" ] || { echo "FAIL: rpcUrl is not the published policy's"; exit 1; }
 [ "$(jq -c '{token,ceilings}' "$p")" = "$(jq -c '{token,ceilings}' "$published")" ] || { echo "FAIL: token or ceilings not carried from the published policy"; exit 1; }
