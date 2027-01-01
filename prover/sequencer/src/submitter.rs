@@ -203,12 +203,16 @@ pub fn commit_funded(balance: U256, allowance: U256, need: U256) -> bool {
 }
 
 /// Whether a funding drop is the conservative no-read kind rather than a
-/// verified shortfall. Bound to the "funding unverifiable" reason
-/// [`allocate_funding`] writes — the revert arm must not log a wallet whose
+/// verified shortfall, read from the reason [`allocate_funding`] writes
+/// ([`FUNDING_UNREAD`]) — the revert arm must not log a wallet whose
 /// balance merely could not be read as a revoker.
 pub fn is_unverifiable_drop(reason: &str) -> bool {
-    reason.starts_with("funding unverifiable")
+    reason.starts_with(FUNDING_UNREAD)
 }
+
+/// The prefix of a drop whose party's balance and allowance could not be
+/// read: a read failure, never a verdict.
+pub const FUNDING_UNREAD: &str = "funding unverifiable";
 
 /// The two bonds a commit pulls: the buyer's 2 × payment, the seller's
 /// 2 × the running total at its order — the proof program's own arithmetic
@@ -340,7 +344,7 @@ pub fn allocate_funding(
         let mut totals: Vec<(Address, U256)> = Vec::with_capacity(2);
         for (label, who, bond) in &need {
             let Some(&(balance, allowance)) = funds.get(&(c.token, *who)) else {
-                verdict = Err((format!("funding unverifiable, dropped conservatively: {label} {who}'s balance and allowance could not be read"), *who));
+                verdict = Err((format!("{FUNDING_UNREAD}, dropped conservatively: {label} {who}'s balance and allowance could not be read"), *who));
                 break;
             };
             let before = committed.get(&(c.token, *who)).copied().unwrap_or_default();
@@ -883,11 +887,16 @@ pub async fn submit_batch(
         message,
         deterministic: false,
     };
+    let deterministic = |message: String| SettleError {
+        message,
+        deterministic: true,
+    };
     // The same bytes fail the same way: a plan that cannot be read is a
     // deterministic refusal, never re-proved as transient trouble.
-    let planned = planned_settle_gas(result).map_err(|e| SettleError {
-        message: format!("tx submission refused: the batch's plan could not be read: {e}"),
-        deterministic: true,
+    let planned = planned_settle_gas(result).map_err(|e| {
+        deterministic(format!(
+            "tx submission refused: the batch's plan could not be read: {e}"
+        ))
     })?;
     let gate = payments.map(|(gate, _)| gate);
     let (mut charges, base_fee) = match payments {
@@ -947,10 +956,7 @@ pub async fn submit_batch(
             result.positions.len()
         );
         eprintln!("SUBMIT_ERROR: {msg}");
-        return Err(SettleError {
-            message: msg,
-            deterministic: true,
-        });
+        return Err(deterministic(msg));
     }
     if !charges.is_empty() {
         let share = (estimate / charges.len() as u64).min(crate::gas::ORDER_GAS_SHARE_MAX);
@@ -984,10 +990,7 @@ pub async fn submit_batch(
     if !receipt.status() {
         let msg = format!("settleBatch mined but REVERTED: {tx_hash:?}");
         eprintln!("REVERT_ERROR: {msg}");
-        return Err(SettleError {
-            message: msg,
-            deterministic: true,
-        });
+        return Err(deterministic(msg));
     }
     info!(?tx_hash, "settleBatch confirmed");
 
@@ -1074,21 +1077,28 @@ pub async fn read_block_gas_limit(rpc_url: &str) -> Result<u64, String> {
     Ok(latest_header(rpc_url).await?.gas_limit)
 }
 
+/// The batch verifier at `verifier_address`, over a read-only provider of the
+/// relay's RPC.
+fn verifier_at(
+    rpc_url: &str,
+    verifier_address: Address,
+) -> Result<IFigaroBatchVerifier::IFigaroBatchVerifierInstance<impl Provider + Clone>, String> {
+    Ok(IFigaroBatchVerifier::new(
+        verifier_address,
+        read_provider(rpc_url)?,
+    ))
+}
+
 /// Read the current on-chain state root.
 pub async fn read_state_root(
     rpc_url: &str,
     verifier_address: Address,
 ) -> Result<alloy::primitives::B256, String> {
-    let provider = read_provider(rpc_url)?;
-
-    let contract = IFigaroBatchVerifier::new(verifier_address, &provider);
-    let root = contract
+    verifier_at(rpc_url, verifier_address)?
         .stateRoot()
         .call()
         .await
-        .map_err(|e| crate::api::call_failed("stateRoot()", &e))?;
-
-    Ok(root)
+        .map_err(|e| crate::api::call_failed("stateRoot()", &e))
 }
 
 /// The guest fingerprint the deployed verifier pins — `programVKey`, an
@@ -1099,9 +1109,7 @@ pub async fn read_program_vkey(
     rpc_url: &str,
     verifier_address: Address,
 ) -> Result<alloy::primitives::B256, String> {
-    let provider = read_provider(rpc_url)?;
-    let contract = IFigaroBatchVerifier::new(verifier_address, &provider);
-    contract
+    verifier_at(rpc_url, verifier_address)?
         .programVKey()
         .call()
         .await
@@ -1292,11 +1300,7 @@ mod tests {
         assert_eq!(valid.len(), 1, "the resolve passes");
         assert!(unfunded.is_empty(), "no shortfall was verified");
         assert_eq!(dropped.len(), 1, "the commit is dropped");
-        assert!(
-            dropped[0].1.contains("funding unverifiable"),
-            "{}",
-            dropped[0].1
-        );
+        assert!(is_unverifiable_drop(&dropped[0].1), "{}", dropped[0].1);
         let KernelOp::Commit { commitment, .. } = &dropped[0].0.op else {
             panic!("the dropped op is the commit");
         };
