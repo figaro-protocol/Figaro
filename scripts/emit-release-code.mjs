@@ -47,6 +47,7 @@ import { maskImmutables, splitMetadata } from "../sdk/src/releaseCode.ts";
 import { artifactFiles, CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { isLowerBytes32Hex } from "./same-hex.mjs";
+import { selfTestCases } from "./self-test-cases.mjs";
 
 /** AST id → { name, declaredIn, source } for every variable any artifact's AST
  *  declares. One id that two artifacts declare differently is a refusal: the
@@ -213,8 +214,8 @@ function fixtureArtifact() {
 }
 
 function selfTest() {
-    const cases = [];
-    const check = (label, cond) => cases.push({ label, cond: Boolean(cond) });
+    const cases = selfTestCases("emit-release-code");
+    const check = cases.check;
     const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
     // A revision that does not hold is refused before any artifact is read.
@@ -279,10 +280,7 @@ function selfTest() {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 
-    for (const c of cases) console.log(`[emit-release-code] self-test: ${c.label} — ${c.cond ? "ok" : "FAIL"}`);
-    const failed = cases.filter((c) => !c.cond).length;
-    console.log(failed ? `[emit-release-code] self-test: ${failed} of ${cases.length} cases failed` : `[emit-release-code] self-test: ${cases.length} cases hold`);
-    return failed ? 1 : 0;
+    return cases.finish();
 }
 
 // ── Main ───────────────────────────────────────────────────────────────────
