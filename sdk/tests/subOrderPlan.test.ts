@@ -234,6 +234,13 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
         expect(p.item?.id).toBe("kit-fastening");
         expect(p.payment).toBe(600000000000000000n);
     });
+
+    it("an item of null names none: the first available item is priced, and a seller with no item is told so", () => {
+        const args = payArgs(planned("B").node, SWIFT, twoItemCatalogs);
+        expect(resolveSubOrderPricing({ ...args, itemId: null })).toStrictEqual(resolveSubOrderPricing(args));
+        const empty = payArgs(planned("B").node, SWIFT, [{ address: SWIFT, items: [] }]);
+        expect(resolveSubOrderPricing({ ...empty, itemId: null }).issue).toBe("no-item");
+    });
 });
 
 describe("resolveSubOrderPricing — fixed items", () => {

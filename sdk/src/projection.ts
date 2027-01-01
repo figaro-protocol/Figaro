@@ -1837,11 +1837,18 @@ export function composeOrderAgreement(args: {
 const EDITORIAL_WORDS = ["name", "summary", "description"] as const;
 const EDITORIAL_FIELDS = [...EDITORIAL_WORDS, "imageURI", "imageAlt"] as const;
 
-/** Those of `fields` that `doc` holds: by default each one that is not undefined. */
+/** Whether a party gave a value. In the checkout plan and in an authored
+ *  document a null means "not given", the same as a missing value: it is
+ *  never written, and it never stands in for a value. */
+export function isGiven<T>(value: T): value is NonNullable<T> {
+    return value !== undefined && value !== null;
+}
+
+/** Those of `fields` that `doc` holds: by default each one that is given (`isGiven`). */
 function heldText<K extends string>(
     doc: { readonly [F in K]?: string },
     fields: readonly K[],
-    held: (text: string | undefined) => boolean = (text) => text !== undefined,
+    held: (text: string | undefined) => boolean = isGiven,
 ): { [F in K]?: string } {
     return Object.fromEntries(fields.filter((f) => held(doc[f])).map((f) => [f, doc[f]])) as { [F in K]?: string };
 }
@@ -2029,8 +2036,8 @@ export function composeAuthoredProcessDesign(
     });
     const processDesign: ProcessDesign = {
         ...heldText(doc, EDITORIAL_FIELDS),
-        ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
-        ...(doc.processDesignClauses !== undefined ? { processDesignClauses: composeProcessDesignClauses(doc.processDesignClauses, specs) } : {}),
+        ...(isGiven(doc.faq) ? { faq: doc.faq } : {}),
+        ...(isGiven(doc.processDesignClauses) ? { processDesignClauses: composeProcessDesignClauses(doc.processDesignClauses, specs) } : {}),
         agreements: entries,
     };
     assertClauseKeysAtOneLevel({ processDesign, agreements });
