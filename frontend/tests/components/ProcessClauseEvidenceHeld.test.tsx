@@ -21,7 +21,8 @@ const { rows, agreementReads } = vi.hoisted(() => ({ rows: [] as unknown[], agre
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/lib/core/witnessContent", () => ({
+vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
+    encodedSetPrivacy: (await importOriginal<typeof import("@/lib/core/witnessContent")>()).encodedSetPrivacy,
     resolveHeldWitnessContent: async () => null,
     readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement,
     // This device holds the content of one attestation only.

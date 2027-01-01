@@ -18,6 +18,9 @@
 
 import type { Order } from "@/lib/core/store";
 
+/** The heading over the parts an evidence file lacks, in the PDF and on the audit page. */
+export const MISSING_PARTS_HEADING = "What this evidence file does not contain";
+
 export interface ExtractedDocument {
     /** Display title at the top of the rendered clause. */
     title: string;

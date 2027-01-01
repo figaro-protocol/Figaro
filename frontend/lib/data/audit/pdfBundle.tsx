@@ -34,6 +34,7 @@ import {
 } from "@react-pdf/renderer";
 import { tokenFigure } from "@/lib/shared/utils";
 import type { AuditBundle } from "./auditBundle";
+import { MISSING_PARTS_HEADING } from "./types";
 import { bigintAsDecimal } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { RenderedDocument } from "./documentProjection";
@@ -298,13 +299,22 @@ function CoverPage({ processId, buyer, generatedAt }: {
     );
 }
 
+/** What the two path tags stand for. */
+function PathNote() {
+    return (
+        <Text style={styles.note}>
+            Path: direct = {attestationPathLabel("direct")}; batch = {attestationPathLabel("batch")}.
+        </Text>
+    );
+}
+
 // ── What this evidence file does not contain ───────────────────────────────────────
 
 /** The parts this evidence file could not hold, each with the reason the reader gave.
  *  The page states what is missing and draws no conclusion about why. */
 function MissingPage({ missing }: { missing: readonly Unread[] }) {
     return (
-        <AuditPage label="Audit bundle" title="What this evidence file does not contain">
+        <AuditPage label="Audit bundle" title={MISSING_PARTS_HEADING}>
             <Text style={styles.note}>
                 {missing.length === 0
                     ? "The reader that built this evidence file named no missing part."
@@ -527,9 +537,7 @@ function ProcessLogsPage({ doc }: { doc: AuditBundle["processLogs"] }) {
                 put right, and parties acting together are outside that reach.
             </Text>
 
-            <Text style={styles.note}>
-                Path: direct = {attestationPathLabel("direct")}; batch = {attestationPathLabel("batch")}.
-            </Text>
+            <PathNote />
 
             {doc.logs.map((group) => (
                 <View key={group.clauseKey}>
@@ -675,9 +683,7 @@ function TimelinePage({ timeline }: { timeline: ProcessTimeline }) {
                 )}
             </View>
 
-            <Text style={styles.note}>
-                Path: direct = {attestationPathLabel("direct")}; batch = {attestationPathLabel("batch")}.
-            </Text>
+            <PathNote />
             <Text style={styles.h2}>Events ({events.length})</Text>
             {events.length === 0 ? (
                 <Text style={styles.sectionBody}>

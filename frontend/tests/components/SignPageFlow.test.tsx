@@ -188,6 +188,7 @@ import SignPage from "@/app/(app)/sign/page";
 import { RETIRED_VERIFIER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { orderLinkText, prepareOrder, resetSealedOrderRoutes, signReplyKey, unopenedSealedLine } from "@/lib/data/handoff/sealedOrders";
 import { keepSealingKey } from "@/lib/core/witnessContent";
 import { sealedLinkSearch } from "../support/sealedLink";
@@ -836,7 +837,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
     });
 
     it("a countersigned offer the channel refused: the refusal, that nothing was returned and why, and never 'Offer returned to the buyer.'", async () => {
-        const refusal = "No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.";
+        const refusal = NO_PUSH_CHANNEL_LINE;
         m.flow = { ...m.flow, step: "error", error: refusal };
         const { buyerSig: _b, ...draft } = payload();
         m.search = await sealedLink(draft as CommitmentPayload);

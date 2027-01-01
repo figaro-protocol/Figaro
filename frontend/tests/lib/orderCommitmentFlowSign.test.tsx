@@ -42,7 +42,7 @@ import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-pr
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { FEE_CONFIRMATION } from "../support/orderFeeMock";
-import { createNullChannel } from "@/lib/data/handoff/nullChannel";
+import { NO_PUSH_CHANNEL_LINE, createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY, useSentOrders, useSignedUnsentOrders } from "@/lib/checkout/signedUnsentOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
@@ -476,7 +476,7 @@ describe("counterSignAndReturn — a countersigned offer the channel refuses", (
             expect(caught).toBeInstanceOf(Error);
             expect(s.acts).toEqual(["confirm", "sign:Commitment"]);
             expect(result.current.step).toBe("error");
-            expect(result.current.error).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
+            expect(result.current.error).toBe(NO_PUSH_CHANNEL_LINE);
             expect(steps).not.toContain("awaiting-buyer");
         });
     });
