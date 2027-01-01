@@ -9,6 +9,7 @@
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage, ChannelMessage } from "@figaro-protocol/sdk/handoff";
 import { MAX_SEALED_ORDER_MESSAGE_BYTES } from "@figaro-protocol/sdk/handoff";
 import { hexToBytes, keccak256 } from "viem";
+import { toError } from "@/lib/shared/errors";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
 import { sleep } from "@figaro-protocol/sdk";
@@ -124,7 +125,7 @@ async function withRetry<T>(
 /** The XMTP network refuses new installations past 10 per inbox. */
 function isInstallationCapError(err: unknown): boolean {
     return /already registered .*installations|revoke existing installations/i.test(
-        err instanceof Error ? err.message : String(err),
+        toError(err).message,
     );
 }
 

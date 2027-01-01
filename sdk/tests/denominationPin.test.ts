@@ -51,6 +51,25 @@ describe("the sign gate's token-pin check on a stranger's clause", () => {
         expect(specDenominationPinField(PINNED)).toBe("settleIn");
     });
 
+    const address = { name: "issuer", format: "address-hex" };
+    it.each([
+        ["a fill of a format that sorts before address-hex", { name: "code", format: "acme-code" }, ["settleIn", "code"], "settleIn"],
+        ["a fill of a format that sorts after it", { name: "terms", format: "bytes32-hex" }, ["settleIn", "terms"], "settleIn"],
+        ["an address that is no fill", address, ["settleIn"], "settleIn"],
+        ["a second address among the fills, which leaves the pin unclear", address, ["settleIn", "issuer"], undefined],
+    ])("beside %s, the pin read is the one address the design fills", (_what, second, fills, pin) => {
+        const raw = settlementAsset("denomination");
+        const view = viewOf({
+            ...raw, fields: [...raw.fields, { ...second, type: "string", required: true }], block: { design: { ...raw.block.design, fills } },
+        });
+        expect(specDenominationPinField(view)).toBe(pin);
+    });
+
+    it("a view whose scope is another word than process-design pins nothing", () => {
+        const scoped = { ...PINNED, hints: { ...PINNED.hints, scope: "zz" } };
+        expect(specDenominationPinField(scoped)).toBeUndefined();
+    });
+
     it("under the denomination article, a commitment in another token is refused", () => {
         const { ok, issues } = check(PINNED, PINNED_TOKEN);
         expect(ok).toBe(false);

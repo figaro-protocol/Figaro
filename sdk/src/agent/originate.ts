@@ -19,6 +19,7 @@
  */
 
 import { hexEqual, errorMessage } from "../types.js";
+import { minedTransaction } from "../minedTransaction.js";
 import { maxUint256, type Account, type WalletClient, type PublicClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
@@ -579,24 +580,16 @@ export function offerToExecutionInputs(offer: CommitmentPayload): { commitment: 
 
 // ── Bond approval ─────────────────────────────────────────────────────────────
 
-/** Wait for `hash` to be mined and throw when it reverted: a transaction that
- *  was mined did not thereby do what it was sent to do. A wallet may put
- *  another transaction in its place, and the receipt is then that one's. The
- *  same call at another gas price ("repriced") counts; a cancellation, or any
- *  other transaction, does not. Returns the hash the chain holds. */
+/** Wait for `hash` to be mined and throw when it reverted, or when the wallet
+ *  put another transaction in its place (`minedTransaction`). Returns the hash
+ *  the chain holds. */
 async function mined(publicClient: PublicClient, hash: Hex, what: string): Promise<Hex> {
-    const replacements: { reason: string; hash: Hex }[] = [];
-    const receipt = await publicClient.waitForTransactionReceipt({
-        hash,
-        onReplaced: ({ reason, transaction }) => { replacements.push({ reason, hash: transaction.hash }); },
-    });
-    const [replacement] = replacements;
-    if (replacement && replacement.reason !== "repriced") {
-        throw new Error(`${what} was not mined: the wallet put another transaction in its place (${replacement.reason}: transaction ${hash} by ${replacement.hash})`);
+    const sent = await minedTransaction(publicClient, hash);
+    if (sent.outcome === "replaced") {
+        throw new Error(`${what} was not mined: the wallet put another transaction in its place (${sent.reason}: transaction ${hash} by ${sent.hash})`);
     }
-    const minedHash = replacement?.hash ?? hash;
-    if (receipt.status !== "success") throw new Error(`${what} reverted on the chain (transaction ${minedHash})`);
-    return minedHash;
+    if (sent.outcome === "reverted") throw new Error(`${what} reverted on the chain (transaction ${sent.hash})`);
+    return sent.hash;
 }
 
 /** The approvals now running or waiting, by wallet, token and spender. */

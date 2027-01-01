@@ -4,6 +4,8 @@ import {
     instantiateRootAgreement,
     blindedRootAgreement,
     buildBuyerOffer,
+    buildChainOffers,
+    readOfferDesign,
     validateOffer,
     checkPayloadTerms,
     signCommitmentAs,
@@ -22,9 +24,10 @@ import { computeCheckoutHash } from "../src/agreement.js";
 import { buildDomain, COMMITMENT_TYPES } from "../src/commitments.js";
 import { processDesignHashOf } from "../src/process.js";
 import type { Address } from "../src/types.js";
-import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, specSourceFromFixtures } from "./specFixtures.js";
+import { publicForm } from "../src/projection.js";
+import { BLINDING_FIELD, DESIGNER_DOCUMENTS, DESIGNER_EVENTS, SECRET_FIELD, keyOf, rawSpecWith, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as processDesign, CTX, DEADLINE, POLICY as policy, SELLER, SPECS, SUB_ORDER_POLICY, buyerW, itemLine, reworded, sellerW, signCommitment } from "./offerHandshake.js";
+import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as processDesign, CTX, DEADLINE, POLICY as policy, SELLER, SPECS, SUB_ORDER_POLICY, buyerW, commerceDesignWith, itemLine, offerWithClause, reworded, sellerW, signCommitment } from "./offerHandshake.js";
 import type { PublicClient } from "viem";
 import { makeSellerOfferHandler } from "../src/agent/originate.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
@@ -94,6 +97,11 @@ describe("instantiateRootAgreement", () => {
         });
         expect(() => instantiateRootAgreement(rootless, { buyer: BUYER.address, seller: SELLER.address }))
             .toThrow(/no root agreement/);
+    });
+
+    it("refuses a design that lists no agreement, and says so", () => {
+        expect(() => instantiateRootAgreement(hydrateAuthored({ agreements: [] }), { buyer: BUYER.address, seller: SELLER.address }))
+            .toThrow("process design has no agreements to instantiate");
     });
 
     it("refuses a clause key at two levels, in the root's agreement or another's, with its blinding drawn or not", () => {
@@ -212,7 +220,24 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
         // Tamper: change the agreement so it no longer hashes to the committed checkoutHash.
         offer.agreement.clauses.find((s) => s.clause === keyOf("figaro-commerce"))!.data!.lineItems = [];
         expect((await validateOffer(offer, SELLER.address, undefined, undefined, null, BOUND)).ok).toBe(false);
-        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, undefined, undefined, processDesign, BOUND)).rejects.toThrow(/agreement does not hash/i);
+        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, undefined, undefined, processDesign, BOUND)).rejects.toThrow(/^counterSignOffer: refusing the offer — agreement does not hash/);
+    });
+
+    it("validateOffer refuses an offer the buyer never signed", async () => {
+        const { buyerSig: _dropped, ...unsigned } = await buildBuyerOffer(buyerW, offerParams());
+        expect(await validateOffer(unsigned, SELLER.address, policy, SPECS, processDesign, BOUND))
+            .toEqual({ ok: false, reason: "offer is missing the buyer signature" });
+    });
+
+    it("the seller signs no offer whose private clause arrives withheld, though the buyer truly signed it", async () => {
+        const secret = viewOf(rawSpecWith([SECRET_FIELD, BLINDING_FIELD]));
+        const specs = specSourceWithRegistrations(SPECS, [secret]);
+        const design = commerceDesignWith(secret.clauseKey);
+        const offer = await buildBuyerOffer(buyerW, offerWithClause(secret.clauseKey, { secret: "s" }, 1000n, specs));
+        const answer = (sent: CommitmentPayload) => counterSignOffer(sellerW, sent, CTX, specs, () => true, policy, design, profileBinding(design));
+        expect((await answer(offer))?.sellerSig).toBeDefined();
+        // Withholding the content moves neither the checkoutHash nor the buyer's signature.
+        await expect(answer({ ...offer, agreement: publicForm(offer.agreement, specs) })).rejects.toThrow(/the clause's content is withheld/);
     });
 
     it("buildBuyerOffer refuses a params.buyer that is not the signing account", async () => {
@@ -409,6 +434,15 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
             .rejects.toThrow(/figaro-property-transfer anticipatedEvents: .*designer/);
     });
 
+    it("refuses such an override in a chain of orders too, never signing the designer's value in silence", async () => {
+        const chain = (extra: Record<string, Record<string, unknown>>) => {
+            const { overrides: filled, seller, payment, ...rest } = params(extra);
+            return buildChainOffers(buyerW, { ...rest, nodes: [{ nodeId: "agreement-0", seller, payment, overrides: filled }] });
+        };
+        expect(await chain({})).toHaveLength(1);
+        await expect(chain({ [keyOf("figaro-consent")]: { documents: FORGED } })).rejects.toThrow(/figaro-consent documents: .*designer/);
+    });
+
     it("the seller refuses an offer whose designer value a buyer changed, and one whose design it cannot read", async () => {
         // A buyer that skips its own gate still reaches the seller's.
         const forged = await forgeBuyerOffer(buyerW, params({ [keyOf("figaro-consent")]: { documents: FORGED } }));
@@ -548,6 +582,30 @@ describe("checkPayloadTerms — the one term check the offer leg and the race dr
 
 /** A wallet client that holds no account. */
 const noAccount = createWalletClient({ transport: http("http://localhost:0") });
+
+describe("a buyer's wallet with no account", () => {
+    it("is refused by the builder it was handed to, which names itself", async () => {
+        await expect(buildBuyerOffer(noAccount, offerParams())).rejects.toThrow("buildBuyerOffer: wallet has no account");
+        await expect(buildChainOffers(noAccount, { ...offerParams(), nodes: [] })).rejects.toThrow("buildChainOffers: wallet has no account");
+    });
+});
+
+describe("readOfferDesign — the design an offer names, or null", () => {
+    it("asks the operator's reader for the design the offer names, and never for an offer that names none", async () => {
+        const offer = await buildBuyerOffer(buyerW, offerParams());
+        const readDesign = vi.fn(async () => processDesign);
+        expect(await readOfferDesign(offer, readDesign)).toBe(processDesign);
+        expect(readDesign.mock.calls).toEqual([[offer.agreement.provenance]]);
+        const { provenance: _dropped, ...bare } = offer.agreement;
+        expect(await readOfferDesign({ ...offer, agreement: bare }, readDesign)).toBeNull();
+        expect(readDesign).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers null when the operator's reader fails", async () => {
+        const offer = await buildBuyerOffer(buyerW, offerParams());
+        expect(await readOfferDesign(offer, async () => { throw new Error("gateway down"); })).toBeNull();
+    });
+});
 
 describe("signCommitmentAs — the one signature over a commitment the seller legs share", () => {
     it("signs the commitment under the wallet's account, and refuses a wallet with no account", async () => {

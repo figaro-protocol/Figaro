@@ -46,6 +46,7 @@ import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { mined } from '../../scripts/mined.mjs';
+import { same } from '../../scripts/same-hex.mjs';
 import { resolveChain } from './populate-clauses.mjs';
 
 const RPC_URL = process.env.RPC_URL;
@@ -85,7 +86,7 @@ async function main() {
         await mined(publicClient, hash, 'the authorization');
         const code = await publicClient.getCode({ address: operator.address });
         const expected = concat(['0xef0100', DELEGATOR_IMPL.toLowerCase()]);
-        if ((code ?? '').toLowerCase() !== expected.toLowerCase()) {
+        if (!same(code, expected)) {
             throw new Error(`authorization landed but code readback mismatches: ${code}`);
         }
         console.log(`✓ operator ${operator.address} now designates ${DELEGATOR_IMPL} (tx ${hash})`);

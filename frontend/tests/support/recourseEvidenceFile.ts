@@ -9,6 +9,7 @@
  */
 import { expect, vi } from "vitest";
 import { encodeAbiParameters, keccak256, type Hex } from "viem";
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import { BUYER, ORDER, PROCESS, SELLER } from "./parties";
 
@@ -71,6 +72,6 @@ vi.mock("@/lib/core/witnessContent", () => ({
 vi.mock("@/lib/data/audit/pdfBundle", () => ({ AuditBundlePdf: ({ data }: { data: unknown }) => data }));
 vi.mock("@react-pdf/renderer", () => ({
     pdf: (data: unknown) => ({
-        toBlob: async () => new Blob([JSON.stringify(data, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v))]),
+        toBlob: async () => new Blob([JSON.stringify(data, bigintAsDecimal)]),
     }),
 }));

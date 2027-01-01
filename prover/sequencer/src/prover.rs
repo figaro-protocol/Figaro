@@ -252,7 +252,7 @@ fn dir_is_private(dir: &std::path::Path) -> bool {
     if !mode_ok {
         return false;
     }
-    let probe = dir.join(format!(".probe.{}.{}", std::process::id(), unique_nanos()));
+    let probe = dir.join(format!(".probe.{}", unique_suffix()));
     let created = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -264,13 +264,14 @@ fn dir_is_private(dir: &std::path::Path) -> bool {
     created
 }
 
-/// Nanoseconds since the epoch, to make a file name no other run uses.
-#[cfg(unix)]
-fn unique_nanos() -> u128 {
-    std::time::SystemTime::now()
+/// This process's id and the nanoseconds since the epoch, `<id>.<nanoseconds>`:
+/// what makes a file name no other run uses.
+pub fn unique_suffix() -> String {
+    let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    format!("{}.{nanos}", std::process::id())
 }
 
 /// The cached key, when it can only have been written by this user: the
@@ -302,11 +303,7 @@ fn write_cached_vkey(dir: &std::path::Path, name: &str, vkey: alloy_primitives::
     if !dir_is_private(dir) {
         return;
     }
-    let tmp = dir.join(format!(
-        ".{name}.{}.{}.tmp",
-        std::process::id(),
-        unique_nanos()
-    ));
+    let tmp = dir.join(format!(".{name}.{}.tmp", unique_suffix()));
     let written = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

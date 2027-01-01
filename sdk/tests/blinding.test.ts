@@ -16,6 +16,7 @@ import {
     computeCheckoutHash,
     freshBlindingHex,
     hashClauseData,
+    publicForm,
     withClauseBlinding,
     withFreshBlinding,
     validateCommitmentAgreement,
@@ -81,6 +82,18 @@ describe("freshBlindingHex and withFreshBlinding — the fill of one set", () =>
         const held = `0x${"12".repeat(32)}`;
         const values = { grade: "b", blinding: held };
         expect(withFreshBlinding(PRIVATE.fields, values)).toBe(values);
+    });
+
+    it.each([["12", "34"], ["34", "12"]])("keeps the party's own value over a published one (%s published, %s held)", (published, held) => {
+        const own = { blinding: `0x${held.repeat(32)}` };
+        expect(withFreshBlinding(PRIVATE.fields, { grade: "b", blinding: `0x${published.repeat(32)}` }, own)).toEqual({ grade: "b", ...own });
+    });
+
+    it("keeps a null or an empty text given for the content check to refuse, and draws where the party's own is null", () => {
+        const nullGiven = { grade: "b", blinding: null };
+        expect(withFreshBlinding(PRIVATE.fields, nullGiven)).toBe(nullGiven);
+        expect(withFreshBlinding(PRIVATE.fields, { grade: "b" }, { blinding: "" }).blinding).toBe("");
+        expect(isBlindingValue(withFreshBlinding(PRIVATE.fields, { grade: "b" }, { blinding: null }).blinding)).toBe(true);
     });
 
     it("adds nothing to a public set", () => {
@@ -252,6 +265,18 @@ describe("a blinding value that comes from the design is never kept and never si
         processDesignClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
+    /** The same, with the value in the fills of the design's own entry. */
+    const valueFree = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }] });
+    const entryDesign: typeof design = {
+        ...valueFree,
+        processDesign: {
+            ...valueFree.processDesign,
+            agreements: valueFree.processDesign.agreements.map((entry) => ({ ...entry, clauses: { [PRIVATE_KEY]: { blinding: DESIGNED } } })),
+        },
+    };
+    const PUBLISHERS: [string, typeof design][] = [
+        ["registered agreement", design], ["process design clause data", processDesignClauseDesign], ["design's own entry", entryDesign],
+    ];
     const signedWith = (hydrated: typeof design, blinding: Hex) => {
         const built = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const agreement: Agreement = {
@@ -263,7 +288,7 @@ describe("a blinding value that comes from the design is never kept and never si
         return { agreement, checkoutHash, commitment };
     };
 
-    it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
+    it.each(PUBLISHERS)(
         "the buyer's fill draws its own value over the one the %s carries",
         (_where, hydrated) => {
             const instantiated = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
@@ -286,6 +311,13 @@ describe("a blinding value that comes from the design is never kept and never si
         expect(one).not.toBe(two);
     });
 
+    it("the buyer's fill leaves a withheld clause as it is: its fingerprint and no content", () => {
+        const drawn = withAgreementBlinding(instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides }), SPECS);
+        const withheld = publicForm(drawn, SPECS);
+        expect(Object.keys(clauseOf(withheld, PRIVATE_KEY))).not.toContain("data");
+        expect(withAgreementBlinding(withheld, SPECS)).toStrictEqual(withheld);
+    });
+
     it("buildQuoteRequest's draft carries a value of its own, never the design's", () => {
         const request = buildQuoteRequest({ processDesign: design, ...QUOTE });
         const drawn = clauseOf(request.agreement, PRIVATE_KEY).data?.blinding;
@@ -303,7 +335,7 @@ describe("a blinding value that comes from the design is never kept and never si
         await expect(buildBuyerOffer(buyerW, offerOver(design, overrides, SPECS))).rejects.toThrow(/blinding field/);
     });
 
-    it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
+    it.each(PUBLISHERS)(
         "the sign gate refuses an agreement hand-built with the value the %s carries, and says why",
         (_where, hydrated) => {
             const { agreement, checkoutHash, commitment } = signedWith(hydrated, DESIGNED);
@@ -314,6 +346,50 @@ describe("a blinding value that comes from the design is never kept and never si
             }));
         },
     );
+
+    const OWN = `0x${"77".repeat(32)}`;
+    it.each<[string, unknown, Record<string, unknown> | undefined, boolean]>([
+        ["the design's own value", DESIGNED, { blinding: DESIGNED }, true],
+        ["a value that sorts after the design's", DESIGNED, { blinding: OWN }, false],
+        ["a value that sorts before the design's", OWN, { blinding: DESIGNED }, false],
+        ["withheld content", DESIGNED, undefined, false],
+        ["an empty text under a design's null", null, { blinding: "" }, false],
+        ["no value under a design's empty text", "", {}, false],
+    ])("the sign gate names the design's value, and the agreement's only when it is the same: %s", (_what, designed, data, same) => {
+        const publishing = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [PRIVATE_KEY]: { blinding: designed } } }] });
+        const last = { clause: `0x${"ff".repeat(32)}` as Hex, data: {} };
+        const entry = data === undefined ? { clause: PRIVATE_KEY, dataHash: word(1) } : { clause: PRIVATE_KEY, data };
+        const agreement: Agreement = { version: "a1", buyer: BUYER.address, seller: SELLER.address, clauses: [last, entry] };
+        const { issues } = validateCommitmentAgreement(agreement, word(0), SPECS, commitmentOver(word(0)), publishing);
+        const reasons = issues.filter((i) => /which is public|a design is public/.test(i.message)).map((i) => i.message);
+        const wanted = [`carries a value for the blinding field (${JSON.stringify(designed)})`, ...(same ? ["equals the value the design carries"] : [])];
+        expect(reasons).toEqual(wanted.map((text) => expect.stringContaining(text)));
+    });
+
+    it("the sign gate passes over a clause a design carries as null", () => {
+        const holed = hydrateAuthored({
+            agreements: [
+                { id: "agreement-0", clauses: { [COMMERCE]: {} } },
+                { id: "agreement-1", clauses: { [PRIVATE_KEY]: null as never }, follows: ["agreement-0"] },
+            ],
+        });
+        const agreement = instantiateRootAgreement(holed, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } });
+        const checkoutHash = computeCheckoutHash(agreement);
+        expect(validateCommitmentAgreement(agreement, checkoutHash, SPECS, commitmentOver(checkoutHash), holed).issues).toEqual([]);
+    });
+
+    it("the sign gate refuses a design that carries one in another entry's agreement, after a clause whose spec is not loaded", () => {
+        const elsewhere = hydrateAuthored({
+            agreements: [
+                { id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] },
+                { id: "agreement-1", clauses: { [word(0xee)]: {}, [PRIVATE_KEY]: { blinding: DESIGNED } }, follows: ["agreement-0"] },
+            ],
+        });
+        const agreement = instantiateRootAgreement(elsewhere, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } });
+        const checkoutHash = computeCheckoutHash(agreement);
+        expect(validateCommitmentAgreement(agreement, checkoutHash, SPECS, commitmentOver(checkoutHash), elsewhere).issues)
+            .toEqual([expect.objectContaining({ clause: PRIVATE_KEY.toLowerCase(), path: "blinding" })]);
+    });
 
     it("the counter-signer's gate refuses the same draft", async () => {
         const { agreement, commitment } = signedWith(design, DESIGNED);

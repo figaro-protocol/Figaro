@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { readEnvLines } from './scripts/env-lines.mjs';
 
 // Load .env.local into process.env so devnet specs that read
 // NEXT_PUBLIC_* addresses (PERMIT_TOKEN_ADDRESS, etc.) get fresh
@@ -50,20 +51,13 @@ if (E2E_CHAIN === 'sepolia') {
     for (const [k, v] of Object.entries(SEPOLIA_ENV)) process.env[k] = v;
 }
 try {
-    const envPath = path.resolve(__dirname, '.env.local');
-    if (E2E_CHAIN === 'devnet' && fs.existsSync(envPath)) {
-        for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) continue;
-            const eq = trimmed.indexOf('=');
-            if (eq === -1) continue;
-            const key = trimmed.slice(0, eq).trim();
-            const value = trimmed.slice(eq + 1).trim();
+    if (E2E_CHAIN === 'devnet') {
+        for (const [key, value] of Object.entries(readEnvLines(path.resolve(__dirname, '.env.local')))) {
             if (!process.env[key]) process.env[key] = value;
         }
     }
 } catch {
-    // .env.local missing is fine — fallback addresses kick in.
+    // A .env.local that cannot be read is fine — fallback addresses kick in.
 }
 
 const PLAYWRIGHT_PORT = Number(process.env.PLAYWRIGHT_PORT ?? (E2E_CHAIN === 'sepolia' ? '3200' : '3100'));

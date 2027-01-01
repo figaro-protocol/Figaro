@@ -5,11 +5,13 @@ import { describe, it, expect } from "vitest";
 import {
     computeClauseLeaf,
     computeCheckoutHash,
+    buildLeafInclusionProof,
     buildSignedClauseInclusionProof,
     getClauseDataBytes,
     discloseClauseField,
     hashClauseData,
     verifyClauseFieldDisclosure,
+    verifyClauseFieldInAgreement,
     verifyInclusionProof,
     withholdClauseContent,
     type Agreement,
@@ -174,6 +176,12 @@ describe("buildSignedClauseInclusionProof, checked by an independent verifier", 
         expect(() => buildSignedClauseInclusionProof(a, labelHash("figaro-emissions")))
             .toThrow(/Clause not found/);
     });
+
+    it("builds no proof for a leaf the tree does not hold", () => {
+        const [held, absent] = [computeClauseLeaf(COMMERCE), computeClauseLeaf(GHG)];
+        expect(buildLeafInclusionProof([held], held)).toEqual({ leaf: held, proof: [] });
+        expect(() => buildLeafInclusionProof([held], absent)).toThrow(/leaf not in sorted tree/);
+    });
 });
 
 describe("content-withheld clauseEntries (the private side of the data seam)", () => {
@@ -222,10 +230,29 @@ describe("an entry or a member that is not well formed is refused, never hashed"
         ["a format of 1", { data, dataHashFormat: 1, blindingField: "blinding" }, /no other format/],
         ["a format written as text", { data, dataHashFormat: "2", blindingField: "blinding" }, /no other format/],
         ["a blinding field that is a number", { data: { 5: data.blinding }, dataHashFormat: 2, blindingField: 5 }, /no other format/],
+        ["a format and its blinding field with no data", { dataHashFormat: 2, blindingField: "blinding" }, /its field tree cannot be built/],
     ])("%s", (_what, members, reason) => {
         const entry = { clause, ...members } as unknown as AgreementClause;
         expect(() => hashClauseData(entry)).toThrow(reason);
         expect(() => computeCheckoutHash(agreement([entry]))).toThrow(reason);
+    });
+
+    it.each<[string, Record<string, unknown>, RegExp]>([
+        ["whose content is withheld", { dataHash }, /is content-withheld — its fields cannot be disclosed/],
+        ["with no format", { data }, /it is disclosed whole/],
+        ["with a blinding field and no format", { data, blindingField: "blinding" }, /it is disclosed whole/],
+        ["with a format of 1", { data, dataHashFormat: 1, blindingField: "blinding" }, /it is disclosed whole/],
+        ["with a format of 3", { data, dataHashFormat: 3, blindingField: "blinding" }, /it is disclosed whole/],
+        ["with a format written as text", { data, dataHashFormat: "2", blindingField: "blinding" }, /it is disclosed whole/],
+        ["with a format and no blinding field", { data, dataHashFormat: 2 }, /it is disclosed whole/],
+        ["with a blinding field that is a number", { data: { ...data, 5: data.blinding }, dataHashFormat: 2, blindingField: 5 }, /it is disclosed whole/],
+    ])("no single field is disclosed of an entry %s", (_what, members, reason) => {
+        const signed = agreement([{ clause, ...members } as unknown as AgreementClause]);
+        expect(() => discloseClauseField(signed, clause, "grade")).toThrow(reason);
+    });
+
+    it("no field is disclosed of a clause the agreement does not hold", () => {
+        expect(() => discloseClauseField(agreement([COMMERCE]), clause, "grade")).toThrow(/Clause not found/);
     });
 
     it.each(["provenance", "follows"])("an agreement whose %s is null has no root", (member) => {
@@ -247,7 +274,7 @@ describe("verifyInclusionProof takes 32-byte pieces alone, as the chain does", (
     });
 });
 
-describe("verifyClauseFieldDisclosure with a spec that is null", () => {
+describe("a disclosed field checked against a spec that is null", () => {
     it("refuses the disclosure that opens with no spec asked for", () => {
         const seed = `0x${"5a".repeat(32)}` as Hex;
         const entry: AgreementClause = { clause: COMMERCE.clause, data: { note: "x", seed }, dataHashFormat: 2, blindingField: "seed" };
@@ -255,5 +282,7 @@ describe("verifyClauseFieldDisclosure with a spec that is null", () => {
         const disclosure = discloseClauseField(agreement, entry.clause, "note");
         expect(verifyClauseFieldDisclosure(disclosure, hashClauseData(entry))).toBe(true);
         expect(verifyClauseFieldDisclosure(disclosure, hashClauseData(entry), null as never)).toBe(false);
+        expect(verifyClauseFieldInAgreement(disclosure, computeCheckoutHash(agreement))).toBe(true);
+        expect(verifyClauseFieldInAgreement(disclosure, computeCheckoutHash(agreement), null as never)).toBe(false);
     });
 });

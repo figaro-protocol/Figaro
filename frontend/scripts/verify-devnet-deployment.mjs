@@ -4,6 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { ENV_LOCAL_PATH, readEnvLocal } from './env-local.mjs';
+import { isAddressHex } from '../../scripts/same-hex.mjs';
+import { errorText } from '../../scripts/url-host.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,10 +33,6 @@ function fail(message) {
     process.exit(1);
 }
 
-function isAddress(value) {
-    return /^0x[a-fA-F0-9]{40}$/.test(value);
-}
-
 async function rpc(method, params = []) {
     let response;
     try {
@@ -49,7 +47,7 @@ async function rpc(method, params = []) {
             }),
         });
     } catch (error) {
-        fail(`Could not reach RPC at ${rpcUrl}: ${error instanceof Error ? error.message : String(error)}`);
+        fail(`Could not reach RPC at ${rpcUrl}: ${errorText(error)}`);
     }
 
     if (!response.ok) {
@@ -75,14 +73,14 @@ async function main() {
         if (!value) {
             fail(`Missing required ${contract.key} in .env.local.`);
         }
-        if (!isAddress(value)) {
+        if (!isAddressHex(value)) {
             fail(`${contract.key} is not a valid Ethereum address: ${value}`);
         }
     }
 
     for (const contract of optionalContracts) {
         const value = env[contract.key];
-        if (value && !isAddress(value)) {
+        if (value && !isAddressHex(value)) {
             fail(`${contract.key} is not a valid Ethereum address: ${value}`);
         }
     }

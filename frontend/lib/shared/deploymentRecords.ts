@@ -54,11 +54,16 @@ export function buildRecord(chainId: number): DeploymentRecord {
     };
 }
 
-/** The names of the variables a build must set for its own deployment record to name
- *  the Core, the list of keys and the members registry. */
-export function missingBuildRecordVariables(): string[] {
+/** The variable a build must set for its own deployment record to name the
+ *  Core, when it is unset. */
+export function missingCoreVariables(): string[] {
+    return process.env.NEXT_PUBLIC_FIGARO_CORE ? [] : ["NEXT_PUBLIC_FIGARO_CORE"];
+}
+
+/** The unset variables among those a build must set for its own deployment
+ *  record to name the list of keys and the members registry. */
+export function missingRegistryVariables(): string[] {
     const missing: string[] = [];
-    if (!process.env.NEXT_PUBLIC_FIGARO_CORE) missing.push("NEXT_PUBLIC_FIGARO_CORE");
     if (!process.env.NEXT_PUBLIC_KEY_REGISTRY) missing.push("NEXT_PUBLIC_KEY_REGISTRY");
     if (!process.env.NEXT_PUBLIC_MEMBERS_REGISTRY) missing.push("NEXT_PUBLIC_MEMBERS_REGISTRY");
     return missing;

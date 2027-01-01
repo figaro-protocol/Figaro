@@ -240,9 +240,6 @@ pub fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256,
 /// A path under the system's temporary directory that no other run and no
 /// other test uses: `figaro-<tag>-<process id>-<nanoseconds>`.
 pub fn temp_path(tag: &str) -> std::path::PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    std::env::temp_dir().join(format!("figaro-{tag}-{}-{nanos}", std::process::id()))
+    let unique = figaro_sequencer::prover::unique_suffix().replace('.', "-");
+    std::env::temp_dir().join(format!("figaro-{tag}-{unique}"))
 }

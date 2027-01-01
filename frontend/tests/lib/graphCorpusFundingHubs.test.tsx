@@ -13,8 +13,8 @@
  * commit is a bond, never a coordinator, and is not counted.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { encodeAbiParameters, encodeEventTopics, parseAbi, type Hex } from "viem";
-import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
+import { parseAbi, type Hex } from "viem";
+import { eventBytes, orderCommittedLog, word } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock, cachedGetReceiptLogsMock, CLIENT } from "../support/graphCorpusNet";
 import { emitsFrom } from "../support/historyViewMock";
 import "../support/noProcessDesigns";
@@ -45,8 +45,7 @@ const TRANSFER = parseAbi(["event Transfer(address indexed from, address indexed
 function transfer(token: string, from: string, to: string, value: bigint, tx: Hex) {
     return {
         address: token,
-        topics: encodeEventTopics({ abi: TRANSFER, eventName: "Transfer", args: { from: from as Hex, to: to as Hex } }) as Hex[],
-        data: encodeAbiParameters([{ type: "uint256" }], [value]),
+        ...eventBytes(TRANSFER, "Transfer", { from, to, value }),
         blockNumber: 4n,
         logIndex: 0,
         transactionHash: tx,

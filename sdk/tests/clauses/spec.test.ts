@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
+import { fieldCarriesPrivate, fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
 import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith, OPEN_FIELD } from "../specFixtures.js";
 import { word } from "../hex.js";
@@ -327,6 +327,7 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
     it("refuses a blinding field in a set that declares no other private field", () => {
         refusedAt(rawSpecWith([BLINDING_FIELD]), "$.fields", /no private field/);
         refusedAt(rawSpecWith([OPEN_FIELD, BLINDING_FIELD]), "$.fields", /no private field/);
+        refusedAt(rawSpecWith([OPEN_FIELD, BLINDING_FIELD]), "$.fields", /mix public and private/);
     });
 
     it("refuses a blinding field with a default, not required, or of another type, format or disposition", () => {
@@ -337,6 +338,7 @@ describe("parseClauseSpec — the blinding field of a private set", () => {
             [{ ...BLINDING_FIELD, format: "bytes-hex" }, "format"],
             [{ name: "blinding", type: "string", required: true, disposition: "private", blinding: true }, "format"],
             [{ ...BLINDING_FIELD, disposition: "public" }, "disposition"],
+            [{ ...BLINDING_FIELD, disposition: undefined }, "disposition"],
         ];
         for (const [field, key] of cases) {
             refusedAt(rawSpecWith([SECRET_FIELD, field]), `$.fields[1].${key}`, /blinding field/);
@@ -411,6 +413,15 @@ describe("parseClauseSpec — a lone UTF-16 surrogate in the spec's own JSON", (
         expect(narrow(key, "ok", false).errors).toEqual([{ path: "$.x-note", message: "a key holds a lone UTF-16 surrogate" }]);
     });
 
+    it.each([
+        ["in a top-level key", '"\\ud800":1', "$", "a key holds"],
+        ["in an attribute whose name sorts before `block`", '"a-note":"\\ud800"', "$.a-note", "string holds"],
+        ["in an attribute after `block`", '"block":{},"x-note":"\\ud800"', "$.x-note", "string holds"],
+    ])("refuses one %s", (_name, attributes, path, said) => {
+        const result = parseClauseSpec({ ...rawSpecWith([]), ...JSON.parse(`{${attributes}}`) });
+        expect(!result.ok && result.errors).toEqual([{ path, message: `${said} a lone UTF-16 surrogate` }]);
+    });
+
     it("accepts a surrogate pair, and leaves `block`, which no key or witness carries, to its own reader", () => {
         expect(parseClauseSpec(JSON.parse(text("\\ud83d\\ude9a", "🚚", "L"))).ok).toBe(true);
         const withBlock = JSON.parse('{"clauseId":"t","version":1,"title":"T","description":"D","fields":[],"block":{"design":{"note":"\\ud800"}}}');
@@ -481,11 +492,15 @@ describe("parseFieldSpec, called on one field", () => {
         ["no object", 5, "$.f"],
         ["a null field", null, "$.f"],
         ["a list for a field", [], "$.f"],
+        ["a field with no name", { type: "string", required: true }, "$.f.name"],
+        ["a name that is a number", { name: 5, type: "string", required: true }, "$.f.name"],
         ["a null description", { name: "v", type: "string", required: true, description: null }, "$.f.description"],
         ["a null label", { name: "v", type: "string", required: true, label: null }, "$.f.label"],
         ["a null disposition", { name: "v", type: "string", required: true, disposition: null }, "$.f.disposition"],
         ["a null blinding", { name: "v", type: "string", required: true, blinding: null }, "$.f.blinding"],
         ["a blinding of false", { name: "v", type: "string", required: true, blinding: false }, "$.f.blinding"],
+        ["a blinding of 1", { name: "v", type: "string", required: true, blinding: 1 }, "$.f.blinding"],
+        ["a blinding field that is not required", { ...BLINDING_FIELD, required: false }, "$.f.required"],
         ["a null format", { name: "v", type: "string", required: true, format: null }, "$.f.format"],
         ["a null formatFromField", { name: "v", type: "string", required: true, formatFromField: null }, "$.f.formatFromField"],
         ["a null minLength", { name: "v", type: "string", required: true, minLength: null }, "$.f.minLength"],
@@ -495,11 +510,14 @@ describe("parseFieldSpec, called on one field", () => {
         ["a null min on an integer", { name: "v", type: "integer", required: true, min: null }, "$.f.min"],
         ["a max with a fraction on an integer", { name: "v", type: "integer", required: true, max: 1.5 }, "$.f.max"],
         ["a null max on a bigint", { name: "v", type: "bigint", required: true, max: null }, "$.f.max"],
+        ["a min that is no number on a bigint", { name: "v", type: "bigint", required: true, min: "x" }, "$.f.min"],
         ["an enum whose values are no list", { name: "v", type: "enum", required: true, values: "a" }, "$.f.values"],
         ["an enum value that is no string", { name: "v", type: "enum", required: true, values: ["a", 5] }, "$.f.values[1]"],
+        ["an undefined enum value", { name: "v", type: "enum", required: true, values: ["a", undefined] }, "$.f.values[1]"],
         ["a null sentinel", { name: "v", type: "enum", required: true, values: ["a"], sentinel: null }, "$.f.sentinel"],
         ["null valueLabels", { name: "v", type: "enum", required: true, values: ["a"], valueLabels: null }, "$.f.valueLabels"],
         ["a label that is no string", { name: "v", type: "enum", required: true, values: ["a"], valueLabels: { a: 5 } }, "$.f.valueLabels.a"],
+        ["an undefined label", { name: "v", type: "enum", required: true, values: ["a"], valueLabels: { a: undefined } }, "$.f.valueLabels.a"],
         ["null items", { name: "v", type: "array", required: true, items: null }, "$.f.items"],
         ["items with no type", { name: "v", type: "array", required: true, items: {} }, "$.f.items.type"],
         ["a null minItems", { name: "v", type: "array", required: true, items: { type: "string" }, minItems: null }, "$.f.minItems"],
@@ -515,6 +533,30 @@ describe("parseFieldSpec, called on one field", () => {
         const { field, errors } = parse({ name: "o", type: "object", required: true, fields: [{ name: "x", type: "boolean", required: true }, { name: "", type: "boolean", required: true }] });
         expect(field).toBeNull();
         expect(errors.map((e) => e.path)).toEqual(["$.f.fields[1].name"]);
+    });
+});
+
+describe("parseClauseSpec — each error of a spec, and no other", () => {
+    // The document, and the path of each error.
+    it.each([
+        ["each stage that is no stage or no list of fields", rawSpecWith([], { a: [], 1: 5, b: [], 2: 5 }), ["$.stages.1", "$.stages.2", "$.stages.a", "$.stages.b"]],
+        ["a malformed emptyAnchor alone, beside a default", { ...rawSpecWith([{ ...OPEN_FIELD, default: "x" }]), emptyAnchor: 1 }, ["$.emptyAnchor"]],
+        ["a null default once for its shape and once for the empty anchor", { ...rawSpecWith([{ ...OPEN_FIELD, default: null }]), emptyAnchor: true }, ["$.fields[0].default", "$.fields[0].default"]],
+    ])("names %s", (_name, raw, paths) => {
+        const result = parseClauseSpec(raw);
+        expect(!result.ok && result.errors.map((e) => e.path)).toEqual(paths);
+    });
+
+    it("reads a spec built in code with `stages: undefined` as one with no stages", () => {
+        const result = parseClauseSpec({ ...rawSpecWith([OPEN_FIELD]), stages: undefined });
+        expect(result.ok && result.spec).toEqual(rawSpecWith([OPEN_FIELD]));
+    });
+});
+
+describe("fieldCarriesPrivate", () => {
+    it("answers false for a public field, and true for a private one", () => {
+        expect(fieldCarriesPrivate(OPEN_FIELD)).toBe(false);
+        expect(fieldCarriesPrivate(SECRET_FIELD)).toBe(true);
     });
 });
 
@@ -562,6 +604,7 @@ describe("resolveInputFormat", () => {
 
     it("gives the static format of a field that names no sibling, and none for a field that is no string", () => {
         expect(resolveInputFormat({ name: "c", type: "string", required: true, format: "h3" }, [], { std: "olc" })).toBe("h3");
+        expect(resolveInputFormat({ name: "c", type: "string", required: true, format: "h3" }, [], { undefined: "olc" })).toBe("h3");
         expect(resolveInputFormat({ name: "c", type: "string", required: true }, [], {})).toBeUndefined();
         expect(resolveInputFormat({ name: "n", type: "integer", required: true }, [], {})).toBeUndefined();
     });

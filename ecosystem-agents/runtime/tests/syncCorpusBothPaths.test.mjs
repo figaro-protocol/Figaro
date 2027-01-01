@@ -25,11 +25,11 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, toHex } from "viem";
+import { decodeFunctionData, encodeAbiParameters, toHex } from "viem";
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
 import { BUYER, CLAUSE_KEY, SELLER_A, TOKEN } from "./analystFixture.mjs";
-import { listenLoopback } from "./helpers.mjs";
+import { eventBytes, listenLoopback } from "./helpers.mjs";
 
 const CORE = "0x000000000000000000000000000000000000c0de";
 const COORDINATOR = "0x000000000000000000000000000000000000a77e";
@@ -44,12 +44,9 @@ const LATEST = 40n;
 
 /** One raw log of `eventName`, as a node returns it. */
 function raw(address, abi, eventName, args, blockNumber, logIndex, txIndex) {
-    const item = abi.find((x) => x.type === "event" && x.name === eventName);
-    const unindexed = item.inputs.filter((i) => !i.indexed);
     return {
         address,
-        topics: encodeEventTopics({ abi: [item], eventName, args }),
-        data: encodeAbiParameters(unindexed, unindexed.map((i) => args[i.name])),
+        ...eventBytes(abi, eventName, args),
         blockNumber: toHex(blockNumber),
         logIndex: toHex(logIndex),
         transactionHash: word(0xf000 + txIndex),
@@ -94,17 +91,7 @@ const PERMIT2 = JSON.parse(fs.readFileSync(
 )).permit2.toLowerCase();
 const ROUTER = "0x00000000000000000000000000000000000000a9";
 const DIRECT_COMMIT_TX = word(0xf000 + 10);
-const transfer = (token, from, to, value) => ({
-    address: token,
-    topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from, to } }),
-    data: encodeAbiParameters([{ type: "uint256" }], [value]),
-    blockNumber: toHex(10),
-    logIndex: "0x0",
-    transactionHash: DIRECT_COMMIT_TX,
-    transactionIndex: "0x0",
-    blockHash: word(10),
-    removed: false,
-});
+const transfer = (token, from, to, value) => raw(token, ERC20_ABI, "Transfer", { from, to, value }, 10, 0, 10);
 const FUNDING_TRANSFERS = [
     transfer(OTHER_TOKEN, SELLER_A, SWAPPER, 40n),
     transfer(OTHER_TOKEN, SWAPPER, VENUE, 40n),

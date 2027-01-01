@@ -34,6 +34,7 @@ import {
     fetchEndpointLogAgreement,
     fetchDiscoveryEvents,
     forEachConcurrently,
+    hexEqual,
     hydrateProcessDesign,
     isBytes32Hex,
     readProjectionHints,
@@ -53,6 +54,7 @@ import {
     witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
 import { frame } from "./dataChannel.mjs";
+import { errorText } from "./errorText.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 import { fetchWitnessContent } from "./witnessContent.mjs";
 import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "./anchoredContent.mjs";
@@ -130,7 +132,7 @@ async function loadSpecSource(discovery, { gateways } = {}) {
         views.push({ ...parsed.spec, clauseKey: clause.clauseKey, hints: block.hints });
     }
     const specs = {
-        get: (clauseKey) => views.find((v) => v.clauseKey.toLowerCase() === clauseKey.toLowerCase()),
+        get: (clauseKey) => views.find((v) => hexEqual(v.clauseKey, clauseKey)),
         list: () => views,
     };
     return { specs, loaded: views.length, skipped };
@@ -223,7 +225,7 @@ export async function corroborateEndpoints({
         }
         return { endpoints, perContract };
     } catch (err) {
-        return { endpoints, error: err instanceof Error ? err.message : String(err) };
+        return { endpoints, error: errorText(err) };
     }
 }
 

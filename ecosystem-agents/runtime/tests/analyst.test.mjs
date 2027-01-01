@@ -17,7 +17,7 @@ import * as fs from "node:fs";
 import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
-import { encodeAbiParameters, encodeEventTopics, keccak256 } from "viem";
+import { keccak256 } from "viem";
 import { CORE_ABI, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import {
     projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
@@ -34,7 +34,7 @@ import {
 import {
     fixtureCorpus, X_DEMO, BUYER, SELLER_A, SELLER_B, PROCESS, ORDER_A, CLAUSE_KEY, CONTENT_REF,
 } from "./analystFixture.mjs";
-import { listenLoopback } from "./helpers.mjs";
+import { eventBytes, listenLoopback } from "./helpers.mjs";
 
 const emptyCorpus = () => {
     const core = { orderCommitted: [], orderResolved: [], processResolved: [], orderSeller: [] };
@@ -311,17 +311,12 @@ test("market-shape: the batched path's events read the same — an absent sub-or
     // fields), folded by the SDK's fetchCoreEvents.
     const verifier = "0x000000000000000000000000000000000000ba7c";
     const fixture = fixtureCorpus();
-    const event = CORE_ABI.find((x) => x.type === "event" && x.name === "OrderCommitted");
     const logs = fixture.core.orderCommitted.map((o, i) => ({
         address: verifier,
         blockNumber: BigInt(o.blockNumber),
         logIndex: i,
         transactionHash: `0x${String(i + 1).padStart(64, "0")}`,
-        topics: encodeEventTopics({ abi: [event], eventName: "OrderCommitted", args: { orderHash: o.orderHash, processId: o.processId, buyer: o.buyer } }),
-        data: encodeAbiParameters(
-            event.inputs.filter((p) => !p.indexed),
-            [o.seller, o.token, o.payment, o.runningTotal, o.checkoutHash, o.salt, o.commitDeadline],
-        ),
+        ...eventBytes(CORE_ABI, "OrderCommitted", o),
     }));
     const client = {
         getBlockNumber: async () => 99n,

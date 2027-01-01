@@ -55,6 +55,36 @@ pub struct PendingOp {
     pub payment: Option<OrderPayment>,
 }
 
+/// What an operation names, whichever way it is authorized: the commitment a
+/// commit brings, the process a resolve closes with the orders it lists, the
+/// order an attestation targets.
+pub(crate) enum Named<'a> {
+    Commit(&'a Commitment),
+    Resolve(&'a B256, &'a [Commitment]),
+    Attest(&'a Commitment),
+}
+
+impl<'a> Named<'a> {
+    pub(crate) fn by(op: &'a KernelOp) -> Self {
+        match op {
+            KernelOp::Commit { commitment, .. } => Self::Commit(commitment),
+            KernelOp::Resolve {
+                process_id,
+                commitments,
+                ..
+            }
+            | KernelOp::ResolveByWalletCode {
+                process_id,
+                commitments,
+                ..
+            } => Self::Resolve(process_id, commitments),
+            KernelOp::AttestAsSeller { target, .. }
+            | KernelOp::AttestAsBuyer { target, .. }
+            | KernelOp::AttestByWalletCode { target, .. } => Self::Attest(target),
+        }
+    }
+}
+
 /// What [`Mempool::refilter_behind_deferred`] returns.
 #[derive(Debug)]
 pub struct Refiltered {
@@ -653,24 +683,13 @@ impl Mempool {
     fn touched_orders(&self, op: &KernelOp) -> Vec<B256> {
         let domain = domain_separator(self.chain_id, self.verifying_contract);
         let order = |c: &Commitment| derive_commitment_ids(&domain, c).0;
-        match op {
-            KernelOp::Commit { commitment, .. } => vec![order(commitment)],
-            KernelOp::Resolve {
-                process_id,
-                commitments,
-                ..
-            }
-            | KernelOp::ResolveByWalletCode {
-                process_id,
-                commitments,
-                ..
-            } => commitments
+        match Named::by(op) {
+            Named::Commit(commitment) => vec![order(commitment)],
+            Named::Resolve(process_id, commitments) => commitments
                 .iter()
                 .map(|c| order_hash_in(process_id, c))
                 .collect(),
-            KernelOp::AttestAsSeller { target, .. }
-            | KernelOp::AttestAsBuyer { target, .. }
-            | KernelOp::AttestByWalletCode { target, .. } => vec![order(target)],
+            Named::Attest(target) => vec![order(target)],
         }
     }
 
@@ -711,13 +730,10 @@ impl Mempool {
     fn touched_processes(&self, op: &KernelOp) -> Vec<B256> {
         let domain = domain_separator(self.chain_id, self.verifying_contract);
         let process = |c: &Commitment| derive_commitment_ids(&domain, c).1;
-        match op {
-            KernelOp::Commit { commitment, .. } => vec![process(commitment)],
-            KernelOp::Resolve { process_id, .. }
-            | KernelOp::ResolveByWalletCode { process_id, .. } => vec![*process_id],
-            KernelOp::AttestAsSeller { target, .. }
-            | KernelOp::AttestAsBuyer { target, .. }
-            | KernelOp::AttestByWalletCode { target, .. } => vec![process(target)],
+        match Named::by(op) {
+            Named::Commit(commitment) => vec![process(commitment)],
+            Named::Resolve(process_id, _) => vec![*process_id],
+            Named::Attest(target) => vec![process(target)],
         }
     }
 

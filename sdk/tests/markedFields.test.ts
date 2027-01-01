@@ -63,6 +63,11 @@ describe("specDataSources and readDataSources", () => {
         expect(read).toEqual([{ clause: stranger.clauseKey, sources: [RUN_A, RUN_B] }]);
     });
 
+    it.each([[{}], [{ upstreamRuns: RUN_A }]])("reads nothing from data whose marked field is no list: %j", (data) => {
+        const stranger = view([ANCHORS], { dataSources: "upstreamRuns" });
+        expect(readDataSources([{ clause: stranger.clauseKey, data }], specSourceOf([stranger]))).toEqual([]);
+    });
+
     it("gives no data sources to a clause with a field named sourceProcesses and no mark", () => {
         const unmarked = view([SOURCE_PROCESSES]);
         expect(specDataSources(unmarked)).toBeUndefined();
@@ -72,6 +77,10 @@ describe("specDataSources and readDataSources", () => {
     it("marks nothing when the spec's own fields contradict the mark", () => {
         expect(specDataSources(view([ANCHORS], { dataSources: "otherRuns" }))).toBeUndefined();
         expect(specDataSources(view([NAMES], { dataSources: "upstreamRuns" }))).toBeUndefined();
+        for (const format of ["address-hex", "uri"] as const) {
+            const other = { ...ANCHORS, items: { ...ANCHORS.items, format } };
+            expect(specDataSources(view([other], { dataSources: "upstreamRuns" }))).toBeUndefined();
+        }
         expect(specDataSources(view([PICKUP], { dataSources: "pickupCell" }))).toBeUndefined();
     });
 

@@ -4,15 +4,17 @@
  * allowance per owner, mines what a wallet sends, and reports a receipt.
  */
 import { describe, it, expect } from "vitest";
-import { maxUint256, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
+import { decodeFunctionData, maxUint256, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { buildBuyerOffer, buildChainOffers, counterSignOffer, makeSellerOfferHandler, originateChain, originateProcess, type ChainNodeSpec } from "../src/agent/originate.js";
 import { InProcessChannel, type CommitmentPayload } from "../src/agent/coordination.js";
-import { MULTICALL3_ADDRESS } from "../src/orderFee.js";
+import { CORE_ABI } from "../src/abis.js";
+import { MULTICALL3_ADDRESS, type Call3Value } from "../src/orderFee.js";
+import type { Commitment } from "../src/types.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { FEE_DAO } from "./madeUpCommitment.js";
-import { BUYER, COMMERCE_DESIGN as single, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, walletOf } from "./offerHandshake.js";
+import { BUYER, COMMERCE_DESIGN as single, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, verifies, walletOf } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, TOKEN } from "./parties.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { word } from "./hex.js";
@@ -48,7 +50,8 @@ function channelOf(processDesign: typeof design): InProcessChannel {
 type ReplacementReason = "repriced" | "cancelled" | "replaced";
 const REPLACEMENT = `0x${"ab".repeat(32)}` as Hex;
 
-interface Sent { to: Address; functionName: string; value?: bigint }
+/** A transaction the wallet sent: an approval's `value`, or the `calls` of a commit's bundle. */
+interface Sent { to: Address; functionName: string; value?: bigint; calls?: readonly Call3Value[] }
 
 /**
  * The stand-in chain and one party's wallet on it: the buyer's, or `party`'s.
@@ -98,7 +101,7 @@ function standIn(opts: {
             const n = sent.length;
             const hash = word(n + 1);
             const approval = a.functionName === "approve";
-            const record: Sent = { to: a.address, functionName: a.functionName, ...(approval ? { value: a.args[1] as bigint } : {}) };
+            const record: Sent = { to: a.address, functionName: a.functionName, ...(approval ? { value: a.args[1] as bigint } : { calls: a.args[0] as readonly Call3Value[] }) };
             sent.push(record);
             // The transaction is mined a moment after it is sent.
             await new Promise((r) => setTimeout(r, 0));
@@ -117,6 +120,12 @@ const one = { processDesign: single, token: TOKEN, chainId: CHAIN_ID, core: CORE
 const chain = { processDesign: design, token: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS, channel: channelOf(design) };
 const approvals = (sent: Sent[]) => sent.filter((s) => s.functionName === "approve").map((s) => s.value);
 const commits = (sent: Sent[]) => sent.filter((s) => s.to === MULTICALL3_ADDRESS);
+/** What the first commit sent hands the Core: the order and its two signatures. */
+function firstCommitted(sent: Sent[]) {
+    const { args } = decodeFunctionData({ abi: CORE_ABI, data: commits(sent)[0]!.calls!.at(-1)!.callData });
+    const [commitment, buyerSig, sellerSig] = args as readonly [Commitment, Hex, Hex];
+    return { commitment, buyerSig, sellerSig };
+}
 
 describe("the buyer's approval of its bond", () => {
     it("approves twice the payment and then commits", async () => {
@@ -133,11 +142,30 @@ describe("the buyer's approval of its bond", () => {
         expect(approvals(sent)).toEqual([2005n]);
     });
 
-    it("approves nothing when approveBond is false", async () => {
+    it.each<[string, boolean, bigint[]]>([
+        ["approves nothing when approveBond is false", false, []],
+        ["approves its bond when approveBond is true", true, [2000n]],
+    ])("%s, and commits", async (_what, approveBond, expected) => {
         const { publicClient, wallet, sent } = standIn();
-        await originateProcess(wallet, publicClient, ADDRESSES, { ...one, approveBond: false });
-        expect(approvals(sent)).toEqual([]);
+        await originateProcess(wallet, publicClient, ADDRESSES, { ...one, approveBond });
+        expect(approvals(sent)).toEqual(expected);
         expect(commits(sent)).toHaveLength(1);
+    });
+
+    it("returns null, and sends nothing, when the seller declines", async () => {
+        const { publicClient, wallet, sent } = standIn();
+        const channel = new InProcessChannel();
+        channel.register(S0.address, async () => null);
+        expect(await originateProcess(wallet, publicClient, ADDRESSES, { ...one, channel })).toBeNull();
+        expect(sent).toEqual([]);
+    });
+
+    it("hands the Core each party's signature in its own place", async () => {
+        const { publicClient, wallet, sent } = standIn();
+        await originateProcess(wallet, publicClient, ADDRESSES, one);
+        const committed = firstCommitted(sent);
+        expect(committed.commitment.payment).toBe(1000n);
+        await verifies(committed);
     });
 
     it("sends no approval over the largest allowance a token holds, and commits", async () => {
@@ -272,6 +300,18 @@ describe("a chain of orders carried to its commits", () => {
         expect(approvals(sent)).toEqual([3600n]);
         expect(sent.map((s) => s.to)).toEqual([TOKEN, MULTICALL3_ADDRESS, MULTICALL3_ADDRESS, MULTICALL3_ADDRESS]);
         expect(out?.hashes).toHaveLength(3);
+        // The root's seller is the one `verifies` recovers.
+        await verifies(firstCommitted(sent));
+    });
+
+    it.each<[string, boolean, bigint[]]>([
+        ["approves nothing when approveBond is false and the whole bond stands approved", false, []],
+        ["adds its bond to what stands when approveBond is true", true, [7200n]],
+    ])("%s, and commits every order", async (_what, approveBond, expected) => {
+        const { publicClient, wallet, sent } = standIn({ standing: 3600n });
+        await originateChain(wallet, publicClient, ADDRESSES, { ...chain, approveBond });
+        expect(approvals(sent)).toEqual(expected);
+        expect(commits(sent)).toHaveLength(3);
     });
 
     it("approves the bond of the orders signed when a node is given twice, by its last entry", async () => {

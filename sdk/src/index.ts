@@ -221,6 +221,8 @@ export {
 export type { ProcessResolveCapacity, ResolveCapReader } from "./gasCeilings.js";
 export { commitAndResolveGasOfOrder } from "./gasCeilings.js";
 
+// What became of a sent transaction (./minedTransaction.ts).
+export { minedTransaction } from "./minedTransaction.js";
 // The order fee (./orderFee.ts; docs/DESIGN_DECISIONS.md § 62).
 export {
     ORDER_FEE_GAS_DIVISOR,

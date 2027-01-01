@@ -4,7 +4,7 @@ import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../src/abis.js";
 import {
     fetchLogsChunked, DEFAULT_LOG_CHUNK_SIZE, fetchCoreEvents, PRUNED_HISTORY_ATTEMPTS, RATE_LIMIT_ATTEMPTS, logReadRetry,
     parseAttestationLogs, tagAttestationUniverses, fetchAttestationRecords,
-    decodeLogs, parseOrderResolvedLogs, parseProcessResolvedLogs,
+    decodeLogs, parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs,
 } from "../src/events.js";
 import { fetchDiscoveryEvents } from "../src/discovery.js";
 import { FigaroContext } from "../src/agent/context.js";
@@ -120,6 +120,11 @@ describe("the resolution parsers carry each log's position", () => {
         expect(parseProcessResolvedLogs([order, proc])).toEqual([
             { processId: word(1), buyer: getAddress(BUYER), orderCount: 1n, blockNumber: 8, logIndex: 3, transactionHash: word(0xa1) },
         ]);
+    });
+
+    it("parseOrderCommittedLogs reads no order from another event the Core's ABI declares", () => {
+        const domainChanged = encodeEvent(CORE_ABI as Abi, CORE, "EIP712DomainChanged", {}) as unknown as Log;
+        expect(parseOrderCommittedLogs([domainChanged, committed(CORE, 1, 3n, 0)]).map((e) => e.orderHash)).toEqual([word(1)]);
     });
 
     it("decodeLogs passes over a log its ABI does not decode, and keeps the order given", () => {
@@ -253,6 +258,11 @@ describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
         }
     });
 
+    it("fullest: of two answers with as many logs, the first is kept", async () => {
+        const client = answering([[fakeLog(1n)], [fakeLog(2n)]]);
+        expect(await fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "fullest" } })).toEqual([fakeLog(1n)]);
+    });
+
     it("asks each sub-range on its own", async () => {
         const client = logClient({ logs: [fakeLog(12n)] });
         await fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 19n, chunkSize: 10n, asks: { count: 2, keep: "first-non-empty" } });
@@ -269,7 +279,9 @@ describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
         const client = answering([[]]);
         await expect(fetchLogsChunked(client, { ...range, asks: { count: 0, keep: "fullest" } })).rejects.toThrow(/asks\.count/);
         await expect(fetchLogsChunked(client, { ...range, asks: { count: 1.5, keep: "fullest" } })).rejects.toThrow(/asks\.count/);
-        await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "longest" as never } })).rejects.toThrow(/asks\.keep/);
+        for (const keep of ["all", "longest"]) {
+            await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: keep as never } })).rejects.toThrow(/asks\.keep/);
+        }
         expect(client.getLogs).not.toHaveBeenCalled();
     });
 });
@@ -430,6 +442,14 @@ describe("logReadRetry", () => {
         // viem nests the transport's error under `cause`.
         const wrapped = Object.assign(new Error("An unknown RPC error occurred."), { cause: Object.assign(new Error("HTTP request failed."), { status: 429 }) });
         expect(logReadRetry(wrapped)?.attempts).toBe(RATE_LIMIT_ATTEMPTS);
+    });
+    it("reads an error nested under seven others, and none nested deeper", () => {
+        const nestedUnder = (wrappers: number) => Array.from({ length: wrappers }).reduce<Error>(
+            (cause) => Object.assign(new Error("An unknown RPC error occurred."), { cause }),
+            Object.assign(new Error("RPC Request failed."), { code: 4444 }),
+        );
+        expect(logReadRetry(nestedUnder(7))?.kind).toBe("pruned-history");
+        expect(logReadRetry(nestedUnder(8))).toBeNull();
     });
     it("names a rate limit by the JSON-RPC code 429 alone", () => {
         expect(logReadRetry(Object.assign(new Error("RPC Request failed."), { code: 429 }))?.attempts).toBe(RATE_LIMIT_ATTEMPTS);

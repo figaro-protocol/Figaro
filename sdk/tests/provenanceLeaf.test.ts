@@ -112,6 +112,8 @@ describe("attesting the provenance leaf", () => {
         expect(decodeProvenanceContent(utf8Hex(`{"processDesignHash":"${COMPOSITION}","agreementHash":"${AGREEMENT}"}`))).toBeNull();
         expect(decodeProvenanceContent(utf8Hex("not json"))).toBeNull();
         expect(decodeProvenanceContent("0xzz" as `0x${string}`)).toBeNull();
+        // The right bytes under another prefix are no hex of the SDK's.
+        expect(decodeProvenanceContent(provenanceLeafBytes(AGREEMENT, COMPOSITION).replace("0x", "0X") as `0x${string}`)).toBeNull();
         // Whole bytes that are no UTF-8 are refused too, never thrown on.
         expect(decodeProvenanceContent("0xff")).toBeNull();
     });

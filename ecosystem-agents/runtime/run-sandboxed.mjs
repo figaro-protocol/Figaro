@@ -44,6 +44,7 @@ import { resolveSignerPaths, validatePolicy } from "@figaro-protocol/sdk/signer"
 import { rpcRelayUrl, startEgressProxy } from "./egress-proxy.mjs";
 import { applyAllowReads, canonical, defaultDenyReads, renderProfile, runtimeReadRoots, scrubEnv } from "./sandboxProfile.mjs";
 import { commaList } from "./env.mjs";
+import { errorText } from "./errorText.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -152,7 +153,7 @@ let proxy;
 try {
     proxy = await startEgressProxy({ policy, port: 0, rpcUpstreams });
 } catch (e) {
-    fail(e instanceof Error ? e.message : String(e));
+    fail(errorText(e));
 }
 console.error(`run-sandboxed: egress proxy on 127.0.0.1:${proxy.port} — allowed origins from ${policyPath}`);
 const relayed = {};

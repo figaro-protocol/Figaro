@@ -5,7 +5,7 @@ use figaro_kernel::kernel::apply_operations;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{BatchInput, KernelError, KernelOp, KernelStateSnapshot};
 
-use crate::mempool::PendingOp;
+use crate::mempool::{Named, PendingOp};
 
 /// Configuration for batch assembly triggers.
 #[derive(Clone, Debug)]
@@ -135,17 +135,8 @@ pub fn is_permanent_refusal(e: &KernelError, op: &KernelOp, domain: &B256) -> bo
         KernelError::IncompleteOrderList { required, provided } => provided < required,
         KernelError::RunningTotalMismatch { expected, actual } => expected < actual,
         KernelError::StaleResolveAuthorization { signed, current } => signed < current,
-        KernelError::OrderNotCommitted(_) => match op {
-            KernelOp::Resolve {
-                process_id,
-                commitments,
-                ..
-            }
-            | KernelOp::ResolveByWalletCode {
-                process_id,
-                commitments,
-                ..
-            } => commitments
+        KernelError::OrderNotCommitted(_) => match Named::by(op) {
+            Named::Resolve(process_id, commitments) => commitments
                 .iter()
                 .any(|c| figaro_kernel::kernel::derive_commitment_ids(domain, c).1 != *process_id),
             _ => false,
@@ -275,24 +266,15 @@ fn referenced_ids(domain: &B256, op: &KernelOp) -> Vec<B256> {
     let order = |c: &figaro_kernel::types::Commitment| {
         figaro_kernel::kernel::derive_commitment_ids(domain, c).0
     };
-    match op {
-        KernelOp::Commit { commitment, .. } => {
+    match Named::by(op) {
+        Named::Commit(commitment) => {
             if commitment.process_id == B256::ZERO {
                 Vec::new()
             } else {
                 vec![commitment.process_id]
             }
         }
-        KernelOp::Resolve {
-            process_id,
-            commitments,
-            ..
-        }
-        | KernelOp::ResolveByWalletCode {
-            process_id,
-            commitments,
-            ..
-        } => {
+        Named::Resolve(process_id, commitments) => {
             let mut ids = vec![*process_id];
             ids.extend(
                 commitments
@@ -301,9 +283,7 @@ fn referenced_ids(domain: &B256, op: &KernelOp) -> Vec<B256> {
             );
             ids
         }
-        KernelOp::AttestAsSeller { target, .. }
-        | KernelOp::AttestAsBuyer { target, .. }
-        | KernelOp::AttestByWalletCode { target, .. } => vec![order(target)],
+        Named::Attest(target) => vec![order(target)],
     }
 }
 
@@ -380,8 +360,8 @@ pub fn filter_commits_within_resolve_capacity(
     let mut kept = Vec::new();
     let mut dropped = Vec::new();
     for op in ops {
-        match &op.op {
-            KernelOp::Commit { commitment, .. } => {
+        match Named::by(&op.op) {
+            Named::Commit(commitment) => {
                 let process_id =
                     figaro_kernel::kernel::derive_commitment_ids(&domain, commitment).1;
                 let count = active.get(&process_id).copied().unwrap_or(0) + 1;
@@ -396,11 +376,10 @@ pub fn filter_commits_within_resolve_capacity(
                 }
                 active.insert(process_id, count);
             }
-            KernelOp::Resolve { process_id, .. }
-            | KernelOp::ResolveByWalletCode { process_id, .. } => {
+            Named::Resolve(process_id, _) => {
                 active.insert(*process_id, 0);
             }
-            _ => {}
+            Named::Attest(_) => {}
         }
         kept.push(op);
     }

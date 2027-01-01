@@ -29,6 +29,7 @@ import {
     readBlockHints,
     serializeProcessDesign,
     specHasPrivateField,
+    specIsProcessLog,
     validateCommitmentAgreement,
     validatePublicFormAgreement,
     warnProcessLogFillsTrap,
@@ -40,8 +41,8 @@ import {
     type Commitment,
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
-import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
-import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, clauseNames } from "./specFixtures.js";
+import { namedPrivateFieldIssues, parseFieldNameMark, readProjectionHints, specCheckoutDerivations, withPrivateFieldTree, withSpecDefaults } from "../src/projection.js";
+import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, OPEN_FIELD, SECRET_FIELD, clauseNames } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { madeUpCommitment, entryOf, rootOrZero } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
@@ -164,6 +165,18 @@ describe("assertAgreementSignable — the shared sign gate", () => {
         expect(() => assertPublicFormAnswerable(...args)).toThrow(refused);
     });
 
+    it("each thrower names what is refused, and whether it was to be signed or answered", () => {
+        const unread = { ...goldenDefaults().agreement, provenance: null } as unknown as Agreement;
+        const args = [unread, word(0), SPECS, COMMITMENT, null, "This quote"] as const;
+        expect(() => assertAgreementSignable(...args)).toThrow(/^This quote isn't valid to sign yet: /);
+        expect(() => assertPublicFormAnswerable(...args)).toThrow(/^This quote isn't valid to answer yet: /);
+    });
+
+    it("gives a refused content as the one reason, whatever hash was handed over", () => {
+        const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: { lineItems: 5 } }, SPECS);
+        expect(placesOf(validateCommitmentAgreement(agreement, word(0), SPECS, COMMITMENT, null).issues)).toEqual([`${keyOf("figaro-commerce")}:$.lineItems`]);
+    });
+
     it("throws on a clause violating its clause spec, naming clause + path", () => {
         // Prose fails applicable-law's jurisdiction-token pattern — the exact
         // shape a counter-signer must refuse even when the hash matches.
@@ -200,6 +213,16 @@ describe("assertAgreementSignable — the shared sign gate", () => {
         const specs = { get: () => ({ fields: [{ name: "constructor", type: "string", required: false, default: "x" }] }) } as unknown as typeof SPECS;
         expect(withSpecDefaults(specs, keyOf("figaro-commerce"), {})).toEqual({ constructor: "x" });
         expect(withSpecDefaults(specs, keyOf("figaro-commerce"), { constructor: "kept" })).toEqual({ constructor: "kept" });
+    });
+
+    it("fills every default left out, keeps a null given, and leaves the object handed in as it was", () => {
+        const TWO = bareView("test-two-defaults", word(1), {
+            fields: ["one", "two"].map((name) => ({ name, type: "string" as const, required: false, default: `the ${name}` })),
+        });
+        const given = {};
+        expect(withSpecDefaults(specSourceOf([TWO]), TWO.clauseKey, given)).toEqual({ one: "the one", two: "the two" });
+        expect(given).toEqual({});
+        expect(withSpecDefaults(specSourceOf([TWO]), TWO.clauseKey, { one: null, two: "x" })).toEqual({ one: null, two: "x" });
     });
 
     it("reports every issue through validateCommitmentAgreement, not just the first", () => {
@@ -368,14 +391,29 @@ describe("projection — golden-vector byte-exactness", () => {
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { [keyOf("figaro-applicable-law")]: {} } },
             specs: SPECS,
-        })).toThrow(/design\.scope "process-design"/);
+        })).toThrow(`figaro-applicable-law (${keyOf("figaro-applicable-law")}) declares design.scope "process-design"`);
+        // …also under an order the design does not list…
+        expect(() => buildProcessDesign({
+            orders: [ORDERS[0]],
+            clausesByOrderId: { "synthetic-root": COMMERCE, unlisted: { [keyOf("figaro-applicable-law")]: {} } },
+            specs: SPECS,
+        })).toThrow(/declares design\.scope "process-design"/);
         // …and an agreement-scoped clause composed for the whole process design likewise.
         expect(() => buildProcessDesign({
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
             processDesignClauses: { [keyOf("figaro-geolocation")]: {} },
             specs: SPECS,
-        })).toThrow(/does not declare design\.scope "process-design"/);
+        })).toThrow(`figaro-geolocation (${keyOf("figaro-geolocation")}) does not declare design.scope "process-design"`);
+    });
+
+    it("keeps the designer's value of a clause of the whole process design, and writes no empty map for a design with none", () => {
+        const build = (processDesignClauses?: Record<`0x${string}`, Record<string, unknown>>) => buildProcessDesign({
+            orders: [ORDERS[0]], clausesByOrderId: { "synthetic-root": COMMERCE }, processDesignClauses, specs: SPECS,
+        }).processDesign;
+        const pinned = { [keyOf("figaro-utility-token")]: { token: TOKEN } };
+        expect(build(pinned).processDesignClauses).toEqual(pinned);
+        expect(build()).not.toHaveProperty("processDesignClauses");
     });
 
     it("refuses a clause whose design.scope is neither \"agreement\" nor \"process\", at either level", () => {
@@ -387,7 +425,7 @@ describe("projection — golden-vector byte-exactness", () => {
         const law = viewOf(raw);
         const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "order" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
-        const refused = /declares design\.scope "order" — a scope is "agreement" or "process-design"/;
+        const refused = `figaro-applicable-law (${stale.clauseKey}) declares design.scope "order" — a scope is "agreement" or "process-design"`;
         expect(() => buildProcessDesign({
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
@@ -463,6 +501,14 @@ describe("publicForm — the public/private disposition seam", () => {
         );
     });
 
+    it("passes on an entry already withheld as it is, whatever it carries, and withholds one whose content is null", () => {
+        const PRIV = KEYS["priv-clause"];
+        const held = [{ clause: PRIV, dataHash: "0x12" }, { clause: PRIV, dataHash: word(1), dataHashFormat: 2 }] as const;
+        expect(publicForm({ ...agreement, clauses: [...held] }, specs).clauses).toEqual(held);
+        const nullData = { clause: PRIV, data: null as never };
+        expect(publicForm({ ...agreement, clauses: [nullData] }, specs).clauses).toEqual([withholdClauseContent(nullData)]);
+    });
+
     it("specHasPrivateField flags a private clause only", () => {
         expect(specHasPrivateField(specView("x", ["public", undefined]))).toBe(false);
         expect(specHasPrivateField(specView("x", ["public", "private"]))).toBe(true);
@@ -528,6 +574,16 @@ describe("warnProcessLogFillsTrap — a clause that signs the empty anchor and d
         expect(warnings[0]).toContain("emptyAnchor");
         expect(warnings[0]).toContain("design.fills");
         expect(warnings[0]).toContain("empty anchor");
+        expect(warnings[0]).toMatch(/If this clause's content should be signed, drop emptyAnchor; otherwise drop the fill list\.$/);
+    });
+
+    it("warns when the spec signs the empty anchor AND checkout.derives alone is declared, and derives nothing from an undeclared field", () => {
+        const derives = { eventType: { rule: "r", inputs: { from: { field: "eventType" } } } };
+        const warnings = warnProcessLogFillsTrap(specView("trap-clause-6", true, { derives }));
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatch(/If this clause's content should be signed, drop emptyAnchor; otherwise drop the checkout fills\.$/);
+        const undeclared = { eventType: { rule: "r", inputs: { from: { field: "elsewhere" } } } };
+        expect(specCheckoutDerivations(specView("derives-undeclared", false, { derives: undeclared }))).toEqual({});
     });
 
     it("warns when the spec signs the empty anchor AND checkout.catalogueFills is declared", () => {
@@ -583,6 +639,7 @@ describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
     it("leaves out an entry with an unknown combinator or an empty key, as an absent attribute", () => {
         expect(hintsOf({
             weight: { from: "massGrams", combine: "average" },
+            volume: { from: "volumeMl", combine: "x" },
             "": { from: "massGrams", combine: "sum" },
             kept: { from: "volumeMl", combine: "sum" },
         })).toEqual({ kept: { from: "volumeMl", combine: "sum" } });
@@ -660,6 +717,10 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["a block that is no object", "terms", "$.block"],
         ["a block with no design", { checkout: FULL.checkout }, "$.block.design"],
         ["an empty article", { ...FULL, design: { article: "" } }, "$.block.design.article"],
+        ["a null article", { ...FULL, design: { article: null } }, "$.block.design.article"],
+        ["a null scope", { ...FULL, design: { article: "terms", scope: null } }, "$.block.design.scope"],
+        ["null design fills", { ...FULL, design: { article: "terms", fills: null } }, "$.block.design.fills"],
+        ["a null checkout", { ...FULL, checkout: null }, "$.block.checkout"],
         ["a scope outside its two values", { ...FULL, design: { article: "terms", scope: "order" } }, "$.block.design.scope"],
         ["design fills holding an empty name", { ...FULL, design: { article: "terms", fills: ["a", ""] } }, "$.block.design.fills"],
         ["design fills that are no list", { ...FULL, design: { article: "terms", fills: "a" } }, "$.block.design.fills"],
@@ -668,6 +729,12 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["profile fills holding a number", { ...FULL, checkout: { profileFills: [1] } }, "$.block.checkout.profileFills"],
         ["a measure naming no from", { ...FULL, checkout: { catalogueMeasures: { m: { combine: "sum" } } } }, "$.block.checkout.catalogueMeasures.m"],
         ["a measure with an empty combine", { ...FULL, checkout: { catalogueMeasures: { m: { from: "w", combine: "" } } } }, "$.block.checkout.catalogueMeasures.m.combine"],
+        ...[null, [], 5].map((measures): [string, unknown, string] =>
+            [`catalogue measures given as ${JSON.stringify(measures)}`, { ...FULL, checkout: { catalogueMeasures: measures } }, "$.block.checkout.catalogueMeasures"]),
+        ...["field", "quantity"].map((role): [string, unknown, string] =>
+            [`priced lines naming no ${role}`, { ...FULL, checkout: { pricedLines: { ...FULL.checkout.pricedLines, [role]: undefined } } }, "$.block.checkout.pricedLines"]),
+        ...["item", "name"].flatMap((role) => [null, "", 5].map((given): [string, unknown, string] =>
+            [`priced lines whose ${role} is ${JSON.stringify(given)}`, { ...FULL, checkout: { pricedLines: { ...FULL.checkout.pricedLines, [role]: given } } }, "$.block.checkout.pricedLines"])),
         // The schema types each mark `["object", "null"]` and `derives` "object" alone.
         ["a null derives, which the spec schema forbids", { ...FULL, checkout: { derives: null } }, "$.block.checkout.derives"],
         ["priced lines naming no unit price", { ...FULL, checkout: { pricedLines: { field: "lines", quantity: "qty" } } }, "$.block.checkout.pricedLines"],
@@ -678,6 +745,35 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["empty data sources", { ...FULL, checkout: { dataSources: "" } }, "$.block.checkout.dataSources"],
     ])("refuses %s, with no hints", (_name, block, path) => {
         expect(errorPaths(block)).toEqual([path]);
+    });
+
+    it.each<[string, unknown]>([
+        ["no record", null],
+        ["no inputs", { rule: "r" }],
+        ["null inputs", { rule: "r", inputs: null }],
+        ["a list of inputs", { rule: "r", inputs: [] }],
+        ["an input under an empty name", { rule: "r", inputs: { "": { field: "a" } } }],
+        ...[
+            null, { field: null }, { from: "w" }, { from: 5 }, { from: "w", combine: "" },
+            { field: null, from: "w", combine: "sum" }, { field: "c", from: "w" }, { field: "c", from: null }, { field: "c", combine: null },
+        ].map((input): [string, unknown] => [`the input ${JSON.stringify(input)}`, { rule: "r", inputs: { x: input } }]),
+    ])("refuses a derivation with %s, and never leaves it out as one of a later version", (_what, derivation) => {
+        expect(errorPaths({ ...FULL, checkout: { derives: { d: derivation } } })).toEqual(["$.block.checkout.derives"]);
+    });
+
+    it("readProjectionHints reads a document with no block as one with no hints, and refuses a null block", () => {
+        expect(readProjectionHints({})).toEqual({ ok: true, hints: {} });
+        expect(readProjectionHints({ block: null })).toEqual({ ok: false, errors: [expect.objectContaining({ path: "$.block" })] });
+    });
+
+    it.each<[unknown, Record<string, string> | null]>([
+        [{ law: "a" }, { law: "a" }],
+        [{ law: "a", language: "en" }, { law: "a", language: "en" }],
+        [{ law: "a", forum: null }, null],
+        [{ forum: "b" }, null],
+        [null, null],
+    ])("parseFieldNameMark reads %j, one role required and two optional, as %j", (raw, read) => {
+        expect(parseFieldNameMark(raw, ["law"], ["forum", "language"])).toEqual(read);
     });
 
     it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest", () => {
@@ -853,6 +949,13 @@ describe("buildOrderAgreement — every clause reads the spec its key names", ()
         expect(checkoutHash).toBe(buildOrderAgreement(BUYER, SELLER, clauses, real).checkoutHash);
     });
 
+    it("lays the clauses out in the order of their keys, whatever order they come in", () => {
+        for (const order of [[3, 2, 1], [2, 3, 1], [1, 2, 3]]) {
+            const { agreement } = buildOrderAgreement(BUYER, SELLER, Object.fromEntries(order.map((n) => [word(n), {}])), real);
+            expect(agreement.clauses.map((c) => c.clause)).toEqual([word(1), word(2), word(3)]);
+        }
+    });
+
     it("the lookalike's key signs the lookalike's defaults", () => {
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [fake.clauseKey]: { applicableLaw: "US-NY" } }, specs);
         expect(agreement.clauses[0].clause).toBe(fake.clauseKey);
@@ -936,6 +1039,13 @@ describe("a private field's value never reaches a public document", () => {
         expect(() => sdk.assertPublicClauseValues({ [`0x${"ab".repeat(32)}`]: { grade: "a" } }, specs, "the catalog"))
             .toThrow(/spec could not be read/);
         expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: { grade: "a" } }, specs, "the catalog")).not.toThrow();
+        // A name the spec does not declare: private when its clause is, and refused after a clause that carries no value.
+        expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: {}, [PRIVATE_FILL.clauseKey]: { grad: "a" } }, specs, "the catalog"))
+            .toThrow(/test-private-design-fill is private and carries a value under grad/);
+        // Every reason is named, and a name a public clause does not declare is not private.
+        expect(() => sdk.assertPublicClauseValues({ [`0x${"ab".repeat(32)}`]: { grade: "a" }, [PRIVATE_FILL.clauseKey]: { zz: "a", grade: "a" } }, specs, "the catalog"))
+            .toThrow(/spec could not be read.*is private and carries a value under zz.*private field grade/);
+        expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: { zz: "a" } }, specs, "the catalog")).not.toThrow();
         // A clause that carries no value passes, its spec read or not.
         expect(() => sdk.assertPublicClauseValues({ [PRIVATE_FILL.clauseKey]: {}, [`0x${"ab".repeat(32)}`]: {} }, specs, "the catalog")).not.toThrow();
     });
@@ -972,6 +1082,49 @@ describe("the sign gate's design check — the designer's values against the des
         const b = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: ["Another event"] });
         expect(() => assertAgreementSignable(b.agreement, b.checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/figaro-property-transfer anticipatedEvents: .*designer/);
+    });
+
+    /** A clause with two fields the designer may fill. */
+    const TWO_FILLS = viewOf({
+        clauseId: "test-two-design-fills", version: 1, title: "Two fills", description: "Two fields the design fills list names.",
+        fields: ["first", "second"].map((name) => ({ name, type: "string", required: false })),
+        block: { design: { article: "terms", fills: ["first", "second"] } },
+    });
+    /** What the gate finds in `clauses` under a design that sets `designed` for
+     *  the two fills, and composes beside it whatever else the order carries. */
+    const underTwoFills = (designed: Record<string, unknown>, clauses: Agreement["clauses"]) => {
+        const composed = Object.fromEntries(clauses.map(({ clause }) => [clause, clause === TWO_FILLS.clauseKey ? designed : {}]));
+        const twoFills = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: composed }] });
+        const named: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses, provenance: provenanceOf(twoFills), follows: [] };
+        return validateCommitmentAgreement(named, computeCheckoutHash(named), specSourceOf([TWO_FILLS]), COMMITMENT, twoFills).issues;
+    };
+    it.each<[string, Record<string, unknown>, Record<string, unknown>, string[]]>([
+        ["passes a value the party gave a fill the design leaves unset", { second: "x" }, { first: "mine", second: "x" }, []],
+        ["refuses a changed fill that stands after one the design leaves unset", { second: "x" }, { second: "y" }, ["second"]],
+        ["passes an empty text the design sets and the agreement carries", { second: "" }, { second: "" }, []],
+        ["refuses a text where the design sets null", { second: null }, { second: "" }, ["second"]],
+    ])("%s", (_what, designed, signed, paths) => {
+        expect(placesOf(underTwoFills(designed, [{ clause: TWO_FILLS.clauseKey, data: signed }]))).toEqual(paths.map((path) => `${TWO_FILLS.clauseKey}:${path}`));
+    });
+
+    it("compares a clause with the design after one whose spec is not loaded, and says what each side carries", () => {
+        const issues = underTwoFills({ second: "x" }, [{ clause: word(1), data: {} }, { clause: TWO_FILLS.clauseKey, data: { second: "" } }]);
+        expect(placesOf(issues)).toEqual([`${word(1)}:clause`, `${TWO_FILLS.clauseKey}:second`]);
+        expect(issues[1].message).toContain('the agreement carries ""; the designer\'s value is "x"');
+    });
+
+    it("names each designer value a withheld clause cannot show", () => {
+        const issues = underTwoFills({ first: "a", second: "b" }, [{ clause: TWO_FILLS.clauseKey, dataHash: word(2) }]);
+        expect(placesOf(issues)).toEqual(["dataHash", "first", "second"].map((path) => `${TWO_FILLS.clauseKey}:${path}`));
+    });
+
+    it("gives a design that does not hash as the reason", () => {
+        const { agreement, checkoutHash } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS });
+        const [entry] = design.processDesign.agreements;
+        const unhashable = { ...design, processDesign: { ...design.processDesign, agreements: [{ ...entry, follows: "" as never }] } };
+        const { issues } = validateCommitmentAgreement(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, unhashable);
+        expect(placesOf(issues)).toEqual(["(provenance):processDesignHash"]);
+        expect(issues[0].message).toMatch(/^the design does not hash: .*follows is not a list/);
     });
 
     it("refuses an order missing a clause of the registered agreement it names, agreement-scoped and process-design-scoped alike, by slug and full hash", () => {
@@ -1042,7 +1195,7 @@ describe("the sign gate's design check — the designer's values against the des
         expect(absent[0].message).toMatch(/carries no topology leaf/);
         expect(issuesOf(["0x1234"]).map((i) => i.message).join(" ")).toMatch(/not a 32-byte order hash/);
         expect(issuesOf([`0x${"a1".repeat(32)}`, `0x${"A1".repeat(32)}`]).map((i) => i.message).join(" ")).toMatch(/twice/);
-        expect(issuesOf("0xab").map((i) => i.message).join(" ")).toMatch(/not a list/);
+        for (const noList of ["0xab", null]) expect(issuesOf(noList).map((i) => i.message).join(" ")).toMatch(/not a list/);
         expect(() => assertAgreementSignable({ ...agreement, provenance } as Agreement, computeCheckoutHash({ ...agreement, provenance }), SPECS, COMMITMENT, picked))
             .toThrow(/carries no topology leaf/);
         // An agreement built without a design may omit the leaf, as it omits provenance.
@@ -1171,7 +1324,32 @@ describe("the sign gate's design check — the designer's values against the des
         it("leaves to the sign gate what it holds: no design, no provenance, a count no entry has", () => {
             expect(sdk.followedOrderIssues(grandchild([STRAY_ORDER, STRAY_ORDER]), JOINING_COMMITMENT, null, [])).toEqual([]);
             expect(sdk.followedOrderIssues({ ...grandchild([STRAY_ORDER]), provenance: undefined }, JOINING_COMMITMENT, design, [])).toEqual([]);
-            expect(sdk.followedOrderIssues(grandchild([STRAY_ORDER, STRAY_ORDER, STRAY_ORDER]), JOINING_COMMITMENT, design, [])).toEqual([]);
+            // The grandchild's agreement stands in entries of no edge and of two.
+            for (const follows of [[STRAY_ORDER], [STRAY_ORDER, STRAY_ORDER, STRAY_ORDER]]) {
+                expect(sdk.followedOrderIssues(grandchild(follows), JOINING_COMMITMENT, design, [])).toEqual([]);
+            }
+        });
+
+        it("passes an order that fits either of two entries of one agreement, each following another parent", () => {
+            const LEAF = { [keyOf("figaro-geolocation")]: {} };
+            const forked = hydrateAuthored({
+                agreements: [
+                    { id: "root", clauses: COMMERCE },
+                    { id: "child", clauses: { ...COMMERCE, ...LEAF }, follows: ["root"] },
+                    { id: "under-root", clauses: LEAF, follows: ["root"] },
+                    { id: "under-child", clauses: LEAF, follows: ["child"] },
+                ],
+            });
+            const instance = (index: number, follows: `0x${string}`[] = []) => {
+                const { agreementHash, processDesignHash: hash } = provenanceOf(forked, index);
+                return instantiating(agreementHash, follows, hash);
+            };
+            const orders = [
+                { orderHash: ROOT_ORDER, processId: PROCESS, agreement: instance(0) },
+                { orderHash: CHILD_ORDER, processId: PROCESS, agreement: instance(1, [ROOT_ORDER]) },
+            ];
+            expect(sdk.followedOrderIssues(instance(2, [ROOT_ORDER]), JOINING_COMMITMENT, forked, orders)).toEqual([]);
+            expect(sdk.followedOrderIssues(instance(3, [CHILD_ORDER]), JOINING_COMMITMENT, forked, orders)).toEqual([]);
         });
     });
 
@@ -1206,6 +1384,14 @@ describe("the sign gate's design check — the designer's values against the des
             { agreementHash, processDesignHash: `0x${"5e".repeat(32)}` });
         expect(() => assertAgreementSignable(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/provenance/);
+    });
+
+    it("refuses an agreement naming a registered agreement the design does not bind", () => {
+        const { agreement, checkoutHash } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS },
+            { agreementHash: word(0x5e), processDesignHash });
+        const { issues } = validateCommitmentAgreement(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, design);
+        expect(placesOf(issues)).toEqual(["(provenance):agreementHash"]);
+        expect(issues[0].message).toMatch(/binds no registered agreement/);
     });
 
     it("refuses an agreement naming no design when a design is supplied", () => {
@@ -1325,6 +1511,68 @@ describe("the sign gate and the blinding value of a private clause", () => {
         }));
     });
 
+    it.each<[string, typeof validateCommitmentAgreement, Agreement["clauses"][number], string[]]>([
+        ["an empty anchor", validateCommitmentAgreement, { clause: keyOf("figaro-merchant-process"), data: {} }, []],
+        ["a withheld private clause of the public form", validatePublicFormAgreement, withholdClauseContent({ clause: ONE.clauseKey, data: { grade: "b" } }), []],
+        ["one that carries content and a fingerprint", validateCommitmentAgreement, { clause: ONE.clauseKey, data: {}, dataHash: word(1) }, ["dataHash"]],
+        ["one whose content is withheld", validateCommitmentAgreement, { clause: ONE.clauseKey, dataHash: word(1) }, ["dataHash"]],
+        ["one whose spec is not loaded", validateCommitmentAgreement, { clause: word(1), data: {} }, ["clause"]],
+    ])("refuses bad content in the clause that stands after %s", (_first, validate, first, firstPaths) => {
+        const COMMERCE_KEY = keyOf("figaro-commerce");
+        const agreement: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [first, { clause: COMMERCE_KEY, data: { lineItems: 5 } }] };
+        const { issues } = validate(agreement, rootOrZero(agreement), specSourceWithRegistrations(SPECS, [ONE]), COMMITMENT, null);
+        expect(placesOf(issues)).toEqual([...firstPaths.map((path) => `${first.clause}:${path}`), `${COMMERCE_KEY}:$.lineItems`]);
+    });
+
+    /** A private clause whose spec signs the empty anchor. */
+    const ANCHOR: ProjectionSpecView = { ...ONE, emptyAnchor: true };
+
+    it("draws no blinding value for an empty anchor and builds no field tree for it, nor for a clause whose spec is not loaded", () => {
+        const specs = specSourceOf([ANCHOR]);
+        const empty = {};
+        expect(withClauseBlinding(specs, ANCHOR.clauseKey, empty)).toBe(empty);
+        for (const clause of [ANCHOR.clauseKey, word(1)]) {
+            const entry = { clause, data: { blinding: value("3c") } };
+            expect(withPrivateFieldTree(specs, entry)).toBe(entry);
+        }
+    });
+
+    it("gives content carried in an empty anchor as the one reason, its blinding value unread", () => {
+        const { issues } = gate(specSourceOf([ANCHOR]), { [ANCHOR.clauseKey]: { grade: "b", blinding: value("00") } });
+        expect(placesOf(issues)).toEqual([`${ANCHOR.clauseKey}:$`]);
+    });
+
+    const DRAWN = { grade: "b", blinding: value("3c") };
+    it.each<[string, ProjectionSpecView | undefined, Record<string, unknown>, Record<string, unknown>, string]>([
+        ["a public entry of a null format", undefined, commerceData(), { dataHashFormat: null }, "dataHashFormat"],
+        ["a public entry of format 3", undefined, commerceData(), { dataHashFormat: 3 }, "dataHashFormat"],
+        ["a public entry of format \"1\"", undefined, commerceData(), { dataHashFormat: "1" }, "dataHashFormat"],
+        ["a public entry of a null blinding field", undefined, commerceData(), { blindingField: null }, "dataHashFormat"],
+        ["a private entry of format 3", ONE, DRAWN, { dataHashFormat: 3, blindingField: "blinding" }, "dataHashFormat"],
+        ["a private entry of format \"2\"", ONE, DRAWN, { dataHashFormat: "2", blindingField: "blinding" }, "dataHashFormat"],
+        ["a private entry seeded by a name before its blinding field's", ONE, DRAWN, { dataHashFormat: 2, blindingField: "" }, "blindingField"],
+        ["a private entry of format 3 with no value drawn", ONE, { grade: "b" }, { dataHashFormat: 3, blindingField: "other" }, "$.blinding"],
+        ["a private entry of format \"2\" with no value drawn", ONE, { grade: "b" }, { dataHashFormat: "2", blindingField: "other" }, "$.blinding"],
+    ])("refuses %s, for that one reason", (_what, view, data, entry, path) => {
+        const clause = view?.clauseKey ?? keyOf("figaro-commerce");
+        const agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause, data, ...entry }] } as Agreement;
+        const { issues } = validateCommitmentAgreement(agreement, word(0), specSourceWithRegistrations(SPECS, [ONE]), COMMITMENT, null);
+        expect(placesOf(issues)).toEqual([`${clause}:${path}`]);
+    });
+
+    it("names each private field a fill list names, after a public field and after the blinding field", () => {
+        const mixed = bareView("test-mixed", word(1), { fields: [OPEN_FIELD, BLINDING_FIELD, SECRET_FIELD], hints: { designFills: ["blinding", "secret"] } });
+        expect(namedPrivateFieldIssues("mixed", mixed).map((i) => i.path)).toEqual(["blinding", "secret"]);
+    });
+
+    it("signs two public fields that hold one 32-byte value: neither is a blinding value", () => {
+        const HASHES = viewOf({
+            clauseId: "test-two-public-hashes", version: 1, title: "Hashes", description: "Two public references.",
+            fields: ["one", "two"].map((name) => ({ name, type: "string", format: "bytes32-hex", required: true })),
+        });
+        expect(gate(specSourceOf([HASHES]), { [HASHES.clauseKey]: { one: value("3c"), two: value("3c") } }).issues).toEqual([]);
+    });
+
     it("refuses a zero blinding value", () => {
         const check = gate(specSourceOf([ONE]), { [ONE.clauseKey]: { grade: "b", blinding: value("00") } });
         expect(check.ok).toBe(false);
@@ -1352,5 +1600,18 @@ describe("the sign gate and the blinding value of a private clause", () => {
         expect(pinned.clauses[0].dataHash).toBe(hashClauseData(agreement.clauses[0]));
         const other = buildOrderAgreement(BUYER, SELLER, { [ONE.clauseKey]: { grade: "b", blinding: value("4d") } }, specs);
         expect(hashClauseData(other.agreement.clauses[0])).not.toBe(pinned.clauses[0].dataHash);
+    });
+});
+
+describe("specIsProcessLog — the ladder a reference interface presents as a lifecycle", () => {
+    it("is every clause of the attestations article", () => {
+        expect(specIsProcessLog(viewOf(rawSpecOf("figaro-merchant-process")))).toBe(true);
+    });
+
+    // One article sorts before "attestations" and one after it.
+    it.each(["agreement", "billing", undefined])("is no clause of the article %s", (article) => {
+        const view = viewOf(rawSpecOf("figaro-merchant-process"));
+        expect(specIsProcessLog({ ...view, hints: { ...view.hints!, article } })).toBe(false);
+        expect(specIsProcessLog({ ...view, hints: undefined })).toBe(false);
     });
 });

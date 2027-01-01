@@ -603,6 +603,10 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
         expect(verifyClauseFieldDisclosure({ ...d, names: [...d.names, "\uD800"] }, dataHashOf(built.agreement, PRIVATE.clauseKey))).toBe(false);
     });
 
+    it("a field with an empty name makes no tree", () => {
+        expect(() => clauseFieldTree({ "": "x", blinding: SEED }, "blinding")).toThrow("a field name is empty");
+    });
+
     it("a zero seed makes no tree, wherever the tree is built", () => {
         const zero = word(0);
         expect(() => clauseFieldTree({ grade: "b", blinding: zero }, "blinding")).toThrow(/zero/);

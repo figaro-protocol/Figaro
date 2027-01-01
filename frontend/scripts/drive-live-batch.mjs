@@ -186,7 +186,7 @@ import {
     computeCheckoutHash, canonicalize, hashResolveProcess,
     buildSignedClauseInclusionProof,
     RESOLVE_PROCESS_TYPES, computeCommitmentProcessId, hashClauseData,
-    computeDeadline, generateSalt, readChainTimestamp,
+    computeDeadline, generateSalt, readChainTimestamp, bigintAsDecimal,
 } from '@figaro-protocol/sdk';
 import { SequencerClient, batchAttestationTypedData, batchPayment } from '@figaro-protocol/sdk/agent';
 import { proveAndSettle } from '@figaro-protocol/sdk/relay';
@@ -461,7 +461,7 @@ async function setDelegation(wallet, account, target, data = '0x') {
     await minedHere(hash, `delegation of ${account.address} to ${target}`);
     const code = (await publicClient.getCode({ address: account.address })) ?? '0x';
     const expected = target === zeroAddress ? '0x' : `0xef0100${target.slice(2).toLowerCase()}`;
-    if (code.toLowerCase() !== expected) {
+    if (!same(code, expected)) {
         throw new Error(`delegation of ${account.address} reads ${code}, expected ${expected}`);
     }
     return hash;
@@ -580,7 +580,7 @@ function saveRecord(patch) {
     fs.mkdirSync(RECORDS_DIR, { recursive: true });
     fs.writeFileSync(recordFile, `${JSON.stringify(
         signedRecord,
-        (_, v) => (typeof v === 'bigint' ? v.toString() : v),
+        bigintAsDecimal,
         2,
     )}\n`);
 }

@@ -13,6 +13,7 @@
 import { describe, expect, it } from "vitest";
 import {
     processDesignHashOf,
+    deployTimeTokenOf,
     fillDeployTimeToken,
     specIsProcessDesignScoped,
     type BuiltProcessDesign,
@@ -89,6 +90,18 @@ describe("fillDeployTimeToken — the deployment's token, read by the spec's sha
         expect(processDesignHashOf(twice)).toBe(processDesignHashOf(once));
     });
 
+    it.each<[string, unknown, unknown]>([
+        ["keeps text that is no address", "zzz", "zzz"],
+        ["keeps a zero", 0, 0],
+        ["fills a null", null, TOKEN],
+        ["fills an empty text", "", TOKEN],
+    ])("%s in the pin", (_what, held, expected) => {
+        const pin = keyOf("figaro-utility-token");
+        const { processDesign } = built("equipment-hire.json");
+        const written = { ...processDesign, processDesignClauses: { [pin]: { token: held } } };
+        expect(fillDeployTimeToken(written, TOKEN, SPECS).processDesignClauses[pin]).toEqual({ token: expected });
+    });
+
     it("a process design with no denomination pin is returned as it was", () => {
         // Every reference that composes no pin: the pinned one (equipment
         // hire) is found by the spec's shape.
@@ -118,5 +131,34 @@ describe("fillDeployTimeToken — the deployment's token, read by the spec's sha
         const odd = { ...processDesign, processDesignClauses: { ...base, [other.clauseKey]: {} } as Record<Hex, Record<string, unknown>> };
         const filled = fillDeployTimeToken(odd, TOKEN, specs);
         expect(filled.processDesignClauses?.[other.clauseKey]).toEqual({});
+    });
+});
+
+describe("deployTimeTokenOf — the token a written file's pin is filled with", () => {
+    /** A deployment's addresses: one sound, one cut short, one zero, one a number. */
+    const DEPLOYED = { gate: OTHER, short: "0x12", zero: ZERO_ADDRESS, number: 5 };
+
+    it("is the address of the deployment the file names, and the deployment's token when it names none", () => {
+        expect(deployTimeTokenOf({ deployTimeToken: { deployment: "gate" } }, DEPLOYED, TOKEN)).toBe(OTHER);
+        expect(deployTimeTokenOf({ deployTimeToken: { deployment: "gate" } }, DEPLOYED, undefined)).toBe(OTHER);
+        expect(deployTimeTokenOf({}, DEPLOYED, TOKEN)).toBe(TOKEN);
+    });
+
+    it.each([
+        ["null", null],
+        ["no entry", {}],
+        ["an entry that is a number", { deployment: 5 }],
+        ["an entry of no letters", { deployment: "" }],
+    ])("refuses a file whose deployTimeToken is or holds %s, and never falls back to the deployment's token", (_what, deployTimeToken) => {
+        expect(() => deployTimeTokenOf({ deployTimeToken }, DEPLOYED, TOKEN)).toThrow(/deployTimeToken names no address of the deployment/);
+    });
+
+    it.each(["short", "zero", "number", "absent"])("refuses a named entry of the deployment that is no address: %s", (deployment) => {
+        expect(() => deployTimeTokenOf({ deployTimeToken: { deployment } }, DEPLOYED, TOKEN))
+            .toThrow(`the deployment's "${deployment}", which deployTimeToken names, is not an address`);
+    });
+
+    it.each([["undefined", undefined], ["null", null], ["empty text", ""]])("refuses a file that names none when the deployment's token is %s", (_what, token) => {
+        expect(() => deployTimeTokenOf({}, DEPLOYED, token as `0x${string}`)).toThrow(/no deployment token is named/);
     });
 });

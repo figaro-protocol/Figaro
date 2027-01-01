@@ -9,7 +9,7 @@
  * never shown as no fee.
  */
 import { describe, expect, it, vi } from "vitest";
-import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, encodePacked, getAddress } from "viem";
+import { encodeAbiParameters, encodeFunctionData, encodePacked, getAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     BATCH_LANDING_ABI, BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, EV_ORDER_COMMITTED, EXECUTIONS_PARAMETERS, MULTICALL3_ABI, MULTICALL3_ADDRESS,
@@ -39,6 +39,7 @@ vi.mock("@/lib/core/eventCache", () => ({ openHistoryView: async () => ({ client
 
 import { batchLandings, orderFeeDetails, readOrderFeePaid, readOrderFeesPaid, withOrderFees, type TransactionReader } from "@/lib/data/audit/orderFeesPaid";
 import { DESIGNER } from "../support/parties";
+import { eventBytes } from "./__fixtures__/coreLogs";
 import { FEE_ENFORCER as ENFORCER, FEE_FOUNDER, FEE_SELLER as SELLER } from "../../../test/fixtures/tradeAddresses";
 
 const SENDER = "0x000000000000000000000000000000000000005e" as const;
@@ -154,11 +155,10 @@ async function landed(charges: readonly Charge[]) {
     ];
     const committed = (address: string, c: Charge) => ({
         address,
-        topics: encodeEventTopics({ abi: [EV_ORDER_COMMITTED], args: { orderHash: c.orderHash, processId: hash("9d"), buyer: c.buyer.address } }),
-        data: encodeAbiParameters(
-            [{ type: "address" }, { type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "bytes32" }, { type: "uint256" }, { type: "uint256" }],
-            [SELLER, DAO, 5n, 5n, hash("cc"), 1n, 2n],
-        ),
+        ...eventBytes([EV_ORDER_COMMITTED], "OrderCommitted", {
+            orderHash: c.orderHash, processId: hash("9d"), buyer: c.buyer.address,
+            seller: SELLER, token: DAO, payment: 5n, runningTotal: 5n, checkoutHash: hash("cc"), salt: 1n, commitDeadline: 2n,
+        }),
     });
     return {
         tx: { from: OPERATOR, to: OPERATOR, input: encodeFunctionData({ abi: BATCH_LANDING_ABI, functionName: "execute", args: [MODE_BATCH, encodeAbiParameters(EXECUTIONS_PARAMETERS, [calls])] }) },
