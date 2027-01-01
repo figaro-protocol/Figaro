@@ -15,6 +15,7 @@
  */
 
 import Link from "@/components/shared/Link";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 import { useEffect, useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
@@ -180,7 +181,7 @@ export function RegistryExplorer() {
                 What is registered on the network this site reads &mdash; every row an on-chain
                 registration, its content fetched from IPFS. What a {REGISTRY_FAMILY_NAMES[state.family].singular}{" "}
                 <em>is</em> lives on{" "}
-                <Link href={FAMILY_CONCEPT_ROUTE[state.family]} className="text-ink-heading hover:underline">
+                <Link href={FAMILY_CONCEPT_ROUTE[state.family]} className={PROSE_LINK}>
                     {FAMILY_CONCEPT_ROUTE[state.family]}
                 </Link>.
             </p>

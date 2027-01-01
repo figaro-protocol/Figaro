@@ -220,7 +220,7 @@ export function CompositionAssist({ getSnapshot, onImportProcessDesign }: Compos
                             onClick={handleImport}
                             disabled={importText.trim() === ""}
                             data-testid="designer-assist-import"
-                            className="py-1.5 rounded border-ink-heading text-ink-heading font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="border-ink-heading text-ink-heading font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             Import to canvas
                         </Button>

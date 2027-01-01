@@ -26,6 +26,7 @@
  */
 
 import Link from "@/components/shared/Link";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 import { useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import {
@@ -161,7 +162,7 @@ export function DataExplorer() {
                 Every graph below is projected in this browser from the network&apos;s own event
                 data &mdash; no account, no wallet, no server in between. What each layer
                 is <em>for</em> lives on{" "}
-                <Link href="/data" className="text-ink-heading hover:underline">/data</Link>;
+                <Link href="/data" className={PROSE_LINK}>/data</Link>;
                 this page is where you query it.
             </p>
 

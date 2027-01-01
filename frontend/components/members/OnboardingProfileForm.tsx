@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useChainId } from "wagmi";
 import { useConnectInjected } from "@/hooks/useConnectInjected";
 import { Button } from "@/components/ui/Button";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -719,22 +720,18 @@ export function OnboardingProfileForm({
                         </p>
                         <div className="space-y-2">
                             {validTokens.map((token) => (
-                                <label
+                                <ChoiceRow
                                     key={token.address}
+                                    type="radio"
+                                    name="defaultTokenAddress"
+                                    value={token.address}
+                                    checked={hexEqual(form.defaultTokenAddress, token.address)}
+                                    onChange={() => setField("defaultTokenAddress", token.address)}
                                     className="flex items-center gap-3 cursor-pointer text-sm"
                                 >
-                                    {/* Raw: a radio, which the Input primitive does not model. */}
-                                    <input
-                                        type="radio"
-                                        name="defaultTokenAddress"
-                                        value={token.address}
-                                        checked={hexEqual(form.defaultTokenAddress, token.address)}
-                                        onChange={() => setField("defaultTokenAddress", token.address)}
-                                        aria-required="true"
-                                    />
                                     <span className="font-semibold text-ink-heading">{token.symbol}</span>
                                     <code className="text-xs text-ink-muted font-mono">{token.address}</code>
-                                </label>
+                                </ChoiceRow>
                             ))}
                         </div>
                     </FormField>

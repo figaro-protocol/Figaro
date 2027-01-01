@@ -55,7 +55,6 @@ export function CeremonyRequestButton({ label, waitingLabel, requested, requeste
             onClick={() => void onRequest()}
             disabled={busy || !ready || (requested && requestedHere)}
             data-testid={testId}
-            className="py-1.5 rounded"
         >
             {requested && requestedHere ? waitingLabel : busy ? "Requesting…" : requested ? `${waitingLabel}. Request again` : label}
         </Button>

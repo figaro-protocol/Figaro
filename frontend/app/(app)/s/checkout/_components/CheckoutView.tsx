@@ -1182,24 +1182,24 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 <p className="text-xs font-semibold text-ink-muted">Pay in</p>
                                 <div className="flex flex-wrap gap-3 text-sm">
                                     {memberCatalog!.acceptedTokens!.map((t) => (
-                                        <label key={t.address} className="flex items-center gap-1.5 cursor-pointer">
-                                            {/* Raw: a radio, which the Input primitive does not model. */}
-                                            <input
-                                                type="radio"
-                                                name="payment-token"
-                                                data-testid={`payment-token-${t.symbol}`}
-                                                checked={hexEqual(token, t.address)}
-                                                onChange={() => setPaymentPick(
-                                                    sellerDefault && hexEqual(t.address, sellerDefault)
-                                                        ? null
-                                                        : (t.address as `0x${string}`),
-                                                )}
-                                            />
+                                        <ChoiceRow
+                                            key={t.address}
+                                            type="radio"
+                                            name="payment-token"
+                                            testId={`payment-token-${t.symbol}`}
+                                            checked={hexEqual(token, t.address)}
+                                            onChange={() => setPaymentPick(
+                                                sellerDefault && hexEqual(t.address, sellerDefault)
+                                                    ? null
+                                                    : (t.address as `0x${string}`),
+                                            )}
+                                            className="flex items-center gap-1.5 cursor-pointer"
+                                        >
                                             <span>{t.symbol}</span>
                                             {sellerDefault && hexEqual(t.address, sellerDefault) && (
                                                 <span className="text-xs text-ink-muted">(list price)</span>
                                             )}
-                                        </label>
+                                        </ChoiceRow>
                                     ))}
                                 </div>
                             </div>

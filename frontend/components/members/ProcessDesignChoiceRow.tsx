@@ -20,6 +20,7 @@
 
 import type { ReactNode } from "react";
 import Link from "@/components/shared/Link";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { Card } from "@/components/ui/Card";
 import type { ProcessDesignChoice } from "@/lib/registries/processDesignChoices";
@@ -44,14 +45,13 @@ export function ProcessDesignChoiceRow({
             data-testid={`${testIdPrefix}-row-${choice.slug}`}
         >
             <div className="flex items-start gap-3">
-                <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
-                    {/* Raw: a checkbox, which the Input primitive does not model. */}
-                    <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={onToggle}
-                        className="mt-1 accent-accent"
-                    />
+                <ChoiceRow
+                    type="checkbox"
+                    checked={checked}
+                    onChange={onToggle}
+                    className="flex items-start gap-3 cursor-pointer flex-1 min-w-0"
+                    inputClassName="mt-1"
+                >
                     <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-baseline justify-between gap-2">
                             <span className="font-semibold text-ink-heading truncate">
@@ -78,7 +78,7 @@ export function ProcessDesignChoiceRow({
                             Networks: {choice.networkTargets.join(", ")}
                         </p>
                     </div>
-                </label>
+                </ChoiceRow>
                 <Link
                     href={designerViewHref(choice.slug)}
                     target="_blank"

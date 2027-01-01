@@ -35,6 +35,7 @@ import {
     listKnownClauses,
 } from "@/lib/shared/clauseSpecSource";
 import { FieldControl } from "@/components/runtime/FieldControl";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";
 
@@ -121,21 +122,20 @@ export function ProcessDesignClausesPanel({
                 const fills = clauseDesignFills(clauseKey);
                 return (
                     <div key={clauseKey} className="space-y-1.5">
-                        <label className="flex items-start gap-2 cursor-pointer">
-                            {/* Raw: a checkbox, which the Input primitive does not model. */}
-                            <input
-                                type="checkbox"
-                                data-testid={`process-design-clauses-clause-${clauseKey}`}
-                                checked={selected}
-                                disabled={readOnly}
-                                onChange={(e) => onToggleClause(clauseKey, e.target.checked)}
-                                className="mt-0.5"
-                            />
+                        <ChoiceRow
+                            type="checkbox"
+                            testId={`process-design-clauses-clause-${clauseKey}`}
+                            checked={selected}
+                            disabled={readOnly}
+                            onChange={(e) => onToggleClause(clauseKey, e.target.checked)}
+                            className="flex items-start gap-2 cursor-pointer"
+                            inputClassName="mt-0.5"
+                        >
                             <span className="text-sm text-ink-primary">
                                 {spec.title}
                                 <span className="ml-1 font-mono text-[10px] text-ink-muted" title={clauseKey}>v{spec.version}</span>
                             </span>
-                        </label>
+                        </ChoiceRow>
                         {selected && spec.fields
                             .filter((f) => fills.includes(f.name))
                             .map((field) => (

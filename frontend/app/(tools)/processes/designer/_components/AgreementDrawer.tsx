@@ -29,6 +29,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { Order } from "@/lib/core/store";
 import { Button } from "@/components/ui/Button";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { cn } from "@/lib/shared/utils";
 import {
     warmRegisteredAgreement,
@@ -660,15 +661,12 @@ function ClauseControl({
     const spec = getClauseSpec(clauseKey);
     return (
         <div>
-            <label className="flex items-center gap-2 text-xs text-ink-body">
-                {/* Raw: a checkbox, which the Input primitive does not model. */}
-                <input
-                    type="checkbox"
-                    className="h-3.5 w-3.5"
-                    checked={selected}
-                    onChange={(e) => onToggleClause?.(clauseKey, e.target.checked)}
-                    data-testid={`drawer-registry-clause-${clauseKey}`}
-                />
+            <ChoiceRow
+                type="checkbox"
+                checked={selected}
+                onChange={(e) => onToggleClause?.(clauseKey, e.target.checked)}
+                testId={`drawer-registry-clause-${clauseKey}`}
+            >
                 <span
                     className={`text-xs text-ink-primary${spec?.description ? " cursor-help" : ""}`}
                     title={spec?.description}
@@ -676,7 +674,7 @@ function ClauseControl({
                     {clauseTitleOrKey(clauseKey)}
                     {spec ? <span className="ml-1 font-mono text-[10px] text-ink-muted" title={clauseKey}>v{spec.version}</span> : null}
                 </span>
-            </label>
+            </ChoiceRow>
             {selected && spec && spec.fields.length > 0 && (
                 <div className="ml-6 mt-2 space-y-3">
                     {spec.fields

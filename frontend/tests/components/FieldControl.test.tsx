@@ -110,6 +110,13 @@ describe("FieldControl format dispatch", () => {
 // Value-driven format (formatFromField): a field's input follows the committed
 // value of a sibling (geolocation's origin/destination follow geocodeStandard),
 // and the geohash grain cap is keyed on the field's disposition.
+describe("FieldControl shown name", () => {
+    it("a yes-or-no field is named by its spec's label, as every other field is", () => {
+        render(<FieldControl field={{ name: "coldChain", type: "boolean", label: "Kept cold" }} value={undefined} onChange={() => {}} testId="f" />);
+        expect(screen.getByLabelText("Kept cold")).toBe(screen.getByTestId("f"));
+    });
+});
+
 describe("FieldControl value-driven format + disposition grain cap", () => {
     // The checkout resolves a field's format with the SDK's `resolveInputFormat` and hands it
     // to the control as `resolvedFormat`; the control shows the input of that format.

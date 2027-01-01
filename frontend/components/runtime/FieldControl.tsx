@@ -344,7 +344,7 @@ export function FieldControl({
                 onChange={(e) => onChange(e.target.checked ? true : undefined)}
                 testId={testId}
             >
-                <span>{field.name}</span>
+                <span title={field.description}>{labelText}</span>
             </ChoiceRow>
         );
     }

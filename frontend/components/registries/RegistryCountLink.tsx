@@ -19,6 +19,7 @@
  */
 
 import Link from "@/components/shared/Link";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 import { useMemo } from "react";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
@@ -109,7 +110,7 @@ export function RegistryCountLink({ family }: { family: RegistryFamily }) {
                         network this site reads.{" "}
                     </>
                 )}
-                <Link href={`/registries?family=${family}`} className="text-ink-heading hover:underline">
+                <Link href={`/registries?family=${family}`} className={PROSE_LINK}>
                     Search the registry &rarr;
                 </Link>
             </p>

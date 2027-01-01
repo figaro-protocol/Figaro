@@ -33,6 +33,7 @@ import { type CatalogItemMetadata, deriveProcessDesignSlug } from "@figaro-proto
 import { presentValue } from "@/lib/shared/networkRead";
 import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { Input } from "@/components/ui/Input";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { bindsProcessDesign, findListingByAddress } from "@/lib/registries/memberListing";
 
 export interface SellerSelection {
@@ -125,21 +126,21 @@ export function SellerCatalogPicker({ processDesignHash, onSelect }: Props) {
             {catalogItems.length > 0 && (
                 <div className="space-y-1 rounded border border-default p-2" data-testid="seller-catalog-list">
                     {catalogItems.map((item) => (
-                        <label key={item.id} className="flex items-center gap-2 text-sm cursor-pointer">
-                            {/* Raw: a radio, which the Input primitive does not model. */}
-                            <input
-                                type="radio"
-                                name="seller-catalog-item"
-                                value={item.id}
-                                checked={selectedItemId === item.id}
-                                onChange={() => setSelectedItemId(item.id)}
-                                data-testid={`seller-item-${item.id}`}
-                            />
+                        <ChoiceRow
+                            key={item.id}
+                            type="radio"
+                            name="seller-catalog-item"
+                            value={item.id}
+                            checked={selectedItemId === item.id}
+                            onChange={() => setSelectedItemId(item.id)}
+                            testId={`seller-item-${item.id}`}
+                            className="flex items-center gap-2 text-sm cursor-pointer"
+                        >
                             <span className="text-ink-primary">{item.name}</span>
                             <span className="text-ink-muted ml-auto tabular-nums">
                                 {`${item.price}${basisSymbol ? ` ${basisSymbol}` : ""}`}
                             </span>
-                        </label>
+                        </ChoiceRow>
                     ))}
                 </div>
             )}

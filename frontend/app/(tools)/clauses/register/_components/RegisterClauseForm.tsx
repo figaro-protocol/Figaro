@@ -105,7 +105,7 @@ export function RegisterClauseForm() {
                             setReceipt(null);
                             setSpecText("");
                         }}
-                        className="py-1.5 rounded border-default hover:bg-paper hover:border-default-strong text-ink-heading"
+                        className="border-default hover:bg-paper hover:border-default-strong text-ink-heading"
                         data-testid="clause-register-again"
                     >
                         Register another

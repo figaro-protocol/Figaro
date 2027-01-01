@@ -29,6 +29,8 @@
 
 import { Suspense, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import Link from "@/components/shared/Link";
+import { HEADING_LINK } from "@/components/shared/proseLink";
+import { DetailRow } from "@/components/runtime/DetailRow";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useSearchParams } from "next/navigation";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
@@ -139,7 +141,7 @@ function SignPageFrame({ children }: { children: ReactNode }) {
 /** The text link under a finished act that clears the page for the next order. */
 function ResetLink({ onClick, children }: { onClick: () => void; children: string }) {
     return (
-        <Button variant="link" size="sm" onClick={onClick} className="px-0 text-xs text-ink-heading hover:text-ink-body underline">
+        <Button variant="link" size="sm" onClick={onClick} className={`px-0 text-xs ${HEADING_LINK}`}>
             {children}
         </Button>
     );
@@ -827,32 +829,28 @@ function SignPageContent() {
 
                     {/* This party's position — context the agreement itself doesn't carry */}
                     <div className="text-xs space-y-1.5 text-ink-body border-t border-default pt-3">
-                        <div className="flex justify-between gap-2">
-                            <span>Token</span>
+                        <DetailRow label="Token">
                             <span className="font-mono break-all text-right" data-testid="sign-token">{commitment.token}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span>Payment</span>
+                        </DetailRow>
+                        <DetailRow label="Payment">
                             <span data-testid="sign-payment">
                                 {tokenFigureWithSymbol(commitment.payment, tokenDecimals, tokenSymbol)}
                             </span>
-                        </div>
+                        </DetailRow>
                         {/* A wallet that is neither party locks no bond: no row, never a zero. */}
                         {myBondAmount !== null && (
-                            <div className="flex justify-between">
-                                <span>{myBondLabel}</span>
+                            <DetailRow label={myBondLabel}>
                                 <span data-testid="sign-my-bond">
                                     {tokenFigureWithSymbol(myBondAmount, tokenDecimals, tokenSymbol)}
                                 </span>
-                            </div>
+                            </DetailRow>
                         )}
                         {!isRoot && (
-                            <div className="flex justify-between">
-                                <span>Process</span>
+                            <DetailRow label="Process">
                                 <span className="font-mono">
                                     {shortHash(commitment.processId)}
                                 </span>
-                            </div>
+                            </DetailRow>
                         )}
                         {/* Resolve-ceiling position — the countersigner sees how
                             close the process is to the chain's atomic-resolve cap
@@ -909,7 +907,7 @@ function SignPageContent() {
                         <p className="text-xs text-ink-body" data-testid="sign-others-waiting" data-count={othersWaiting}>
                             {othersWaiting === 1 ? "One more received order waits" : `${othersWaiting} more received orders wait`}{" "}
                             beside this one, the newest. Your{" "}
-                            <Link href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</Link>{" "}
+                            <Link href="/orders" className={HEADING_LINK}>Orders</Link>{" "}
                             page lists each order that awaits your signature.
                         </p>
                     )}

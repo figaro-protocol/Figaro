@@ -182,7 +182,6 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path, 
                         onClick={() => void handleSend()}
                         disabled={busy || !form.name.trim() || !form.street.trim()}
                         data-testid="interaction-address-send"
-                        className="py-1.5 rounded"
                     >
                         {busy ? "Encrypting + anchoring…" : "Send privately"}
                     </Button>
