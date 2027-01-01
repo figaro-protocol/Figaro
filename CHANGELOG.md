@@ -15,6 +15,62 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Differences a party, an agent or a relay operator could meet, each made one
+
+An audit of repeats found jobs the code did in two places that behaved differently. Each is now done
+in one place, with a test for the case that differed. No path found loses, locks or misdirects a
+party's tokens. No contract and no part of the proof program changed.
+
+- **The site and the SDK follow the chain on a resolved process.** The Core resolves every order of
+  a process in one call. One order's `OrderResolved`, or the process's `ProcessResolved`, now proves
+  the whole process resolved: the SDK, the site and the analyst show every order of it as resolved
+  and paid and offer no act on it, by the payout its event carries or by the Core's arithmetic where
+  that event was not read. An event missing from the logs read is named among the unread parts of
+  the wallet ledger, the financial statements and the process timeline, and changes no figure. The
+  ledger and the statements sum one reading of each order. The SDK exports `isOrderOpen` and
+  `orderStateOf`. `CLAUDE.md` states that the site and the SDK are event-driven.
+- **The order fee.** The SDK and the site judge each recipient of the order fee by the relay's own
+  trial, a transfer under a gas limit of 300,000, so a recipient is paid alike on both paths.
+  `docs/DESIGN_DECISIONS.md` § 62 states the figure.
+- **The agents' sandbox.** The launcher refuses `/` as the workspace. It used to start, and an agent
+  could then replace the signer's spend journal where the signer's folder had a parent its user can
+  rename. `DEPLOYMENT_BLOCK` sets where both `figaro-fetch` and `figaro-analyst` start reading the
+  chain and replaces `FIGARO_ANALYST_FROM_BLOCK`. `figaro-fetch profile` labels a profile held on
+  IPFS by its CID.
+- **A member's profile.** Publishing again through the wizard keeps the member's sealing key and
+  unpins the files it replaces, and saving an unchanged profile no longer unpins it. The evidence
+  file and its invoices use each party's updated profile, so a tax number added or changed after
+  registration is named. A member's logo and cover come from the same checked profile as the rest of
+  its page, and one wallet's never stay on screen under another wallet.
+- **Checkout and the orders page.** Checkout offers the batch path to a buyer whose seller runs the
+  relay, with no allowance asked, and lists a seller's process designs by the names their designers
+  gave them. An order sent to a relay from the "Your turn" or "Ready to submit" card stays listed,
+  saying the relay holds it, until it is on the chain. "Start over" on the sign page clears the
+  typed price.
+- **Clauses and forms.** A clause's `default` is judged by the same rules as the content it fills,
+  and a spec whose default breaks them is refused. An offer or a quote request for a design's first
+  order fills the defaults its specs declare; `agreementFromClauses` is removed. Forms show the
+  SDK's refusal for a typed value. A clause whose spec is not loaded is named by the short form of
+  its key everywhere.
+- **Stakes.** A stake the chain says is due can be claimed even when its release time could not be
+  read. A refused stake claim is worded the same on every page. The designer page shows whether each
+  clause is live or has had its stake taken back; reclaiming stays on the clause registration page.
+- **The evidence file and the audit page.** The hash appendix prints every hash in full. The file
+  names the same missing parts as the audit page, and the evidence page lists what its read lacks.
+  The audit page's search over a wallet's orders finds an order committed while the page is open.
+- **The relay.** `/status` words every operation dropped before proving the same way: "dropped at
+  batch formation: <why>". A relay's refusal of a status request reaches the caller with the
+  relay's reason. A relay's address is accepted by the same rule as every other endpoint setting.
+- **Reads.** Readers of several contracts up to the latest block settle that block once. The SDK
+  exports `readStorageWord`, and the contracts page reads its three locations at one block. The
+  payout split reads the routing contract's code once.
+- **Documents.** The manual says that `commit` being the only pull of a party's tokens holds on the
+  direct path only. The relay's manual no longer states a proving cycle count that no run records,
+  nor where the program key is cached, and it says what happens to a wallet-code operation whose
+  code cannot be read after a refused batch. The relay's routes and refusal codes are listed in the
+  relay's manual alone. The manual's financial statements row includes the order fee, and both
+  tutorials file clause ladders with one shared script.
+
 ### The verification key of the proof program after the six repeats were removed
 
 - **The key is read and recorded.** Guest Key Preview run 53131391185, at `ccdb9b6e3`, printed
