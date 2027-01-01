@@ -606,12 +606,12 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                     }
                 } else {
                     let mut signaled: Vec<Address> = Vec::new();
-                    for (op, why, who) in &verdict.dead {
-                        error!(id = op.id, who = ?who, %why, "Named by the refused batch — dead-lettered, re-submittable");
-                        failures.record(&[op.id], why.clone()).await;
+                    for (op, why, who) in verdict.dead {
+                        let note = format!("Named by the refused batch (who: {who:?}) — dead-lettered, re-submittable");
+                        dead_letter(failures, &op, why, &note).await;
                         if let Some(who) = who {
-                            if !signaled.contains(who) {
-                                signaled.push(*who);
+                            if !signaled.contains(&who) {
+                                signaled.push(who);
                             }
                         }
                     }

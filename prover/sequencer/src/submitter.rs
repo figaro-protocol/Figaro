@@ -2907,6 +2907,16 @@ mod tests {
             }
             crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
             let logs = sink.text();
+            let named: Vec<&str> = logs
+                .lines()
+                .filter(|line| line.contains("Named by the refused batch"))
+                .collect();
+            assert!(!named.is_empty(), "{logs}");
+            let wallet = format!("{:?}", payer());
+            assert!(
+                named.iter().all(|line| line.contains(&wallet)),
+                "each names the wallet: {named:?}"
+            );
             assert_eq!(
                 logs.matches("ADVERSARIAL SIGNAL").count(),
                 signals,
