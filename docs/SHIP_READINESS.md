@@ -173,8 +173,8 @@ Left to do:
 - **On the release candidate:** Certora, Echidna, Halmos, the models and the
   mutation runs, all at its commit. A real proof from its key, resolved on a
   deployed verifier, has never run.
-- **Mutation tests** of 18 SDK files, `attestation.ts` and the operation stream
-  decoder are unfinished (GitHub issue #631).
+- **Mutation tests:** no run has run over the tests that answer the uncaught mutants
+  of the relay and of the SDK, and 215 of the SDK's have no test (§ 14 of the map).
 - **Readings:** each layer is read by two readers at the candidate's commit, the
   data layer and the SDK included. § 16 of the map shows each finding closed, by a
   fix with its test or by an accepted risk.
