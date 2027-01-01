@@ -38,6 +38,7 @@ vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk/agent")>()),
     validateDraft: async () => ({ ok: true }),
 }));
+vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
 
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";

@@ -23,6 +23,7 @@ const decimalsState = vi.hoisted(() => ({ decimals: undefined as number | undefi
 vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: () => decimalsState,
 }));
+vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 
@@ -47,7 +48,7 @@ describe("AgreementReview shows every signed field", () => {
         expect(screen.getByTestId("agreement-review").textContent).toContain("42");
     });
 
-    it("names the token, the payment, the running total and both bonds in the token's units", () => {
+    it("names the token, the payment, the running total and both bonds in the token's units and symbol", () => {
         decimalsState.decimals = 6;
         decimalsState.ready = true;
         decimalsState.loading = false;
@@ -55,8 +56,8 @@ describe("AgreementReview shows every signed field", () => {
         expect(screen.getByTestId("preview-token").textContent).toBe(commitment.token);
         expect(screen.getByTestId("preview-payment").textContent).toContain("1.5");
         expect(screen.getByTestId("agreement-review").textContent).toContain("Running total");
-        expect(screen.getByTestId("preview-buyer-bond").textContent).toMatch(/^3 /);
-        expect(screen.getByTestId("preview-seller-bond").textContent).toMatch(/^3 /);
+        expect(screen.getByTestId("preview-buyer-bond").textContent).toMatch(/^3 TKN /);
+        expect(screen.getByTestId("preview-seller-bond").textContent).toMatch(/^3 TKN /);
         expect(screen.getByTestId("preview-seller-bond").textContent).toContain("twice the running total");
     });
 
@@ -84,7 +85,7 @@ describe("AgreementReview shows a token figure only once the decimals are read",
         decimalsState.loading = false;
         render(<AgreementReview commitment={commitment} agreement={null} />);
         const payment = screen.getByTestId("preview-payment").textContent ?? "";
-        expect(payment).toMatch(/1\.5/);
+        expect(payment).toMatch(/^1\.5 TKN /);
         expect(payment).not.toContain("token decimals loading");
     });
 });

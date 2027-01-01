@@ -20,8 +20,7 @@
  */
 
 import { ReviewSection } from "@/components/runtime/ReviewSection";
-import { tokenFigure } from "@/lib/shared/utils";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { calculateBonds, isNewProcessId, pricedLinesSum, readPricedLines, type Commitment, type Agreement, type AgreementClause } from "@figaro-protocol/sdk";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { unitPriceAmount } from "@/components/runtime/unitPriceAmount";
@@ -104,14 +103,14 @@ function ConsentValueToken({ token }: { token: string }) {
 }
 
 export function AgreementReview({ commitment, agreement }: Props) {
-    const { decimals } = useTokenDecimals(commitment.token as `0x${string}` | undefined);
+    const { decimals, figure: readFigure } = useTokenFigure(commitment.token as `0x${string}` | undefined);
     // A figure is shown only once the token's decimals are READ: until then
     // the raw integer stands alone, never a magnitude formatted on a default.
     // Display only — the bytes signed are the bigint exactly. Decimals are the
     // token's on-chain `decimals()` (read on the connected chain), NOT an
     // 18-default: this is the verify-before-sign surface, so a wrong magnitude
     // here defeats the modal's whole purpose for a non-18-decimal token.
-    const figure = (amount: bigint) => decimals !== undefined ? tokenFigure(amount, decimals) : "(token decimals loading)";
+    const figure = (amount: bigint) => decimals !== undefined ? readFigure(amount) : "(token decimals loading)";
     const isRoot = isNewProcessId(commitment.processId);
     const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     const { lines: lineItems, sum: linesSum } = pricedLineItems(agreement);

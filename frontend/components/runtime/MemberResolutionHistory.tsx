@@ -14,18 +14,17 @@
 import type { MemberResolutionIndicators as ResolutionHistory } from "@/lib/registries/memberResolutionHistory";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
-import { tokenFigure } from "@/lib/shared/utils";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 
 interface Props {
     record: ResolutionHistory | null;
     isLoading: boolean;
 }
 
-/** One token's total in that token's own units, its decimals() read from the chain. */
+/** One token's total in that token's own units, its decimals and symbol read from the chain. */
 function TokenTotal({ total, token }: { total: bigint; token: string }) {
-    const { decimals } = useTokenDecimals(token as `0x${string}`);
-    return <span className="tabular-nums">{tokenFigure(total, decimals)}</span>;
+    const { figure } = useTokenFigure(token as `0x${string}`);
+    return <span className="tabular-nums">{figure(total)}</span>;
 }
 
 function Stat({ label, value, testId }: { label: string; value: string; testId: string }) {
