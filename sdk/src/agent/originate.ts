@@ -20,14 +20,15 @@
 
 import { hexEqual, errorMessage } from "../types.js";
 import { minedTransaction } from "../minedTransaction.js";
-import { maxUint256, type Account, type WalletClient, type PublicClient } from "viem";
-import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
+import { maxUint256, type WalletClient, type PublicClient } from "viem";
+import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentDomain, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, buildOrderAgreement, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../outside/abis.js";
 import { contractRefusal } from "../contractRefusal.js";
 import { type TxResult } from "./autonomous.js";
 import { commitWithOrderFee } from "../orderFee.js";
+import { requireAccount } from "../requireAccount.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
 import { assertClauseKeysAtOneLevel, foldedOrderClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
@@ -237,9 +238,7 @@ export const DEFAULT_MAX_DEADLINE_SECONDS = 7_200n;
 
 /** The signing context of the seller legs: the EIP-712 domain, and the chain's
  *  `block.timestamp` (`readChainTimestamp`) the deadline cap is measured from. */
-export interface SellerSignCtx {
-    chainId: number;
-    core: Address;
+export interface SellerSignCtx extends CommitmentDomain {
     /** The chain's now; absent, every payload under a policy is declined. */
     chainNow?: bigint;
 }
@@ -354,19 +353,13 @@ export async function checkPayloadTerms(
  *  share. `who` names the caller in the refusal of a wallet with no account. */
 export async function signCommitmentAs(
     wallet: WalletClient,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
     commitment: Commitment,
     who: string,
 ): Promise<Hex> {
     const account = requireAccount(wallet, who);
     // The typed fields alone: a payload's commitment keeps whatever else the counterparty put there.
     return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), orderToCommitment(commitment)) });
-}
-
-/** The wallet's own account. A wallet with none is refused; `who` names the refusing path. */
-function requireAccount(wallet: WalletClient, who: string): Account {
-    if (!wallet.account) throw new Error(`${who}: wallet has no account`);
-    return wallet.account;
 }
 
 /** The spec floor every signing path shares: no signature leaves the SDK without the clause,
@@ -417,7 +410,7 @@ export async function checkSellerSignature(
     commitment: Commitment,
     sellerSig: Hex,
     seller: Address,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Promise<OfferCheck> {
     const valid = await verifyCommitmentSignature(commitment, sellerSig, seller, ctx);
     return valid ? { ok: true } : { ok: false, reason: "seller signature does not recover to the drafted candidate" };
@@ -560,7 +553,7 @@ export async function gateSellerLeg(
 export async function verifyRaceReply(
     reply: CommitmentPayload,
     draft: CommitmentPayload,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Promise<OfferCheck> {
     if (!reply.sellerSig) return { ok: false, reason: "reply carries no seller signature" };
     if (hashCommitmentStruct(reply.commitment) !== hashCommitmentStruct(draft.commitment)) {

@@ -302,7 +302,7 @@ describe("the agent's writes — the edges of each check", () => {
         );
         const { wallet: noAccount } = recordingWallet(undefined);
         const unsigned = await executeAction(noAccount, pub, { core: CORE, batchVerifier: VERIFIER }, resolveAction(PROCESS, [second], { path: "batch" }), {}, { relay }).catch((e: Error) => e.message);
-        expect(unsigned).toBe("resolve-process: the wallet client has no account to sign with.");
+        expect(unsigned).toBe("resolve-process: wallet has no account");
     });
 
     it("on the batch path, the resolve signs the largest running total wherever it stands, over the caller's commitments", async () => {

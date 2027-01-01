@@ -198,7 +198,7 @@ export {
     isNewProcessId,
     ZERO_PROCESS_ID,
 } from "./commitments.js";
-export type { CommitmentParams } from "./commitments.js";
+export type { CommitmentDomain, CommitmentParams } from "./commitments.js";
 
 // Bond calculator
 export {
@@ -236,7 +236,6 @@ export {
     MULTICALL3_ABI,
     orderFee,
     orderFeeShares,
-    orderFeeCalls,
     orderFeeBundle,
     coreCommittingCall,
     planOrderFee,

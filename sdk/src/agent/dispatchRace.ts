@@ -37,7 +37,7 @@
  */
 
 import type { WalletClient } from "viem";
-import { buildDomain, hashCommitmentStruct, readChainTimestamp } from "../commitments.js";
+import { buildDomain, hashCommitmentStruct, readChainTimestamp, type CommitmentDomain } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { hexEqual, type Hex, type Address, type Commitment } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, PricedField, QuoteRequestTerms } from "./coordination.js";
@@ -539,7 +539,7 @@ export function buildCounterDraft(
 export async function verifyQuoteReply(
     reply: CommitmentPayload,
     draft: CommitmentPayload,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Promise<OfferCheck> {
     if (!reply.sellerSig) return { ok: false, reason: "quote carries no seller signature" };
     const terms = draft.quoteRequest;
@@ -616,9 +616,7 @@ export interface StartRaceOptions {
 
 /** The race's context: the domain the countersignatures recover under, and
  *  the clause specs that say which clauses a candidate receives withheld. */
-export interface RaceContext {
-    chainId: number;
-    core: Address;
+export interface RaceContext extends CommitmentDomain {
     specs: SpecSource;
 }
 

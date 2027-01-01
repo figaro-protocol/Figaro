@@ -13,10 +13,10 @@ import {
     MULTICALL3_ADDRESS,
     ORDER_FEE_SHARES,
     commitWithOrderFee,
+    coreCommittingCall,
     founderOf,
     orderFee,
     orderFeeBundle,
-    orderFeeCalls,
     orderFeePaidIn,
     orderFeeBundleIn,
     isEthTransfer,
@@ -43,7 +43,8 @@ const SENDER = `0x${"5e".repeat(20)}` as Address;
 /** The three roles, each with its own recipient, and the bundle that pays
  *  them a fee of 1000 before the commit. */
 const ALL = { designer: DESIGNER, dao: DAO, founder: FOUNDER };
-const BUNDLE = orderFeeCalls(CORE, ROOT, SIG, SIG, orderFeeShares(1000n, ALL));
+const COMMIT = coreCommittingCall(CORE, ROOT, SIG, SIG);
+const BUNDLE = orderFeeBundle(orderFeeShares(1000n, ALL), COMMIT);
 /** What Multicall3's simulation answers for `calls` where those `fails` names fail. */
 const simulated3 = (calls: readonly Call3Value[], fails: (to: Address) => boolean) =>
     ({ result: calls.map((c) => ({ success: !fails(c.target), returnData: "0x" as Hex })) });
@@ -152,13 +153,13 @@ describe("the bundle", () => {
     });
 
     it("with no share is the commit alone, at no value", () => {
-        const { calls, value } = orderFeeCalls(CORE, ROOT, SIG, SIG, []);
+        const { calls, value } = orderFeeBundle([], COMMIT);
         expect(value).toBe(0n);
         expect(calls.map((c) => c.target)).toEqual([CORE]);
     });
 
     it("hands the commit each signature in its own place", () => {
-        const commit = decodeFunctionData({ abi: CORE_ABI, data: orderFeeCalls(CORE, ROOT, "0x01", "0x02", []).calls[0].callData });
+        const commit = decodeFunctionData({ abi: CORE_ABI, data: coreCommittingCall(CORE, ROOT, "0x01", "0x02").callData });
         expect(commit.args?.slice(1)).toEqual(["0x01", "0x02"]);
     });
 });
@@ -510,7 +511,7 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
         const paid = read(four);
         expect([paid.fee, paid.transfers.length]).toEqual([1001n, 4]);
         // Two transfers to one address, a share paid to the DAO beside the DAO's own, stay two.
-        const toDao = orderFeeCalls(CORE, ROOT, SIG, SIG, orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).calls;
+        const toDao = orderFeeBundle(orderFeeShares(1000n, { dao: DAO, founder: FOUNDER }), COMMIT).calls;
         expect(read(toDao).transfers.map((t) => [t.to.toLowerCase(), t.value])).toEqual([[DAO, 600n], [DAO, 300n], [FOUNDER, 100n]]);
         expect(commit.callData).not.toBe("0x");
     });
