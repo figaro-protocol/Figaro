@@ -38,6 +38,9 @@ import { createPublicClient, getAbiItem, http, toEventSelector } from "viem";
 import { isProgram } from "./run-as-program.mjs";
 import { same } from "./same-hex.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { requireChain } from "./chain-of.mjs";
+import { rpcRetry } from "./rpc-retry.mjs";
+import { failed } from "./url-host.mjs";
 // The SDK by its build output: the contracts' own ABIs, never a hand-written
 // event, and its chunked log reader.
 import {
@@ -121,9 +124,9 @@ async function main() {
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
     const rpc = process.env.RPC_URL;
     if (!rpc) { console.error("RPC_URL is not set: a deployment record names no endpoint"); process.exit(2); }
-    const client = createPublicClient({ transport: http(rpc, { retryCount: 5, retryDelay: 1500 }) });
+    const client = createPublicClient({ transport: http(rpc, rpcRetry()) });
     const chainId = await client.getChainId();
-    if (chainId !== record.chainId) { console.error(`the RPC is chain ${chainId}, the record chain ${record.chainId}`); process.exit(1); }
+    requireChain(chainId, record.chainId, "the record");
     const fromBlock = BigInt(fromArg ?? record.deploymentBlock ?? 0);
     const toBlock = toArg ? BigInt(toArg) : await client.getBlockNumber();
     const chunk = process.env.LOG_CHUNK ? BigInt(process.env.LOG_CHUNK) : DEFAULT_LOG_CHUNK_SIZE;
@@ -188,5 +191,5 @@ async function main() {
 }
 
 if (isProgram(import.meta.url)) {
-    main().catch((e) => { console.error(`propose-gas-constants: ${e instanceof Error ? e.message.split("\n")[0] : e}`); process.exit(1); });
+    main().catch(failed("propose-gas-constants"));
 }

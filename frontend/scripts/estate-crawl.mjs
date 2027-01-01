@@ -122,10 +122,7 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
     const record = JSON.parse(fs.readFileSync(RECORD, "utf8"));
     const client = createPublicClient({
         // 429 backoff: Infura throttles the chunked scan.
-        transport: http(process.env.RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com", {
-            retryCount: 6,
-            retryDelay: 1500,
-        }),
+        transport: http(process.env.RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com", rpcRetry()),
     });
     const fromBlock = BigInt(record.deploymentBlock);
     const toBlock = await client.getBlockNumber();

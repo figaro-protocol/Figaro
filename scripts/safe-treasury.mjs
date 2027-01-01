@@ -60,7 +60,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { failed, withUrlHosts } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
-import { chainOf } from "./chain-of.mjs";
+import { chainOf, requireChain } from "./chain-of.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { same } from "./same-hex.mjs";
 import { mined } from "./mined.mjs";
@@ -114,8 +114,8 @@ export const SAFE_ABI = parseAbi([
 const GUARD_POSITION = "0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8";
 const FALLBACK_HANDLER_POSITION = "0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5";
 /** The head of a Safe's module list, which `getModulesPaginated` starts from. */
-const SENTINEL = "0x0000000000000000000000000000000000000001";
-const FACTORY_ABI = parseAbi([
+export const SENTINEL = "0x0000000000000000000000000000000000000001";
+export const FACTORY_ABI = parseAbi([
     "function proxyCreationCode() pure returns (bytes)",
     "function createProxyWithNonce(address _singleton, bytes initializer, uint256 saltNonce) returns (address proxy)",
 ]);
@@ -260,10 +260,7 @@ async function main() {
     const expected = JSON.parse(fs.readFileSync(expectedPath, "utf8"));
     const client = createPublicClient({ transport: http(rpcUrl) });
     const chainId = await client.getChainId();
-    if (expected.chainId !== chainId) {
-        console.error(`❌ the RPC is chain ${chainId}, the expectations file chain ${expected.chainId}`);
-        process.exit(1);
-    }
+    requireChain(chainId, expected.chainId, "the expectations file");
     let wallet;
     const signer = signerChoice(process.env);
     if (signer.error) {
