@@ -561,8 +561,7 @@ describe("a seller's end and messages that are not for it", () => {
     drivenClock();
 
     /** A seller fed one frame: what it refused and what it sent. */
-    async function fed(packet: BitchatPacket) {
-        const { b } = meshPair({ maxFrameBytes: MAX_FRAME });
+    async function fed(packet: BitchatPacket, b = meshPair({ maxFrameBytes: MAX_FRAME }).b) {
         const refused = sellerOn(b);
         b.deliver(encodeBitchatPacket(packet));
         await drain();
@@ -587,6 +586,27 @@ describe("a seller's end and messages that are not for it", () => {
 
     it("answers an offer of the shortest payload, a kind and a request ID", async () => {
         expect(await fed(message({ from: BUYER_PEER }))).toEqual({ reasons: [], sent: 1 });
+    });
+
+    it.each([
+        { fits: "one byte too few for it", maxFrameBytes: 62, types: Array(4).fill(BITCHAT_FRAGMENT_TYPE) },
+        { fits: "exactly its size", maxFrameBytes: 63, types: [MESSAGE_TYPE] },
+        { fits: "one byte more than it", maxFrameBytes: 64, types: [MESSAGE_TYPE] },
+    ])("sends a refusal of 63 bytes over a link of $fits in $types.length version 1 frames", async ({ maxFrameBytes, types }) => {
+        const { b } = meshPair({ maxFrameBytes });
+        await fed(message({ from: BUYER_PEER }), b);
+        const sent = b.sent.map(decodeBitchatPacket);
+        expect(sent.map((p) => p.type)).toEqual(types);
+        expect(wholePackets(b).map((p) => p.version)).toEqual([1]);
+    });
+
+    it("a directory that throws is told as a refusal with a reason, and the frame is dropped", async () => {
+        const { b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const refused = sellerOn(b, sellerHandler, { ...PEERS, addressOf: () => { throw new Error("directory down"); } });
+        b.deliver(encodeBitchatPacket(message({ from: BUYER_PEER })));
+        await drain();
+        expect(refused).toEqual([refusalOf("malformed")]);
+        expect(refused[0].message).toContain("directory down");
     });
 
     it("two selling ends answer one offer once, and do not answer each other's answer", async () => {
@@ -753,5 +773,149 @@ describe("a message the channel does not lose, and a setting it refuses", () => 
             await drain();
         }
         expect(b.sent.length).toBe(1);
+    });
+});
+
+// ── What the codec refuses to write and to read ──────────────────────────────
+
+describe("the codec at its bounds", () => {
+    /** A directed version 1 packet with no content: a header and two peer IDs, 30 bytes. */
+    const BARE: BitchatPacket = { ...message({ from: BUYER_PEER }), payload: new Uint8Array(0) };
+    const UNDIRECTED: BitchatPacket = { ...BARE, recipientId: undefined };
+    const routed = (hops: number): BitchatPacket => ({ ...BARE, version: 2, route: Array(hops).fill(HIGH_PEER) });
+    const SIGNED_BARE: BitchatPacket = { ...BARE, signature: new Uint8Array(64).fill(9) };
+    const [BAD_PEER, BAD_SIGNATURE] = ["16 lowercase hex characters", "a Bitchat signature is 64 bytes"];
+
+    it.each<{ what: string; packet: BitchatPacket; words: string }>([
+        { what: "an empty peer ID", packet: { ...BARE, senderId: "" }, words: BAD_PEER },
+        { what: "a peer ID of 15 characters", packet: { ...BARE, senderId: BUYER_PEER.slice(1) }, words: BAD_PEER },
+        { what: "a peer ID of 17 characters", packet: { ...BARE, senderId: `${BUYER_PEER}0` }, words: BAD_PEER },
+        { what: "a peer ID of 18 characters", packet: { ...BARE, senderId: `${BUYER_PEER}00` }, words: BAD_PEER },
+        { what: "a peer ID in capitals", packet: { ...BARE, senderId: HIGH_PEER.toUpperCase() }, words: BAD_PEER },
+        { what: "65,536 bytes in version 1", packet: { ...BARE, payload: new Uint8Array(65_536) }, words: "at most 65,535 bytes" },
+        { what: "a route in version 1", packet: { ...routed(1), version: 1 }, words: "only a version 2 packet carries a route" },
+        { what: "a signature of 63 bytes", packet: { ...BARE, signature: new Uint8Array(63) }, words: BAD_SIGNATURE },
+        { what: "a signature of 65 bytes", packet: { ...BARE, signature: new Uint8Array(65) }, words: BAD_SIGNATURE },
+        { what: "a route of 256 hops", packet: routed(256), words: "at most 255 hops" },
+    ])("does not write $what", ({ packet, words }) => {
+        expect(() => encodeBitchatPacket(packet)).toThrow(words);
+    });
+
+    it.each<{ what: string; packet: BitchatPacket }>([
+        { what: "to everyone, with no content, in version 1", packet: UNDIRECTED },
+        { what: "to everyone, with no content, in version 2", packet: { ...UNDIRECTED, version: 2 } },
+        { what: "to one peer, with no content", packet: BARE },
+        { what: "with one hop and no content", packet: routed(1) },
+        { what: "with 255 hops", packet: routed(255) },
+    ])("round-trips a packet $what", ({ packet }) => {
+        expect(decodeBitchatPacket(encodeBitchatPacket(packet))).toEqual(packet);
+    });
+
+    it.each<{ flag: string; otherFlags: number; packet: BitchatPacket }>([
+        { flag: "recipient", otherFlags: 1, packet: BARE },
+        { flag: "signature", otherFlags: 2, packet: SIGNED_BARE },
+        { flag: "route", otherFlags: 8, packet: routed(1) },
+    ])("keeps the $flag flag set when otherFlags names it too", ({ otherFlags, packet }) => {
+        expect(encodeBitchatPacket({ ...packet, otherFlags })).toEqual(encodeBitchatPacket(packet));
+    });
+
+    it("reads a version 1 packet with the route flag set as one with no route", () => {
+        expect(decodeBitchatPacket(encodeBitchatPacket({ ...BARE, otherFlags: 8 }))).toEqual(BARE);
+    });
+
+    const cut = (packet: BitchatPacket, bytes: number) => encodeBitchatPacket(packet).slice(0, bytes);
+    it.each<{ what: string; frame: Uint8Array; words: string }>([
+        { what: "10 bytes", frame: new Uint8Array(10).fill(7), words: "shorter than a header and a sender ID" },
+        { what: "22 bytes in version 2", frame: cut({ ...UNDIRECTED, version: 2 }, 22), words: "shorter than a header and a sender ID" },
+        { what: "23 bytes in version 2", frame: cut({ ...UNDIRECTED, version: 2 }, 23), words: "shorter than a header and a sender ID" },
+        { what: "version 0", frame: encodeBitchatPacket({ ...BARE, version: 0 as 1 }), words: "unknown version 0" },
+        { what: "version 3", frame: encodeBitchatPacket({ ...BARE, version: 3 as 1 }), words: "unknown version 3" },
+        { what: "a frame cut in its recipient", frame: cut(BARE, 26), words: "truncated recipient ID" },
+        { what: "a frame cut before its hop count", frame: cut(routed(2), 32), words: "truncated route" },
+        { what: "a frame cut in its route", frame: cut(routed(2), 40), words: "truncated route" },
+        { what: "a frame cut in its payload", frame: cut({ ...BARE, payload: new Uint8Array(4) }, 33), words: "payload longer than the frame" },
+        { what: "a frame cut in its signature", frame: cut(SIGNED_BARE, 93), words: "truncated signature" },
+        { what: "a signed frame with a byte after it", frame: Uint8Array.of(...encodeBitchatPacket(SIGNED_BARE), 0), words: "bytes after the packet" },
+    ])("refuses $what, and says why", ({ frame, words }) => {
+        expect(() => decodeBitchatPacket(frame)).toThrow(expect.objectContaining({
+            name: "BitchatFrameError", message: `Bitchat frame refused (malformed): ${words}`,
+        }));
+    });
+
+    const pieces = (bytes: number, chunkSize: number, idBytes = 8) =>
+        fragmentBitchatPacket(BARE, new Uint8Array(bytes), { chunkSize, fragmentId: new Uint8Array(idBytes) });
+    it.each([
+        { what: "a fragment ID of 7 bytes", cutting: () => pieces(30, 10, 7), words: "a fragment ID is 8 bytes" },
+        { what: "a fragment ID of 9 bytes", cutting: () => pieces(30, 10, 9), words: "a fragment ID is 8 bytes" },
+        { what: "slices of -1 bytes", cutting: () => pieces(30, -1), words: "at least one byte" },
+        { what: "slices of 1.5 bytes", cutting: () => pieces(30, 1.5), words: "at least one byte" },
+        { what: "slices of NaN bytes", cutting: () => pieces(30, Number.NaN), words: "at least one byte" },
+        { what: "10,001 fragments", cutting: () => pieces(10_001, 1), words: "10001 fragments is more than the 10000" },
+    ])("does not cut a packet with $what", ({ cutting, words }) => {
+        expect(cutting).toThrow(words);
+    });
+
+    it("cuts a packet into 10,000 fragments of one byte", () => {
+        expect(pieces(10_000, 1).map((f) => f.payload.length)).toEqual(Array(10_000).fill(14));
+    });
+});
+
+// ── A channel's settings, and what it leaves behind ──────────────────────────
+
+describe("a channel's settings", () => {
+    const opened = ({ maxFrameBytes = MAX_FRAME, ...options }: { maxFrameBytes?: number; messageType?: number; localPeerId?: string }) =>
+        () => buyerChannelOn(meshPair({ maxFrameBytes }).a, options);
+
+    it.each([
+        { settings: { messageType: 1.5 }, words: "packet type is one byte" },
+        { settings: { messageType: 256 }, words: "packet type is one byte" },
+        { settings: { messageType: -1 }, words: "packet type is one byte" },
+        { settings: { localPeerId: "zz" }, words: "16 lowercase hex characters" },
+        { settings: { maxFrameBytes: 42 }, words: "more than 43 bytes" },
+        { settings: { maxFrameBytes: 43 }, words: "more than 43 bytes" },
+        { settings: { maxFrameBytes: 200.5 }, words: "more than 43 bytes" },
+        { settings: { maxFrameBytes: Number.NaN }, words: "more than 43 bytes" },
+    ])("$settings is refused", ({ settings, words }) => {
+        expect(opened(settings)).toThrow(words);
+    });
+
+    it.each([{ messageType: 0 }, { messageType: 255 }, { maxFrameBytes: 44 }])("%o is taken", (settings) => {
+        expect(opened(settings)).not.toThrow();
+    });
+});
+
+describe("what an offer leaves behind", () => {
+    drivenClock();
+
+    it("a reply wait of 0 ends at once, with no counterparty", async () => {
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
+        expect(await ended(buyerChannelOn(a, { replyTimeoutMs: 0 }).sendOffer(SELLER.address, await buildOffer()))).toEqual({ value: null });
+    });
+
+    it("no timer runs on once the seller has answered", async () => {
+        const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        sellerOn(b, async () => null);
+        expect(await ended(buyerOn(a).sendOffer(SELLER.address, await buildOffer()))).toEqual({ value: null });
+        await drain();
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("a bad frame is told once while two offers wait, and not at all once both have ended", async () => {
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const onRefused = vi.fn();
+        const channel = buyerChannelOn(a, { onRefused });
+        const offer = await buildOffer();
+        const sent = [channel.sendOffer(SELLER.address, offer), channel.sendOffer(SELLER.address, offer)];
+        const requestIds = await asked(a, 2);
+        a.deliver(new Uint8Array(1));
+        await drain();
+        expect(onRefused).toHaveBeenCalledTimes(1);
+        for (const requestId of requestIds) {
+            a.deliver(encodeBitchatPacket(message({ from: SELLER_PEER, kind: DECLINED, requestId, to: BUYER_PEER })));
+        }
+        expect(await ended(Promise.all(sent))).toEqual({ value: [null, null] });
+        a.deliver(new Uint8Array(1));
+        await drain();
+        expect(onRefused).toHaveBeenCalledTimes(1);
     });
 });

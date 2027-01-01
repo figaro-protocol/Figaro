@@ -38,6 +38,10 @@ entry may have undone it. What holds now is in the documents and the code.
   dispatch race, agreements, the clause spec parser, the safe pattern matcher, the token report,
   DID documents, events and the checkout plan. Each case was seen to fail with its bug planted. No
   source changed.
+- **Missing tests, the Bitchat channel and the relay (step 14).** New cases in
+  `sdk/tests/bitchatChannel.test.ts` catch 130 planted bugs in the channel's handling of malformed
+  packets and its settings, and new cases in the relay's tests catch 44. Each case was seen to fail
+  with its bug planted. No source changed.
 
 ### Duplicates in the SDK's tests, the SDK's source, the contracts' tests and the browser tests
 

@@ -344,6 +344,25 @@ mod tests {
         assert_eq!(read.unwrap(), b"{}");
     }
 
+    /// The rename is durable once the state file's own directory is synced: a
+    /// directory that cannot be opened for it fails the write.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_state_file_whose_directory_cannot_be_synced_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_path("state-test-unsynced");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Files can be made and renamed in it; it cannot be opened to read.
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o300)).unwrap();
+        let result = write_whole(&dir.join("state.json"), b"{}").await;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            result.unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+    }
+
     #[tokio::test]
     async fn a_state_file_that_is_there_and_cannot_be_read_is_refused() {
         let dir = temp_path("state-test-unreadable-state");

@@ -389,8 +389,8 @@ fn check_committed_values(committed: &[u8], local: &PublicValues) -> Result<(), 
 #[cfg(test)]
 mod proof_mode_tests {
     use super::{
-        check_committed_values, proof_calldata_len, proof_mode, prover_backend, ProofMode,
-        ProverBackend,
+        check_committed_values, guest_elf, proof_calldata_len, proof_mode, prove_mock,
+        prove_wrapped, prover_backend, ProofMode, ProverBackend,
     };
 
     /// One test walks every case of both variables: they are process-global,
@@ -447,6 +447,44 @@ mod proof_mode_tests {
         std::env::remove_var("SP1_PROVER");
         assert_eq!(prover_backend(), Ok(ProverBackend::Mock));
         std::env::remove_var("SP1_PROOF_MODE");
+
+        // A guest the prover cannot set up is an error, never proof bytes.
+        // Here, for `prove_wrapped` has the SP1 library read `SP1_PROVER`.
+        std::env::set_var("SP1_PROVER", "mock");
+        let input = figaro_prove_test::build_canonical_batch_input();
+        let pv = super::execute(&input).unwrap().public_values;
+        let made = tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(prove_wrapped(
+                sp1_sdk::Elf::Static(b"no guest program"),
+                sp1_sdk::SP1Stdin::new(),
+                &pv,
+                ProofMode::Groth16,
+            ));
+        std::env::remove_var("SP1_PROVER");
+        let why = made.unwrap_err();
+        assert!(why.starts_with("SP1 setup failed"), "{why}");
+    }
+
+    /// The mock prover makes no proof, but it runs the guest and holds what
+    /// it commits to the local run's public values.
+    #[tokio::test]
+    async fn the_mock_prover_refuses_values_the_guest_did_not_commit() {
+        let guest = figaro_prove_test::canonical_guest_input();
+        let input = figaro_prove_test::build_canonical_batch_input();
+        let mut pv = super::execute(&input).unwrap().public_values;
+        pv.new_state_root = pv.prev_state_root;
+        let made = prove_mock(guest_elf(), figaro_prove_test::guest_stdin(&guest), &pv).await;
+        let why = made.unwrap_err();
+        assert!(why.contains("different public values"), "{why}");
+    }
+
+    /// Two names made at different times differ, within one process too.
+    #[test]
+    fn a_unique_suffix_is_not_given_twice() {
+        let first = super::unique_suffix();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        assert_ne!(first, super::unique_suffix());
     }
 
     /// A proof's committed bytes stand only when they are the local run's
@@ -514,8 +552,8 @@ mod vkey_cache_tests {
     }
 
     /// A value another user could have planted is never returned: one in
-    /// a directory others may write (a shared temp directory is one), and
-    /// one behind a link.
+    /// a directory others may write (a shared temp directory is one), one
+    /// behind a link, and one in a file others may write.
     #[test]
     fn a_value_another_user_could_plant_is_not_returned() {
         let planted = format!("{:?}\n", B256::repeat_byte(0xee));
@@ -537,6 +575,14 @@ mod vkey_cache_tests {
             read_cached_vkey(&private, "key"),
             None,
             "a value behind a link"
+        );
+        let open = private.join("open");
+        std::fs::write(&open, &planted).unwrap();
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o666)).unwrap();
+        assert_eq!(
+            read_cached_vkey(&private, "open"),
+            None,
+            "a value in a file others may write"
         );
         std::fs::remove_dir_all(&private).unwrap();
         std::fs::remove_dir_all(&elsewhere).unwrap();

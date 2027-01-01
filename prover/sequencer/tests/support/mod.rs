@@ -243,3 +243,49 @@ pub fn temp_path(tag: &str) -> std::path::PathBuf {
     let unique = figaro_sequencer::prover::unique_suffix().replace('.', "-");
     std::env::temp_dir().join(format!("figaro-{tag}-{unique}"))
 }
+
+/// A buffer a test's tracing subscriber writes every log line into.
+#[derive(Clone, Default)]
+pub struct LogSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl LogSink {
+    /// Every line written so far.
+    pub fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+impl std::io::Write for LogSink {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogSink {
+    type Writer = LogSink;
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// What this thread logs from here on, while the guard is held.
+///
+/// A second dispatcher, which takes nothing, is kept for the whole run: while
+/// only one lives, `tracing` settles a log line's interest by the thread that
+/// reaches it first, and a test on another thread would silence it here.
+pub fn logged() -> (LogSink, tracing::subscriber::DefaultGuard) {
+    static SECOND: std::sync::OnceLock<tracing::Dispatch> = std::sync::OnceLock::new();
+    SECOND.get_or_init(|| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()));
+    let sink = LogSink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .finish();
+    let guard = tracing::subscriber::set_default(subscriber);
+    (sink, guard)
+}
