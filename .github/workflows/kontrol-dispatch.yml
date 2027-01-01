@@ -88,6 +88,7 @@ jobs:
         uses: ./.github/workflows/commit-gate.yml
         with:
             commit: ${{ inputs.commit }}
+            runner: ${{ inputs.runner }}
 
     preflight:
         name: Validate inputs
@@ -95,23 +96,20 @@ jobs:
         timeout-minutes: 5
         outputs:
             match: ${{ steps.v.outputs.match }}
-            runner: ${{ steps.v.outputs.runner }}
         steps:
             - name: Validate inputs
               id: v
               env:
                   MATCH: ${{ inputs.match }}
-                  RUNNER: ${{ inputs.runner }}
               run: |
                   set -euo pipefail
                   [[ "$MATCH" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]*)?$ ]] || { echo "::error::match must be Contract or Contract.prefix"; exit 1; }
-                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
-                  { echo "match=$MATCH"; echo "runner=$RUNNER"; } >> "$GITHUB_OUTPUT"
+                  echo "match=$MATCH" >> "$GITHUB_OUTPUT"
 
     kontrol:
         name: kontrol prove ${{ needs.preflight.outputs.match }}
         needs: [commit, preflight]
-        runs-on: ${{ needs.preflight.outputs.runner }}
+        runs-on: ${{ needs.commit.outputs.runner }}
         timeout-minutes: 355
         env:
             COMMIT: ${{ needs.commit.outputs.sha }}
@@ -207,7 +205,7 @@ jobs:
                   if-no-files-found: warn
 
             - name: Fail unless every proof passed
-              env:
-                  CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  [ "${CODE:-1}" = "0" ] || { echo "::error::kontrol exited ${CODE:-none}"; exit 1; }
+              uses: ./.github/actions/fail-on-code
+              with:
+                  code: ${{ steps.run.outputs.code }}
+                  what: kontrol

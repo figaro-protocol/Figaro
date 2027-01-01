@@ -256,7 +256,7 @@ jobs:
                   if-no-files-found: warn
 
             - name: Fail when necessist itself failed
-              env:
-                  CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  [ "${CODE:-1}" = "0" ] || { echo "::error::necessist exited ${CODE:-none}"; exit 1; }
+              uses: ./.github/actions/fail-on-code
+              with:
+                  code: ${{ steps.run.outputs.code }}
+                  what: necessist

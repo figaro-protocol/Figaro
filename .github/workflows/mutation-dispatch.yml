@@ -244,8 +244,7 @@ jobs:
                   cat > "$RUNNER_TEMP/read.txt" <<'READ'
                   lib/src/operation_stream.rs:125:66: replace + with *
                   READ
-                  sed -i 's/^ *//' "$RUNNER_TEMP/read.txt"
                   [ -s "$m/missed.txt" ] || { echo "::error::cargo-mutants exited 2 and listed no missed mutant"; exit 1; }
-                  grep -vxFf "$RUNNER_TEMP/read.txt" "$m/missed.txt" > "$RUNNER_TEMP/unread.txt" || true
+                  bash scripts/unread-survivors.sh "$RUNNER_TEMP/read.txt" "$m/missed.txt" > "$RUNNER_TEMP/unread.txt"
                   if [ -s "$RUNNER_TEMP/unread.txt" ]; then echo "::error::missed mutant(s) that § 14 has not read:"; cat "$RUNNER_TEMP/unread.txt"; exit 1; fi
                   echo "missed, each read in docs/VERIFICATION_MAP.md § 14:"; cat "$m/missed.txt"
