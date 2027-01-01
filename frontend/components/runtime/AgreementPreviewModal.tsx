@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ORDER_FEE_SHARES, type Commitment, type Agreement } from "@figaro-protocol/sdk";
+import { SectionLabel } from "@/components/shared/SectionLabel";
 import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
@@ -246,9 +247,7 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
         >
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-default bg-subtle">
-                    <p className="text-xs font-semibold text-ink-muted mb-1">
-                        {copy.eyebrow}
-                    </p>
+                    <SectionLabel>{copy.eyebrow}</SectionLabel>
                     <h2 id="agreement-preview-title" className="text-lg font-semibold text-ink-primary">
                         Agreement preview
                     </h2>
