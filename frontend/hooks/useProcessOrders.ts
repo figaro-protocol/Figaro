@@ -31,7 +31,7 @@ import { Order, orderFromSdk, useOrderStore } from "@/lib/core/store";
 import { getCoreEvents, walletOrders } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { Topology, type CoreEvents, type Hex, type ResolutionUniverse } from "@figaro-protocol/sdk";
-import { FAILED, PENDING, present, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, applyUntilCleanup, present, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { HistoryReadOptions } from "@/lib/core/eventCache";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
@@ -131,45 +131,52 @@ export function useProcessOrders(processId: string | null, read: HistoryReadOpti
 }
 
 /**
- * useWalletOrders — every full Order the connected wallet is a party to
- * (buyer OR seller), across ALL its processes, loaded from the indexer.
+ * useOrdersOfWallet — every full Order `address` is a party to (buyer OR
+ * seller), across ALL its processes: the one wallet-wide order read.
+ * `useWalletOrders` and `useWalletProcessIds` derive from it.
  *
- * `useProcessOrders(null)` looks like it would do this — its doc even said
- * "all orders when null" — but it hard-gates loading on a truthy processId
- * and returns [] for null, so the hash-search verifier that relied on it
- * had nothing to search. This hook is that missing wallet-wide loader:
- * bounded (`walletOrders`, the SDK's `walletRecord` filter, never the whole
- * chain), full Orders (checkoutHash + parties), reload-key aware.
+ * Bounded (`walletOrders`, the SDK's `walletRecord` filter, never the whole
+ * chain), full Orders (checkoutHash + parties), reload-key aware, and read
+ * again on each order event the watcher delivers, so an order committed or
+ * resolved while the page is open is in the list.
+ *
+ * `read.ownAct`: the list decides a party's own act, and a read that fails
+ * after an answer keeps that answer (`HistoryReadOptions`). Without it the
+ * list is display: a disagreement found later reads it again, and it reads
+ * `failed` when a read fails or the watcher cannot tell it current.
  */
-export function useWalletOrders(): NetworkRead<Order[]> {
-    // Display: a disagreement found after the rows were shown reads them again.
+export function useOrdersOfWallet(address: string | undefined, read: HistoryReadOptions = {}): NetworkRead<Order[]> {
+    const ownAct = read.ownAct === true;
     const disagreed = useHistoryDisagreements();
+    const rereadOn = ownAct ? null : disagreed;
     const [orders, setOrders] = useState<NetworkRead<Order[]>>(PENDING);
+    const [tick, setTick] = useState(0);
     const chainId = useChainId();
-    const { address } = useAccount();
     const contractAddr = CONTRACTS.core || undefined;
     const processReloadKey = useOrderStore((s) => s.processReloadKey);
 
-    // No chain, contract or wallet yet reads as pending, set during render on
-    // the render the inputs change (`useDepsChanged`); the effect reads only.
-    const inputsChanged = useDepsChanged([chainId, contractAddr, address, processReloadKey]);
-    if (inputsChanged && (!chainId || !contractAddr || !address)) setOrders(PENDING);
+    // Another wallet, chain or deployment is unread from the render it
+    // changes in: the earlier one's orders are never shown for it.
+    if (useDepsChanged([address, chainId, contractAddr])) setOrders(PENDING);
 
     useEffect(() => {
         if (!chainId || !contractAddr || !address) return;
-        let canceled = false;
-
-        void readNetwork("useWalletOrders", async () => {
-            const { events } = await getCoreEvents(chainId);
+        return applyUntilCleanup(readNetwork("useOrdersOfWallet", async () => {
+            const { events } = await getCoreEvents(chainId, { ownAct });
             // An order where the wallet is BOTH parties appears once here
             // (this is a loader, not the two-sided order table).
             return walletOrders(events, address).map(orderFromSdk);
-        }).then((next) => {
-            if (!canceled) setOrders(next);
-        });
+        }), (next) => setOrders((was) => (ownAct && next.status !== "present" && was.status === "present" ? was : next)));
+    }, [chainId, contractAddr, address, processReloadKey, tick, ownAct, rereadOn]);
 
-        return () => { canceled = true; };
-    }, [chainId, contractAddr, address, processReloadKey, disagreed]);
+    const reread = useCallback(() => setTick((t) => t + 1), []);
+    const watch = useWatchOrderEvents(reread, !!contractAddr && !!address, { ownAct });
 
-    return orders;
+    return !ownAct && watch.status === "failed" ? FAILED : orders;
+}
+
+/** Every full Order the connected wallet is a party to, for display
+ *  (`useOrdersOfWallet`). */
+export function useWalletOrders(): NetworkRead<Order[]> {
+    return useOrdersOfWallet(useAccount().address);
 }
