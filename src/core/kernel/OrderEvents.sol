@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
+import "./CommitmentTypes.sol";
+
 /// @title OrderEvents — the events of an order and of its process
 /// @custom:security-contact figarosecurity@gmail.com
 /// @notice The one declaration of the four events `FigaroCore` emits for an order
@@ -8,8 +10,9 @@ pragma solidity 0.8.39;
 ///         batch. Each inherits it, so both publish an order with the same
 ///         events and the same fields, and a reader folds the two paths by
 ///         filtering on two addresses. The ids are derived under the emitting
-///         contract's EIP-712 domain, the one the order was signed under. No
-///         state, no function.
+///         contract's EIP-712 domain, the one the order was signed under. One
+///         internal function emits a commit's two events for both. No state,
+///         no external function.
 abstract contract OrderEvents {
     /// @notice Emitted when an order is committed.
     ///         Includes salt and commitDeadline so agents can fully reconstruct
@@ -57,4 +60,21 @@ abstract contract OrderEvents {
     ///                   authorization in a batch.
     /// @param orderCount The number of orders resolved.
     event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount);
+
+    /// @dev A commit's two events, in this order: `OrderCommitted`, then `OrderSeller`.
+    function _emitCommitted(bytes32 orderHash, bytes32 processId, CommitmentTypes.Commitment memory c) internal {
+        emit OrderCommitted(
+            orderHash,
+            processId,
+            c.buyer,
+            c.seller,
+            c.token,
+            c.payment,
+            c.runningTotal,
+            c.checkoutHash,
+            c.salt,
+            c.commitDeadline
+        );
+        emit OrderSeller(orderHash, c.seller);
+    }
 }

@@ -15,6 +15,27 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Two repeats removed inside the Core's own contracts
+
+The code of the Core's contracts changed, so the Sepolia deployment recorded in
+`deployments/11155111.json` no longer matches it. The external interface, the events, the errors,
+the storage layout and the results are the same, and `abi/` did not change.
+
+- **A commit's events, an order's payouts and its ids.** `_emitCommitted` stands once, in
+  `OrderEvents`, and emits `OrderCommitted` and then `OrderSeller` for `FigaroCore` and
+  `FigaroBatchVerifier`. `CommitmentTypes.payoutsOf` is the one statement of what an order pays out.
+  `OrderIds`, in `CommitmentTypes.sol`, derives both ids from a commitment for
+  `AttestationCoordinator` and `FigaroBatchVerifier`; the domain is still read for a root order
+  alone. `FigaroCore.commit` keeps its own line, because it already holds the digest.
+- **The `Attestation` event.** It is declared once, in
+  `src/core/attestation/IAttestationEvents.sol`, and both contracts that emit it inherit the
+  interface. The tests name the event there.
+- **Gas.** In the local build without via-IR, a commit costs 47 gas more, each order of a
+  resolution about 45 more, and an attestation about 90 to 100 more. In a batch, a commit costs 56
+  more and a resolved order 68 more. Every stated ceiling still holds.
+- **Citations.** The documents, the figures' comments and a prover test cite the new lines, the
+  handover's line counts are corrected, and the mutation workflow now also covers `OrderEvents.sol`.
+
 ### The SDK's files that restate the Core hold the Core
 
 - **The other layers' parts have files of their own.** From `sdk/src/abis.ts`, the registries'

@@ -163,7 +163,7 @@ abstract contract OperationStreamVectorsFixture is Test {
         (CommitmentTypes.Commitment memory c, address party,) = _fixtureAttestation(json, eb);
         (bytes32 orderHash, bytes32 processId) = _ids(c);
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.Attestation(
+        emit IAttestationEvents.Attestation(
             orderHash,
             processId,
             party,
@@ -268,7 +268,7 @@ abstract contract OperationStreamVectorsFixture is Test {
         (bytes32 orderHash, bytes32 processId) = _ids(c);
         if (expect) {
             vm.expectEmit(true, true, true, true, address(verifier));
-            emit FigaroBatchVerifier.Attestation(orderHash, processId, party, clauseId, stage, contentRef);
+            emit IAttestationEvents.Attestation(orderHash, processId, party, clauseId, stage, contentRef);
         }
         if (validate) {
             WalletCode.installWallet(

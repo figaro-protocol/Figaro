@@ -155,25 +155,6 @@ contract FigaroCore is EIP712, ReentrancyGuardTransient, ExactPull, OrderEvents 
         _pullExact(IERC20(c.token), c.seller, c.runningTotal * 2);
 
         _emitCommitted(orderHash, processId, c);
-        emit OrderSeller(orderHash, c.seller);
-    }
-
-    /**
-     * @dev Separated to avoid stack-too-deep in commit().
-     */
-    function _emitCommitted(bytes32 orderHash, bytes32 processId, CommitmentTypes.Commitment calldata c) private {
-        emit OrderCommitted(
-            orderHash,
-            processId,
-            c.buyer,
-            c.seller,
-            c.token,
-            c.payment,
-            c.runningTotal,
-            c.checkoutHash,
-            c.salt,
-            c.commitDeadline
-        );
     }
 
     // ── Resolution (buyer dominance + atomic) ─────────────────────
@@ -228,8 +209,7 @@ contract FigaroCore is EIP712, ReentrancyGuardTransient, ExactPull, OrderEvents 
             if (c.runningTotal > type(uint256).max / 3) {
                 revert("RunningTotalOverflow");
             }
-            uint256 sellerPayout = c.runningTotal * 2 + c.payment;
-            uint256 buyerPayout = c.payment;
+            (uint256 sellerPayout, uint256 buyerPayout) = CommitmentTypes.payoutsOf(c.payment, c.runningTotal);
 
             token.safeTransfer(c.seller, sellerPayout);
             token.safeTransfer(buyer, buyerPayout);

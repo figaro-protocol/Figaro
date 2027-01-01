@@ -41,8 +41,8 @@ export function reconstruct(events: CoreEvents): Map<Hex, Process> {
 /**
  * Whether a committed order is its process's root, read from the
  * `OrderCommitted` event alone: the root's `runningTotal` equals its own
- * `payment`. Both paths emit the two fields (`FigaroCore._emitCommitted`,
- * `FigaroBatchVerifier._emitCommitted`), and both refuse a root whose declared
+ * `payment`. Both paths emit the two fields (`_emitCommitted` in
+ * `OrderEvents.sol`, which both contracts inherit), and both refuse a root whose declared
  * running total is not its payment (`InvalidRootRunningTotal`, in
  * `FigaroCore.commit` and in the proof program). A later order adds a
  * non-zero payment to the running total, so its cumulative value is larger

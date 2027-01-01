@@ -14,7 +14,7 @@ the patterns that look like vulnerabilities and are intended: read it first.
 | Repository | https://github.com/figaro-protocol/Figaro |
 | Baseline commit | none: no audit is engaged (§ "The baseline commit") |
 | Languages in scope | Solidity (`src/`, four deploy scripts) and Rust (`prover/`, three crates) |
-| Solidity in scope | 10 contract files, 950 lines of code (2,212 physical); 4 deploy scripts, 232 lines of code (576 physical) |
+| Solidity in scope | 11 contract files, 977 lines of code (2,306 physical); 4 deploy scripts, 232 lines of code (576 physical) |
 | Rust in scope | 3 crates, 22 files under `src/`, 6,834 lines of code (9,846 physical) net of their inline test modules |
 | Configuration in scope | `foundry.toml`, the `Cargo.toml` files and `Cargo.lock`, the Rust toolchain pin (§ "In scope — configuration") |
 | Trusted, not reviewed | SP1 (the zkVM, its crates, the routed on-chain verifier), OpenZeppelin Contracts, Permit2, Uniswap SwapRouter02 |
@@ -58,9 +58,9 @@ processes under one SP1 proof, in four parts:
 
 | Directory / file | Contents | Lines of code (physical) |
 |---|---|---|
-| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol`, `OrderEvents.sol` | 137 (246), 43 (89), 14 (34), 20 (60) |
-| `src/core/attestation/` | `AttestationCoordinator.sol` | 76 (215) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 405 (805), 7 (24) |
+| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol`, `OrderEvents.sol` | 121 (226), 61 (127), 14 (34), 36 (80) |
+| `src/core/attestation/` | `AttestationCoordinator.sol`, `IAttestationEvents.sol` | 67 (194), 11 (29) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 382 (769), 7 (24) |
 | `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 85 (264), 62 (244) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
 | `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 129 (315) |

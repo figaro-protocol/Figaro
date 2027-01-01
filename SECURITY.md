@@ -39,7 +39,8 @@ In scope:
 
 - `src/**/*.sol` — the Core (`FigaroCore.sol`, `CommitmentTypes.sol`,
   `ExactPull.sol`, `OrderEvents.sol`,
-  `AttestationCoordinator.sol`, `FigaroBatchVerifier.sol`), the two
+  `AttestationCoordinator.sol`, `IAttestationEvents.sol`,
+  `FigaroBatchVerifier.sol`), the two
   registries (`KeyRegistry.sol`, the list of keys, which holds clauses,
   agreements and process designs as kinds under one rule, and
   `MembersRegistry.sol`), the

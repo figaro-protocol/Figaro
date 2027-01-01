@@ -119,7 +119,7 @@ and `FigaroCore` as deployed forecloses adding contract-signature support. The l
 mitigation is **pre-installed EIP-7702 delegation**: while it still holds its key, the
 buyer sets a delegation (carrying its own guardian/recovery authorization) on
 the buyer EOA. `resolveProcess` authorizes by `msg.sender`
-(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:208`), so after key loss the delegated code can still
+(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:189`), so after key loss the delegated code can still
 originate the resolve call from the buyer's address — every active process the
 buyer opened through `FigaroCore` remains resolvable and none of its bonds is
 stranded. The same code reaches the batch path: a batched resolve carries the
@@ -1397,11 +1397,11 @@ in one of two types. The seller signs
 the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
 (`attest_seller_struct_hash` `prover/lib/src/eip712.rs:101` and `attest_buyer_struct_hash` `prover/lib/src/eip712.rs:122`;
-`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:512` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:514`). The guest recovers the
+`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:496` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:498`). The guest recovers the
 signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:458`,
 its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:433`), and the verifier asks a wallet's code
 about the same digest
-(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:662`).
+(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:648`).
 
 **Why it looks wrong**: Two parties attest about the same order, yet their
 messages differ by one field. The difference reads as a field the seller's
@@ -1411,10 +1411,10 @@ order of another process.
 **Why it is correct**: The order hash already binds the process.
 `orderHash = keccak256(processId ‖ structHash)` on every path:
 `compute_order_hash` `prover/lib/src/eip712.rs:164`,
-`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:198`
-and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:639`. The
+`_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:177`
+and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:625`. The
 guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:327`) and the
-verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:639`)
+verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:625`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
 attestation is refused unless that order is committed and unresolved. An

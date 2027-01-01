@@ -196,7 +196,7 @@ fn a_root_order_whose_running_total_is_not_its_payment_is_refused() {
 
 // ── A sub-order ───────────────────────────────────────────────────
 
-/// `FigaroCore.UnknownProcess` on a commit (FigaroCore.sol:163): a sub-order
+/// `FigaroCore.UnknownProcess` on a commit (FigaroCore.sol:135): a sub-order
 /// of a process no commit created.
 #[test]
 fn a_sub_order_of_a_process_never_committed_is_refused_unknown_process() {
@@ -210,7 +210,7 @@ fn a_sub_order_of_a_process_never_committed_is_refused_unknown_process() {
     );
 }
 
-/// `FigaroCore.ProcessAlreadyResolved` (FigaroCore.sol:164): a sub-order
+/// `FigaroCore.ProcessAlreadyResolved` (FigaroCore.sol:136): a sub-order
 /// after the buyer resolved the process.
 #[test]
 fn a_sub_order_of_a_resolved_process_is_refused_process_already_resolved() {
@@ -229,7 +229,7 @@ fn a_sub_order_of_a_resolved_process_is_refused_process_already_resolved() {
     );
 }
 
-/// `FigaroCore.NotProcessBuyer` on a commit (FigaroCore.sol:165): a sub-order
+/// `FigaroCore.NotProcessBuyer` on a commit (FigaroCore.sol:137): a sub-order
 /// that another wallet signs as its buyer, with both signatures valid.
 #[test]
 fn a_sub_order_whose_buyer_is_not_the_root_buyer_is_refused_not_process_buyer() {
@@ -271,7 +271,7 @@ fn a_sub_order_whose_buyer_sorts_below_the_root_buyer_is_refused_not_process_buy
     );
 }
 
-/// `FigaroCore.TokenMismatch` (FigaroCore.sol:166): a sub-order in another
+/// `FigaroCore.TokenMismatch` (FigaroCore.sol:138): a sub-order in another
 /// token than its process's, one whose address sorts above the process's
 /// token and one below it.
 #[test]
@@ -290,7 +290,7 @@ fn a_sub_order_in_another_token_is_refused_token_mismatch() {
     }
 }
 
-/// `FigaroCore.RunningTotalMismatch(expected, actual)` (FigaroCore.sol:170):
+/// `FigaroCore.RunningTotalMismatch(expected, actual)` (FigaroCore.sol:142):
 /// a sub-order signed for 151, or for 149, where the process reaches
 /// 100 + 50 = 150.
 #[test]
@@ -311,7 +311,7 @@ fn a_sub_order_signed_for_another_running_total_is_refused_running_total_mismatc
 }
 
 /// The running total's sum past 2^256 - 1: `FigaroCore` adds with Solidity's
-/// checked arithmetic (FigaroCore.sol:168), which reverts there, and the
+/// checked arithmetic (FigaroCore.sol:140), which reverts there, and the
 /// mirror refuses it as `Overflow`, never by wrapping to a small total.
 ///
 /// No sequence of commits reaches such a process: a seller's bond is twice

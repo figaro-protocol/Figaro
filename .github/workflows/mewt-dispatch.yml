@@ -27,7 +27,7 @@ name: Solidity Mutation (dispatch)
 # largest contract yields about 335 mutants, which one job of 355 minutes
 # cannot be trusted to finish. The mutation types fall into three groups of
 # about a third each (ER; CR; IF, IT, NR, RCI and RDV), so every contract
-# runs as three jobs: 30 in all for the ten contracts, queued under the account's limit on jobs
+# runs as three jobs: 27 in all for the nine contracts, queued under the account's limit on jobs
 # at once.
 #
 # The steps of a run (the install at the revision tool-versions states, the
@@ -79,6 +79,7 @@ jobs:
                     - src/core/kernel/FigaroCore.sol
                     - src/core/kernel/CommitmentTypes.sol
                     - src/core/kernel/ExactPull.sol
+                    - src/core/kernel/OrderEvents.sol
                     - src/core/attestation/AttestationCoordinator.sol
                     - src/core/verifier/FigaroBatchVerifier.sol
                     - src/registries/KeyRegistry.sol

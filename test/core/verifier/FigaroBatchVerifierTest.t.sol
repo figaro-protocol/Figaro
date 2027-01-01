@@ -250,12 +250,12 @@ abstract contract FigaroBatchVerifierFixture is Test {
     function _attestationLogs(Vm.Log[] memory logs) internal pure returns (Vm.Log[] memory attestations) {
         uint256 n;
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) n++;
+            if (logs[i].topics[0] == IAttestationEvents.Attestation.selector) n++;
         }
         attestations = new Vm.Log[](n);
         n = 0;
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == FigaroBatchVerifier.Attestation.selector) attestations[n++] = logs[i];
+            if (logs[i].topics[0] == IAttestationEvents.Attestation.selector) attestations[n++] = logs[i];
         }
     }
 
@@ -483,7 +483,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         uint256 sellerBefore = token.balanceOf(seller);
 
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.Attestation(
+        emit IAttestationEvents.Attestation(
             keccak256("order"), keccak256("process"), seller, clauseKey, 0, keccak256("content")
         );
         verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
@@ -550,7 +550,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
                 assertEq(fromStranger[i].topics[t], usual[i].topics[t], "the same topic");
             }
             assertEq(fromStranger[i].data, usual[i].data, "the same data");
-            if (usual[i].topics[0] == FigaroBatchVerifier.Attestation.selector) sawAttestation = true;
+            if (usual[i].topics[0] == IAttestationEvents.Attestation.selector) sawAttestation = true;
             if (usual[i].topics[0] == FigaroBatchVerifier.BatchSettled.selector) sawSettled = true;
         }
         assertTrue(sawAttestation, "the batch's attestation is emitted");
@@ -589,7 +589,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         bytes memory pv = _pvWithOperations(b.positions, b.events, b.newRoot, hex"");
 
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.Attestation(
+        emit IAttestationEvents.Attestation(
             keccak256("order"), keccak256("process"), seller, novelKey, 0, keccak256("content")
         );
         vm.startStateDiffRecording();
@@ -885,7 +885,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
             address party = role == 0 ? seller : buyer;
             WalletCode.installWallet(party, _attestDigest(role, c), authorization);
             vm.expectEmit(true, true, true, true, address(verifier));
-            emit FigaroBatchVerifier.Attestation(
+            emit IAttestationEvents.Attestation(
                 _attestOrderHash(c), c.processId, party, ATT_CLAUSE, ATT_STAGE, ATT_CONTENT
             );
             assertEq(_settleAttestEntry(_attestEntry(role, c, authorization)).length, 1, "one Attestation");
@@ -945,7 +945,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
             SigningTestHelper.orderIds(SigningTestHelper.domainOf(address(verifier)), c);
         assertTrue(processId != bytes32(0) && processId != WALLET_PROCESS, "the process id is derived from the order");
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.Attestation(orderHash, processId, seller, ATT_CLAUSE, ATT_STAGE, ATT_CONTENT);
+        emit IAttestationEvents.Attestation(orderHash, processId, seller, ATT_CLAUSE, ATT_STAGE, ATT_CONTENT);
         assertEq(_settleAttestEntry(_attestEntry(0, c, authorization)).length, 1);
     }
 
@@ -1079,7 +1079,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
             BatchHashes.publicValues(address(verifier), b.newRoot, root3, none, atts, uint64(block.timestamp), hex"");
 
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.Attestation(
+        emit IAttestationEvents.Attestation(
             keccak256("order-2"), keccak256("process-2"), buyer, clauseKey, 255, keccak256("content-2")
         );
         verifier.settleBatch(hex"", pv2, none, events2, hex"");

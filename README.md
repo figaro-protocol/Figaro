@@ -34,8 +34,9 @@ detail. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs
   verifier share, and `OrderEvents.sol` the order and process events both emit;
   `AttestationCoordinator.sol` binds what a party attests to the agreement it
   signed; `FigaroBatchVerifier.sol` accepts a validity proof of many processes
-  and resolves them in one transaction. One interface file sits beside them:
-  `ISP1Verifier.sol`, the SP1 verifier gateway's ABI. In the
+  and resolves them in one transaction. Two interface files sit beside them:
+  `ISP1Verifier.sol`, the SP1 verifier gateway's ABI, and `IAttestationEvents.sol`, the
+  attestation event both paths emit. In the
   audit's scope with everything else the handover lists
   (`docs/AUDITOR_HANDOVER.md` § "Scope").
 - **Protocol contracts** — `src/registries/` and `src/composability/`: the two registries

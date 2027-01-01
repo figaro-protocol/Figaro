@@ -42,9 +42,9 @@ function PartyTokens({ cx, y, party, bar, outline = false, width = 88, note }: {
  * `commit()` requires both signatures and pulls both bonds in the same
  * call (`_pullExact` `FigaroCore.sol:154`, again at `FigaroCore.sol:155`).
  * `resolveProcess()` is buyer-only (`msg.sender != ps.rootBuyer` reverts
- * `NotProcessBuyer` `FigaroCore.sol:208`) and atomic across every active
- * order in the process (`IncompleteOrderList` `FigaroCore.sol:211` requires
- * the full set; payouts happen in one loop, `FigaroCore.sol:217-240`).
+ * `NotProcessBuyer` `FigaroCore.sol:189`) and atomic across every active
+ * order in the process (`IncompleteOrderList` `FigaroCore.sol:192` requires
+ * the full set; payouts happen in one loop, `FigaroCore.sol:198-220`).
  *
  * The two absent transitions are load-bearing, not missing features —
  * `docs/DESIGN_DECISIONS.md` §3 ("No admin, no escape hatch —
