@@ -115,3 +115,20 @@ describe("attributeProcessDesigns — the edges of each check", () => {
         expect(contested.byProcess.get(P2.toLowerCase())).toEqual({ processDesignHash: DESIGN_B, source: "attestation" });
     });
 });
+
+describe("attributeProcessDesigns — the agreements a reader holds", () => {
+    const overlays = [graph([entry(P1, DESIGN_A, BUYER), entry(P2, DESIGN_A, BUYER), entry(P2, DESIGN_B, SELLER)])];
+
+    it("a held agreement comes before any attestation, and settles a contested process", () => {
+        const held = [P1, P2].map((processId) => ({ processId, processDesignHash: DESIGN_B }));
+        const { byProcess, contested } = attributeProcessDesigns({ overlays, held });
+        for (const processId of [P1, P2]) expect(byProcess.get(processId)).toEqual({ processDesignHash: DESIGN_B, source: "held" });
+        expect(contested.size).toBe(0);
+    });
+
+    it("held provenance that is no 32-byte hash attributes nothing, so the attestation does", () => {
+        const { byProcess, contested } = attributeProcessDesigns({ overlays, held: [{ processId: P1, processDesignHash: "a party's free text" }] });
+        expect(byProcess.get(P1)).toEqual({ processDesignHash: DESIGN_A, source: "attestation" });
+        expect([...contested]).toEqual([P2]);
+    });
+});

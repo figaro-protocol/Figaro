@@ -20,7 +20,7 @@ import * as path from "node:path";
 import { keccak256 } from "viem";
 import { CORE_ABI, OrderState, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import {
-    projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
+    CONTENT_READ_CONCURRENCY, projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
     discoverCommitFundingLegs, readCommitFundingLegs, witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
 import {
@@ -893,14 +893,14 @@ test("no coordinator in the deployment record: no receipt is read", async () => 
 
 // ── Witness content is read several at a time ────────────────────────────────
 
-test("one pass waits for the slowest absent content of a group, never for their sum, and keeps the attestations' order", async () => {
-    const { recoverWitnessContents, RECOVER_CONCURRENCY } = await import("../analyst.mjs");
+test("one pass waits for the slowest absent content of a group, never for their sum, and counts a read that got no answer apart from absent content", async () => {
+    const { recoverWitnessContents } = await import("../analyst.mjs");
     const WAIT_MS = 150;
     const ref = (i) => `0x${i.toString(16).padStart(64, "0")}`;
     // Sixteen attestations: the pinned ones answer at once, the private ones
     // (never pinned) hold a gateway until it times out, as an unpinned
     // address does.
-    const attestations = Array.from({ length: 2 * RECOVER_CONCURRENCY }, (_, i) => ({ contentRef: ref(i + 1) }));
+    const attestations = Array.from({ length: 2 * CONTENT_READ_CONCURRENCY }, (_, i) => ({ contentRef: ref(i + 1), blockNumber: i }));
     const pinned = (i) => i % 4 === 0;
     let open = 0;
     let widest = 0;
@@ -918,19 +918,19 @@ test("one pass waits for the slowest absent content of a group, never for their 
         }
     };
     const started = Date.now();
-    const { recovered, framedSubstance, substanceRecovered } = await recoverWitnessContents(attestations, { gateways: ["http://gateway.invalid"], fetchContent });
+    const { contents, framedSubstance, substanceRecovered, substanceUnread } = await recoverWitnessContents(attestations, { gateways: ["http://gateway.invalid"], fetchContent });
     const elapsed = Date.now() - started;
 
-    assert.deepEqual(recovered.map((r) => r.event.contentRef), attestations.map((a) => a.contentRef), "the order is the attestations'");
-    recovered.forEach((r, i) => assert.equal(r.content, pinned(i) ? `content-${i}` : null, `content ${i}`));
+    attestations.forEach(({ contentRef }, i) => assert.equal(contents.get(contentRef), pinned(i) ? `content-${i}` : undefined, `content ${i}`));
     assert.equal(substanceRecovered, attestations.length / 4);
     assert.equal(framedSubstance.size, attestations.length / 4);
-    assert.ok(widest > 1 && widest <= RECOVER_CONCURRENCY, `at most ${RECOVER_CONCURRENCY} reads are open at once (saw ${widest})`);
+    assert.equal(substanceUnread, attestations.length / 4, "the reads that timed out with no answer are failed reads");
+    assert.ok(widest > 1 && widest <= CONTENT_READ_CONCURRENCY, `at most ${CONTENT_READ_CONCURRENCY} reads are open at once (saw ${widest})`);
     // Twelve absent contents read one after another would take 12 waits; two
     // groups take two.
     assert.ok(elapsed < 6 * WAIT_MS, `two groups took ${elapsed} ms`);
 
     const skipped = await recoverWitnessContents(attestations, { recoverSubstance: false, fetchContent: () => { throw new Error("no read without a gateway"); } });
     assert.equal(skipped.substanceRecovered, 0);
-    assert.ok(skipped.recovered.every((r) => r.content === null));
+    assert.equal(skipped.contents.size, 0);
 });

@@ -128,6 +128,11 @@ export type {
     OverlayGraph,
 } from "./overlay.js";
 
+// ── One reader's corpus: contents recovered, events projected ───────────────
+
+export { CONTENT_READ_CONCURRENCY, newestFirst, projectCorpusGraphs, recoverAttestationContents } from "./corpus.js";
+export type { CorpusGraphs, RecoveredContents } from "./corpus.js";
+
 // ── Composition projections (venue-parameterized) ───────────────────────────
 
 export { projectValueFlow } from "./composition.js";
