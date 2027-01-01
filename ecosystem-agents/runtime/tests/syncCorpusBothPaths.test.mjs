@@ -22,18 +22,14 @@
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import * as fs from "node:fs";
 import * as http from "node:http";
-import * as path from "node:path";
 import { decodeFunctionData, encodeAbiParameters, toHex } from "viem";
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
-import { BUYER, CLAUSE_KEY, SELLER_A, TOKEN } from "./analystFixture.mjs";
+import { BUYER, CLAUSE_KEY, CORE, SELLER_A, TOKEN, VERIFIER, coordinatorAnswer } from "./analystFixture.mjs";
 import { listenLoopback, raw, word } from "./helpers.mjs";
 
-const CORE = "0x000000000000000000000000000000000000c0de";
 const COORDINATOR = "0x000000000000000000000000000000000000a77e";
-const VERIFIER = "0x000000000000000000000000000000000000ba7c";
 
 const DIRECT_PROCESS = word(0xd1);
 const DIRECT_ORDER = word(0xd2);
@@ -71,10 +67,6 @@ const LOGS = [
 const SWAPPER = "0x0000000000000000000000000000000000005a7e";
 const VENUE = "0x00000000000000000000000000000000000000e1";
 const OTHER_TOKEN = "0x5555555555555555555555555555555555555555";
-const PERMIT2 = JSON.parse(fs.readFileSync(
-    path.resolve(import.meta.dirname, "../../../test/fixtures/trade-addresses.json"), "utf-8",
-)).permit2.toLowerCase();
-const ROUTER = "0x00000000000000000000000000000000000000a9";
 const DIRECT_COMMIT_TX = word(0xf000 + 10);
 const transfer = (token, from, to, value) => raw(token, ERC20_ABI, "Transfer", { from, to, value }, 10, 0, 10);
 const FUNDING_TRANSFERS = [
@@ -99,12 +91,11 @@ function receiptOf(hash) {
     };
 }
 
-/** What a contract answers a call: the stranger's coordinator states its
- *  Permit2 and its router, and every other address reverts. */
+/** What a contract answers an `eth_call` when the stranger's coordinator is
+ *  the one swap coordinator (`coordinatorAnswer`), encoded as a node does. */
 function callAnswer({ to, data }) {
-    if (String(to).toLowerCase() !== SWAPPER) throw new Error("execution reverted");
     const { functionName } = decodeFunctionData({ abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, data });
-    return encodeAbiParameters([{ type: "address" }], [functionName === "permit2" ? PERMIT2 : ROUTER]);
+    return encodeAbiParameters([{ type: "address" }], [coordinatorAnswer(SWAPPER, to, functionName)]);
 }
 
 let rpcUrl;
