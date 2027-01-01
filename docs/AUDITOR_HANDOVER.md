@@ -359,9 +359,10 @@ the per-component matrix these rows summarize, with every run's id and job.
 | Batch gas anchors against live receipts | the relay's plan (`prover/sequencer/src/gas.rs` `settle_gas_estimate`, from each transaction's own calldata) against the receipts of the seven `settleBatch` transactions on `FigaroBatchVerifier` `0x417A316F9B942a7f699Ed27cd88237C9b3E41b1a`, Sepolia blocks 12106569 to 12107150 | under `1ce96ade`'s anchors the first `settleBatch` (690,760) exceeded its plan (594,600), from EIP-8037's state-creation price; with a position at 120,000 (`BatchGasCeilingTest`) every plan covers its receipt | `1ce96ade`, blocks 12106569–12107150 |
 | Guest build, `scripts/prover-box/build-guest.sh` | the ELF and key the Sepolia verifier pins | ELF `36de7f99f3c06cb807316ad0c295e21e0e46fe2e84aa4cc55dd97885e4846de4`, key `0x00569b319e52c0a8c173cd333a88177ea189879df483b9003b8b31f1429447d9` | `2fd6a376` |
 
-This tree's guest key, `0x0041ff87daa5af7c0b4310170bdecbf8bc92c9ada8c478ebfe9e133db8125916`,
+The key of the guest at `b7e4056cf`, `0x0041ff87daa5af7c0b4310170bdecbf8bc92c9ada8c478ebfe9e133db8125916`,
 read by Guest Key Preview run 50685088023, is in `docs/VERIFICATION_MAP.md` § 14;
-no deployed verifier pins it.
+no deployed verifier pins it. The guest's source has changed since, and this tree's
+key has not been read.
 
 ### Static analysis
 

@@ -65,6 +65,22 @@ the storage layout and the results are the same, and `abi/` did not change.
 - The rule is stated once, on `isGiven` in `sdk/src/projection.ts`. No authored document in the
   repository holds a null in these fields, so no recorded hash changes. The 13 planted bugs that
   waited for this rule each have a test that fails with the bug planted.
+### Six repeats removed from the prover; the verification key must be recalculated
+
+- **The proof program's source changed.** The verification key must be recalculated with
+  `scripts/prover-box/build-guest.sh`, or with the Guest Key Preview workflow, and compared with the
+  key `deployments/11155111.expected.json` names before any deployment. What the program computes,
+  refuses and encodes is unchanged, and so is every public function of `figaro-kernel`.
+- **In `prover/lib/src`.** In `operation_stream.rs`, `put_orders` and `put_bytes` write a resolve's
+  order list and a length-prefixed value for every entry, and `Reader::orders` and `Reader::bytes`
+  read them. In `state_tree.rs`, `prove_at` matches a position with at most one leaf once. In
+  `kernel.rs`, `add_flow` adds to a batch's deposits and to its payouts, and `apply_batch_with_state`
+  holds the native run itself in place of a call to a private function. In `state.rs`,
+  `load_witnessed` loads a witness's processes and its orders, and `lock_touched` takes the lock on
+  the touched keys.
+- **The manifests.** `prover/Cargo.toml` states the version, the edition, the license and every
+  dependency that two or more crates share, and the five crates inherit them. `prover/Cargo.lock` is
+  unchanged.
 
 ### Jobs written twice in different words; the relay's duplicates; tests for planted bugs no test caught
 

@@ -285,22 +285,16 @@ pub fn prove(leaves: &BTreeMap<B256, B256>, paths: &[B256]) -> Vec<ProofItem> {
 }
 
 fn prove_at(leaves: &[(B256, B256)], paths: &[B256], d: usize, out: &mut Vec<ProofItem>) {
-    match paths {
-        [] => out.push(match leaves {
+    match (paths, leaves) {
+        // No path to descend for, or one path over at most one leaf: the
+        // position ends the descent.
+        ([], _) | ([_], [] | [_]) => out.push(match leaves {
             [] => ProofItem::Empty,
             [(p, v)] => ProofItem::Leaf {
                 path: *p,
                 value_hash: *v,
             },
             _ => ProofItem::Node(summarize(leaves, d).hash()),
-        }),
-        [_] if leaves.len() <= 1 => out.push(match leaves {
-            [] => ProofItem::Empty,
-            [(p, v)] => ProofItem::Leaf {
-                path: *p,
-                value_hash: *v,
-            },
-            _ => unreachable!(),
         }),
         _ => {
             if paths.len() == 1 {

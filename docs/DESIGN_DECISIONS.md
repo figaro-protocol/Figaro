@@ -1398,8 +1398,8 @@ the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
 (`attest_seller_struct_hash` `prover/lib/src/eip712.rs:101` and `attest_buyer_struct_hash` `prover/lib/src/eip712.rs:122`;
 `ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:496` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:498`). The guest recovers the
-signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:458`,
-its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:433`), and the verifier asks a wallet's code
+signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:462`,
+its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:437`), and the verifier asks a wallet's code
 about the same digest
 (`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:648`).
 
@@ -1413,7 +1413,7 @@ order of another process.
 `compute_order_hash` `prover/lib/src/eip712.rs:164`,
 `_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:177`
 and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:625`. The
-guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:327`) and the
+guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:331`) and the
 verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:625`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
