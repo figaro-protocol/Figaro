@@ -67,10 +67,6 @@ export function LockedFundsStateFigure({
     const cx1 = 66;
     const cx2 = 200;
     const cx3 = 334;
-    // The middle of each arrow. A label under an arrow takes two lines: on one
-    // it is wider than the gap between the circles, which are drawn over it.
-    const commitX = (cx1 + cx2) / 2;
-    const resolveX = (cx2 + cx3) / 2;
 
     return (
         <FigureFrame
@@ -111,33 +107,31 @@ export function LockedFundsStateFigure({
                     the state of one order
                 </text>
 
-                {/* commit() arrow */}
-                <line
-                    x1={cx1 + r} y1={cy} x2={cx2 - r} y2={cy}
-                    className="stroke-ink-muted" strokeWidth="1.5"
-                    markerEnd={`url(#${arrowId})`}
-                />
-                <text x={commitX} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
-                    commit
-                </text>
-                <text y={cy + 16} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
-                    <tspan x={commitX}>both sign;</tspan>{" "}
-                    <tspan x={commitX} dy="11">both bonds locked</tspan>
-                </text>
-
-                {/* resolveProcess() arrow */}
-                <line
-                    x1={cx2 + r} y1={cy} x2={cx3 - r} y2={cy}
-                    className="stroke-ink-muted" strokeWidth="1.5"
-                    markerEnd={`url(#${arrowId})`}
-                />
-                <text x={resolveX} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
-                    resolve
-                </text>
-                <text y={cy + 16} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
-                    <tspan x={resolveX}>buyer only,</tspan>{" "}
-                    <tspan x={resolveX} dy="11">all at once</tspan>
-                </text>
+                {/* The commit and resolve arrows, each label under its arrow's middle. A
+                    label under an arrow takes two lines: on one it is wider than the
+                    gap between the circles, which are drawn over it. */}
+                {[
+                    { act: "commit", from: cx1, to: cx2, lines: ["both sign;", "both bonds locked"] },
+                    { act: "resolve", from: cx2, to: cx3, lines: ["buyer only,", "all at once"] },
+                ].map(({ act, from, to, lines }) => {
+                    const middle = (from + to) / 2;
+                    return (
+                        <g key={act}>
+                            <line
+                                x1={from + r} y1={cy} x2={to - r} y2={cy}
+                                className="stroke-ink-muted" strokeWidth="1.5"
+                                markerEnd={`url(#${arrowId})`}
+                            />
+                            <text x={middle} y={cy - 20} fontSize="11" fontWeight="600" textAnchor="middle" className="fill-ink-heading font-mono">
+                                {act}
+                            </text>
+                            <text y={cy + 16} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
+                                <tspan x={middle}>{lines[0]}</tspan>{" "}
+                                <tspan x={middle} dy="11">{lines[1]}</tspan>
+                            </text>
+                        </g>
+                    );
+                })}
 
                 {/* Unknown */}
                 <State cx={cx1} cy={cy} r={r} number={1} circle="fill-paper stroke-default" strokeWidth="1.5" digit="fill-ink-faint" name="Not committed" note="no bond locked yet" />
@@ -149,16 +143,17 @@ export function LockedFundsStateFigure({
                 <State cx={cx3} cy={cy} r={r} number={3} circle="fill-subtle-hover stroke-default" strokeWidth="1.5" digit="fill-ink-faint" name="Resolved" note="paid and refunded" />
 
                 {/* ── Two non-transitions off Committed ──────────────── */}
-                <line x1={cx2} y1="170" x2="140" y2="222" strokeDasharray="4 3" className="stroke-ink-faint" strokeWidth="1.25" />
-                <line x1={cx2} y1="170" x2="260" y2="222" strokeDasharray="4 3" className="stroke-ink-faint" strokeWidth="1.25" />
-
-                <AbsentStep x={140} y={228} r={9} reach={6.5} />
-                <text x="140" y="252" fontSize="9.5" fontWeight="600" textAnchor="middle" className="fill-ink-body">no timeout exists</text>
-                <text x="140" y="264" fontSize="8" textAnchor="middle" className="fill-ink-muted">bonds do not expire</text>
-
-                <AbsentStep x={260} y={228} r={9} reach={6.5} />
-                <text x="260" y="252" fontSize="9.5" fontWeight="600" textAnchor="middle" className="fill-ink-body">nobody can reach in</text>
-                <text x="260" y="264" fontSize="8" textAnchor="middle" className="fill-ink-muted">no address can force it</text>
+                {[
+                    { x: 140, absent: "no timeout exists", note: "bonds do not expire" },
+                    { x: 260, absent: "nobody can reach in", note: "no address can force it" },
+                ].map(({ x, absent, note }) => (
+                    <g key={x}>
+                        <line x1={cx2} y1="170" x2={x} y2="222" strokeDasharray="4 3" className="stroke-ink-faint" strokeWidth="1.25" />
+                        <AbsentStep x={x} y={228} r={9} reach={6.5} />
+                        <text x={x} y="252" fontSize="9.5" fontWeight="600" textAnchor="middle" className="fill-ink-body">{absent}</text>
+                        <text x={x} y="264" fontSize="8" textAnchor="middle" className="fill-ink-muted">{note}</text>
+                    </g>
+                ))}
 
                 {/* ── Where each party's stake sits, per state ───────── */}
                 <g>

@@ -59,7 +59,7 @@ export default async function Image() {
                         maxWidth: 950,
                     }}
                 >
-                    My word is my bond
+                    {OG_IMAGE.alt}
                 </div>
                 <div
                     style={{
