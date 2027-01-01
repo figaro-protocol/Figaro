@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { hostOf, readUserEndpoints, writeUserEndpoints } from "@/lib/shared/userEndpoints";
+import { NOT_ENDPOINTS } from "../support/notEndpoints";
 import { setUserEndpoints } from "../support/browserState";
 
 describe("userEndpoints — the analyst token", () => {
@@ -68,6 +69,13 @@ describe("userEndpoints — the RPC endpoint is one per chain", () => {
     it("the other endpoints are the reader's on every chain", () => {
         writeUserEndpoints({ ipfsGatewayUrl: "https://gateway.example.com", rpcUrl: "https://sepolia.example.com" }, 11155111);
         expect(readUserEndpoints(1).ipfsGatewayUrl).toBe("https://gateway.example.com");
+    });
+});
+
+describe("userEndpoints — what is stored as an endpoint", () => {
+    it.each(NOT_ENDPOINTS)("stores nothing for a string that is not an http or https URL with a host: %s", (url) => {
+        writeUserEndpoints({ analystUrl: url, rpcUrl: url });
+        expect(readUserEndpoints()).toMatchObject({ analystUrl: undefined, rpcUrl: undefined });
     });
 });
 
