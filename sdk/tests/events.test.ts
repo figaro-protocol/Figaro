@@ -566,6 +566,22 @@ describe("fetchAttestationRecords", () => {
     });
 });
 
+describe("a fetch of several contracts up to the latest block", () => {
+    const EVERY: FigaroAddresses = { core: CORE, attestationCoordinator: COORDINATOR, batchVerifier: VERIFIER, keyRegistry: COORDINATOR, membersRegistry: VERIFIER };
+
+    it.each([
+        ["fetchAttestationRecords", (c: PublicClient) => fetchAttestationRecords(c, EVERY)],
+        ["fetchDiscoveryEvents", (c: PublicClient) => fetchDiscoveryEvents(c, EVERY)],
+        ["fetchCoreEvents", (c: PublicClient) => fetchCoreEvents(c, EVERY)],
+    ])("%s reads them all over one range, though a block is mined between its reads", async (_name, fetchAll) => {
+        const client = logClient({ logs: [] });
+        let head = 50n;
+        vi.mocked(client.getBlockNumber).mockImplementation(async () => head++);
+        await fetchAll(client);
+        expect(vi.mocked(client.getLogs).mock.calls.map(([asked]) => asked?.toBlock)).toEqual([50n, 50n]);
+    });
+});
+
 // ── The agent's stateful context ────────────────────────────────────────────
 
 describe("FigaroContext — sync folds the chain incrementally", () => {

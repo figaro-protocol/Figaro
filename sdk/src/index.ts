@@ -225,6 +225,7 @@ export { minedTransaction } from "./minedTransaction.js";
 // The order fee (./orderFee.ts; docs/DESIGN_DECISIONS.md § 62).
 export {
     ORDER_FEE_GAS_DIVISOR,
+    ORDER_FEE_RECIPIENT_GAS,
     ORDER_FEE_SHARES,
     FOUNDER_BY_CHAIN,
     founderOf,
@@ -326,6 +327,7 @@ export {
     HOLDER_CALL_PROBE_TOPIC,
     UPGRADE_STORAGE_KEYS,
     codePushes,
+    readStorageWord,
     readTokenReport,
 } from "./tokenReport.js";
 export type {
@@ -467,7 +469,6 @@ export type {
 export {
     planProcessOrders,
     reconstructOrdersFromProcessDesign,
-    agreementFromClauses,
 } from "./reconstructOrders.js";
 export type {
     PlannedProcessOrder,

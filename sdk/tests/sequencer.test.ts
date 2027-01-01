@@ -23,7 +23,6 @@ import type { SequencerOp } from "../src/agent/sequencer.js";
 import { labelHash, word } from "./hex.js";
 import { CHAIN_ID } from "./parties.js";
 import { RELAY_SENDS, RELAY_URL, clientOver, recordingRelay } from "./relayClient.js";
-import { slowly } from "./slowRelease.js";
 import { MADE_UP_SIG as DUMMY_SIG, RELAY_COMMITMENT as testCommitment } from "./madeUpCommitment.js";
 
 // ── Test fixtures ───────────────────────────────────────────────────────────
@@ -529,14 +528,12 @@ describe("the relay client — the edges of each check", () => {
         }
     });
 
-    it("status waits for the refused body to be let go before it throws, and names the status", async () => {
-        let released = false;
-        const res = {
-            ok: false, status: 503, statusText: "Busy",
-            body: { cancel: slowly(() => { released = true; }) },
-        };
-        const error = await answering(res).status().catch((e: SequencerError) => e) as SequencerError;
-        expect([error.message, error.statusCode]).toEqual(["Status request failed: Busy", 503]);
-        expect(released).toBe(true);
+    it("status and quote refuse as a submission does: with the reason the relay states, its status beside it", async () => {
+        for (const ask of [(c: SequencerClient) => c.status(), (c: SequencerClient) => c.quote()]) {
+            const res = new Response('{"error":"the state store cannot be read"}', { status: 503, statusText: "Service Unavailable" });
+            const error = await ask(answering(res)).catch((e: SequencerError) => e) as SequencerError;
+            expect(error).toBeInstanceOf(SequencerError);
+            expect([error.message, error.statusCode]).toEqual(["the state store cannot be read", 503]);
+        }
     });
 });

@@ -55,6 +55,18 @@ function topologyParents(offer: { agreement: { follows?: readonly string[] } }):
 }
 
 describe("buildChainOffers — the value-added chain walk", () => {
+    it("signs for a root offered alone the agreement the chain signs for it: a default the buyer left is filled in both", async () => {
+        const [commerce, geo] = [keyOf("figaro-commerce"), keyOf("figaro-geolocation")];
+        const specs = specSourceFromFixtures(["figaro-commerce", "figaro-geolocation"]);
+        const located = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [commerce]: {}, [geo]: {} }, follows: [] }] });
+        const sold = { seller: S0.address, payment: 1000n, overrides: { [commerce]: meal("1000"), [geo]: { origin: "dr5reg", destination: "dr5ru7" } } };
+        const common = { ...params, processDesign: located, specs };
+        const alone = await buildBuyerOffer(buyerW, { ...common, ...sold, salt: 42n });
+        const [chained] = await buildChainOffers(buyerW, { ...common, nodes: [{ nodeId: "agreement-0", ...sold }] });
+        expect(alone.agreement.clauses.find((c) => c.clause === geo)?.data).toEqual({ geocodeStandard: "geohash", origin: "dr5reg", destination: "dr5ru7" });
+        expect(alone.commitment.checkoutHash).toBe(chained.offer.commitment.checkoutHash);
+    });
+
     it("orders root first and accumulates cumulative value across the chain", async () => {
         const offers = await buildChainOffers(buyerW, params);
         expect(offers.map((o) => o.nodeId)).toEqual(["agreement-0", "agreement-1", "agreement-2"]);

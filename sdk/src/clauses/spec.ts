@@ -11,9 +11,9 @@
  * never code — a new clause adds a spec, not a code path.
  */
 
-import { maxUint256 } from "viem";
-import { isPortablePattern, isRunnablePattern, safeRegexTest } from "./safeRegex.js";
-import { isDecimalIntegerString, isPlainRecord } from "../types.js";
+import { isPortablePattern, isRunnablePattern } from "./safeRegex.js";
+import { siblingDefaults, standsAlone } from "./fieldValue.js";
+import { hasLoneSurrogate, isDecimalIntegerString, isPlainRecord } from "../types.js";
 import { setOwnField } from "../safeJson.js";
 
 export type FieldType =
@@ -102,7 +102,7 @@ export interface StringFieldSpec extends BaseFieldSpec {
      *  `formatFromField: "geocodeStandard"`, so the geohash picker (with its
      *  grain cap) renders when the committed standard is `geohash` and degrades
      *  to plain text for standards this frontend registered no input for. A
-     *  reader resolves it with {@link resolveInputFormat}, as
+     *  reader resolves it with `resolveInputFormat` (`fieldValue.ts`), as
      *  `values[formatFromField] ?? <sibling default> ?? format`; content
      *  validation applies the grain cap of geohash, H3, S2 and Open Location
      *  Code to the resolved format, static or named by a sibling (`grain.ts`). A stage field's sibling is a field
@@ -170,63 +170,6 @@ export type FieldSpec =
     | ArrayFieldSpec
     | ObjectFieldSpec;
 
-/**
- * The value a content object holds under `key` as its own property, or
- * `undefined` when it holds none. A property the object inherits (`toString`,
- * `constructor`) is no value of the content: a field of that name that the
- * content leaves out is absent, as a JSON reader in any language reads it.
- */
-export function ownValue(values: Record<string, unknown> | undefined, key: string): unknown {
-    return values !== undefined && Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
-}
-
-/**
- * Resolve a string field's format: the static `format`, unless the field
- * declares `formatFromField`, in which case the format is the committed VALUE
- * of the named sibling, then that sibling's spec `default`, then `format`.
- * One resolution for every reader: `validateContent` applies the grain cap
- * through it, and a form picks a field's input through it. It reads only
- * spec-declared names and sibling values, never a clause id.
- */
-export function resolveInputFormat(
-    field: FieldSpec,
-    siblings: readonly FieldSpec[],
-    values: Record<string, unknown> | undefined,
-): string | undefined {
-    return resolveFormatWith(field, values, (name) => stringDefault(siblings.find((s) => s.name === name)));
-}
-
-/** The one resolution behind `resolveInputFormat`, with the sibling's default
- *  read through `defaultOf` (the first field of that name, as `find` reads
- *  it). `validateContent` passes a map built once per object
- *  (`siblingDefaults`), so a set of n fields costs n lookups, not n squared
- *  comparisons. */
-export function resolveFormatWith(
-    field: FieldSpec,
-    values: Record<string, unknown> | undefined,
-    defaultOf: (name: string) => string | undefined,
-): string | undefined {
-    if (field.type !== "string") return undefined;
-    if (!field.formatFromField) return field.format;
-    const live = ownValue(values, field.formatFromField);
-    if (typeof live === "string" && live.length > 0) return live;
-    return defaultOf(field.formatFromField) ?? field.format;
-}
-
-/** A field's `default` when it is a non-empty string. */
-function stringDefault(field: FieldSpec | undefined): string | undefined {
-    return field !== undefined && typeof field.default === "string" && field.default.length > 0 ? field.default : undefined;
-}
-
-/** Each name of a field set mapped to its first field's string default, or
- *  `undefined` when no field of the set declares `formatFromField`. */
-export function siblingDefaults(fields: readonly FieldSpec[]): Map<string, string | undefined> | undefined {
-    if (!fields.some((f) => f.type === "string" && f.formatFromField)) return undefined;
-    const defaults = new Map<string, string | undefined>();
-    for (const f of fields) if (!defaults.has(f.name)) defaults.set(f.name, stringDefault(f));
-    return defaults;
-}
-
 export interface ClauseSpec {
     /** The human-readable clause name (e.g. `figaro-emissions`) — PRESENTATION:
      *  a title a reader shows. The clause's identity is its key, `keccak256` of
@@ -289,50 +232,19 @@ const VALID_FIELD_TYPES: ReadonlySet<string> = new Set([
     "string", "integer", "bigint", "boolean", "enum", "array", "object",
 ]);
 
-/** Does `count` lie within the bounds a field declares, either of which may be absent? */
-function withinCount(count: number, min: number | undefined, max: number | undefined): boolean {
-    return (min === undefined || count >= min) && (max === undefined || count <= max);
-}
-
-/** Validate a `default` against its parsed field spec. Object fields can't
- *  carry defaults; enum/array-enum defaults must be member values (and not
- *  the sentinel); every default lies within the bounds its field declares,
- *  since a default fills the content the parties sign and content past a
- *  bound does not validate. */
-function defaultMatchesField(spec: FieldSpec, value: unknown): boolean {
-    switch (spec.type) {
-        case "string":
-            return typeof value === "string"
-                && withinCount(value.length, spec.minLength, spec.maxLength)
-                && (spec.pattern === undefined || safeRegexTest(spec.pattern, value));
-        case "integer":
-            return typeof value === "number" && Number.isSafeInteger(value)
-                && (spec.min === undefined || value >= spec.min)
-                && (spec.max === undefined || value <= spec.max);
-        case "bigint":
-            // A bigint value is a uint256 word: a signed default, or one past
-            // the word, is no value.
-            return isDecimalIntegerString(value) && !value.startsWith("-") && BigInt(value) <= maxUint256
-                && (spec.min === undefined || BigInt(value) >= BigInt(spec.min))
-                && (spec.max === undefined || BigInt(value) <= BigInt(spec.max));
-        case "boolean":
-            return typeof value === "boolean";
-        case "enum":
-            return typeof value === "string" && spec.values.includes(value) && value !== spec.sentinel;
-        case "array":
-            return Array.isArray(value)
-                && withinCount(value.length, spec.minItems, spec.maxItems)
-                && value.every((v) => defaultMatchesField(spec.items, v));
-        case "object":
-            return false;
-    }
+/** Whether `value` is, or holds, an object's value: no default is one. */
+function holdsObject(field: FieldSpec, value: unknown): boolean {
+    return field.type === "object"
+        || (field.type === "array" && Array.isArray(value) && value.some((item) => holdsObject(field.items, item)));
 }
 
 /** Parse+validate ONE field spec (the same rules `parseClauseSpec` applies to a
  *  clause's content `fields`). Exported so other surfaces can parse field specs
  *  that live outside a clause's content — e.g. the frontend's
  *  `block.checkout.compositionFields` (a composition's input fields, filled at checkout). Pushes `SpecParseError`s on `errors`
- *  and returns null on any malformed field. */
+ *  and returns null on any malformed field. A `default` is
+ *  judged as the content it fills (`standsAlone`): `defaultOf` gives a
+ *  sibling's default by name, for a field whose format a sibling names. */
 /** Max field-spec nesting depth. A real clause field nests a handful deep
  *  (object → array → object); this ceiling exists only to turn an adversarial
  *  permissionlessly-registered spec (thousands-deep `object.fields` / `array.items`)
@@ -340,7 +252,7 @@ function defaultMatchesField(spec: FieldSpec, value: unknown): boolean {
  *  that could crash a consuming agent or clause surface. */
 const MAX_FIELD_DEPTH = 16;
 
-export function parseFieldSpec(raw: unknown, path: string, errors: SpecParseError[], depth = 0): FieldSpec | null {
+export function parseFieldSpec(raw: unknown, path: string, errors: SpecParseError[], depth = 0, defaultOf: (name: string) => string | undefined = () => undefined): FieldSpec | null {
     if (depth > MAX_FIELD_DEPTH) {
         errors.push({ path, message: `field nesting exceeds the maximum depth of ${MAX_FIELD_DEPTH}` });
         return null;
@@ -349,7 +261,7 @@ export function parseFieldSpec(raw: unknown, path: string, errors: SpecParseErro
     if (spec === null) return null;
     const rawDefault = (raw as Record<string, unknown>).default;
     if (rawDefault !== undefined) {
-        if (!defaultMatchesField(spec, rawDefault)) {
+        if (holdsObject(spec, rawDefault) || !standsAlone(spec, rawDefault, defaultOf)) {
             errors.push({ path: `${path}.default`, message: "default must match the field's type/constraints (objects can't carry defaults; enum defaults can't be the sentinel)" });
             return null;
         }
@@ -712,24 +624,13 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
  *  was malformed. */
 export function parseEachFieldSpec(raw: readonly unknown[], path: string, errors: SpecParseError[], depth = 0): FieldSpec[] {
     const fields: FieldSpec[] = [];
+    // Read before any field is parsed: a field may name a sibling declared after it.
+    const defaults = siblingDefaults(raw.filter(isPlainRecord) as unknown as FieldSpec[]);
     for (let i = 0; i < raw.length; i++) {
-        const child = parseFieldSpec(raw[i], `${path}[${i}]`, errors, depth);
+        const child = parseFieldSpec(raw[i], `${path}[${i}]`, errors, depth, (name) => defaults?.get(name));
         if (child !== null) fields.push(child);
     }
     return fields;
-}
-
-/** Does `value` hold a UTF-16 surrogate that is not half of a pair? */
-export function hasLoneSurrogate(value: string): boolean {
-    for (let i = 0; i < value.length; i++) {
-        const code = value.charCodeAt(i);
-        if (code < 0xd800 || code > 0xdfff) continue;
-        if (code >= 0xdc00) return true;
-        const next = value.charCodeAt(i + 1);
-        if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
-        i++;
-    }
-    return false;
 }
 
 /**

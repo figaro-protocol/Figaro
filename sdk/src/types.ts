@@ -326,3 +326,16 @@ export interface ResolutionBreakdown {
     /** Net transfer from buyer to seller. */
     netTransfer: bigint;
 }
+
+/** Does `value` hold a UTF-16 surrogate that is not half of a pair? */
+export function hasLoneSurrogate(value: string): boolean {
+    for (let i = 0; i < value.length; i++) {
+        const code = value.charCodeAt(i);
+        if (code < 0xd800 || code > 0xdfff) continue;
+        if (code >= 0xdc00) return true;
+        const next = value.charCodeAt(i + 1);
+        if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+        i++;
+    }
+    return false;
+}

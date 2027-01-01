@@ -13,7 +13,7 @@
 
 import { parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { ABSENT, readNetwork, type NetworkRead } from "./networkRead";
-import { PROOF_GATEWAY_ABI, UPGRADE_STORAGE_KEYS, contractRefusal } from "@figaro-protocol/sdk";
+import { PROOF_GATEWAY_ABI, UPGRADE_STORAGE_KEYS, contractRefusal, readStorageWord } from "@figaro-protocol/sdk";
 
 /** The part of a viem public client these reads use. */
 export type CodeReader = Pick<PublicClient, "getCode" | "readContract" | "request">;
@@ -45,16 +45,14 @@ const EIP712_DOMAIN_ABI = parseAbi([
 ]);
 const GETTER_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** Read the runtime code at `address` and the three ERC-1967 locations. */
+/** Read the runtime code at `address` and the three ERC-1967 locations, the
+ *  three at one block. */
 export async function readDeployedCode(client: CodeReader, address: Address): Promise<DeployedCode> {
-    const word = async (location: Hex): Promise<Hex> => {
-        const value: unknown = await client.request({ method: "eth_getStorageAt", params: [address, location, "latest"] } as never);
-        if (typeof value !== "string" || !/^0x[0-9a-fA-F]{1,64}$/.test(value)) throw new Error(`no word at ${location}`);
-        return value as Hex;
-    };
     const [code, proxy] = await Promise.all([
         readNetwork("contracts:code", async () => (await client.getCode({ address })) ?? "0x"),
         readNetwork("contracts:proxy", async () => {
+            const block = await client.request({ method: "eth_blockNumber" });
+            const word = (location: Hex) => readStorageWord(client, address, location, block);
             const [implementation, admin, beacon] = await Promise.all([
                 word(UPGRADE_STORAGE_KEYS["eip1967-implementation"]),
                 word(UPGRADE_STORAGE_KEYS["eip1967-admin"]),

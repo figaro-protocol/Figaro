@@ -9,24 +9,23 @@
  *
  * The amounts locked are the Core's own: twice the payment for the buyer and
  * twice the running total for the seller (`calculateBonds`). The amounts
- * returned are the payouts each `OrderResolved` event carries, split by the
- * bond the order locked: what comes back up to the bond is the refund, and
- * the rest is the payment received. An order whose observed payout differs
+ * returned are the payouts at resolution, split by the bond the order locked:
+ * what comes back up to the bond is the refund, and the rest is the payment
+ * received. An order whose observed payout differs
  * from what the Core's arithmetic gives (`calculateResolution`) is listed in
- * `payoutMismatches`, never corrected. An order of a resolved process whose
- * `OrderResolved` event was not read is listed in `unread`, and no payout
- * stands in for it.
+ * `payoutMismatches`, never corrected. Every order of a resolved process is
+ * resolved and paid: where its `OrderResolved` event was not read, the
+ * payouts are the Core's arithmetic, and the missing event is listed in
+ * `unread`, since the read of the logs was incomplete. Each side of each order
+ * is read by `sidePosition` (`position.ts`), which the financial statements sum too.
  *
  * Amounts in different tokens are never summed: each token has its own row.
  */
 
 import type { Address, Hex } from "../types.js";
-import { OrderState, isOrderOpen } from "../types.js";
 import type { ResolutionGraph } from "./graphs.js";
+import { missingResolution, sidePosition, type LedgerSide } from "./position.js";
 import type { ReadScope, Unread } from "./scope.js";
-
-/** The side of an order a wallet holds. */
-export type LedgerSide = "buyer" | "seller";
 
 /** One side of one order, as the wallet holds it. */
 export interface LedgerOrder {
@@ -77,6 +76,7 @@ export interface WalletLedger {
     orders: LedgerOrder[];
     /** Order hashes whose observed payout differs from the Core's arithmetic. */
     payoutMismatches: Hex[];
+    /** The events the read of the logs lacks; no figure changes for them. */
     unread: Unread[];
 }
 
@@ -109,44 +109,26 @@ export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: Rea
                 row = { token: chain.token, buyer: emptyTotals(), seller: emptyTotals() };
                 byToken.set(tokenKey, row);
             }
-            const resolved = entry.state === OrderState.Resolved;
-            const open = isOrderOpen({ state: entry.state, processResolved: chain.resolved });
-            if (!resolved && chain.resolved) {
-                unread.push({
-                    part: "the payout of an order of a resolved process",
-                    orderHash: entry.orderHash,
-                    reason: "its OrderResolved event is not in the logs read",
-                });
-            }
+            const order = { ...entry, processResolved: chain.resolved };
+            const missing = missingResolution(order);
+            if (missing) unread.push(missing);
             for (const side of sides) {
-                const locked = side === "buyer" ? entry.locked.buyerBond : entry.locked.sellerBond;
-                const corePayout = side === "buyer" ? entry.atResolution.buyerPayout : entry.atResolution.sellerPayout;
-                const observed = resolved ? (side === "buyer" ? entry.buyerPayout : entry.sellerPayout) : null;
+                const held = sidePosition(order, side);
                 orders.push({
                     processId: chain.processId,
                     orderHash: entry.orderHash,
                     token: chain.token,
                     side,
-                    locked,
-                    open,
-                    observedPayout: observed,
-                    corePayout,
+                    locked: held.locked,
+                    open: held.open,
+                    observedPayout: held.observedPayout,
+                    corePayout: held.corePayout,
                 });
                 const totals = row[side];
-                totals.locked += locked;
-                if (observed === null) {
-                    // Open, or closed with no payout read: the bond counts as
-                    // still locked only while the order is open.
-                    if (open) totals.stillLocked += locked;
-                    continue;
-                }
-                if (observed !== corePayout && !payoutMismatches.includes(entry.orderHash)) {
+                for (const sum of Object.keys(totals) as (keyof LedgerTotals)[]) totals[sum] += held[sum];
+                if (held.mismatched && !payoutMismatches.includes(entry.orderHash)) {
                     payoutMismatches.push(entry.orderHash);
                 }
-                const refunded = observed < locked ? observed : locked;
-                totals.refunded += refunded;
-                if (side === "buyer") totals.paid += locked - refunded;
-                else totals.received += observed - refunded;
             }
         }
     }

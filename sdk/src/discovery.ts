@@ -29,7 +29,7 @@
 import { hexEqual, type ChainPosition, compareChainOrder, isPlainRecord } from "./types.js";
 import { type PublicClient, type Log } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./registries/abis.js";
-import { decodeLogs, fetchLogsChunked } from "./events.js";
+import { decodeLogs, fetchLogsChunked, resolveToBlock } from "./events.js";
 import type {
     Hex,
     Address,
@@ -215,6 +215,8 @@ export interface DiscoveryEvents {
  *
  * `chunkSize` overrides `DEFAULT_LOG_CHUNK_SIZE` for providers with a
  * different (or no) block-range cap — see `fetchLogsChunked` (events.ts).
+ * `toBlock: "latest"` is resolved once, so both registries are read over one
+ * range.
  */
 export async function fetchDiscoveryEvents(
     client: PublicClient,
@@ -223,12 +225,13 @@ export async function fetchDiscoveryEvents(
     toBlock: bigint | "latest" = "latest",
     chunkSize?: bigint,
 ): Promise<DiscoveryEvents> {
+    const range = { fromBlock, toBlock: await resolveToBlock(client, toBlock), chunkSize };
     const [keyLogs, seller] = await Promise.all([
         addresses.keyRegistry
-            ? fetchLogsChunked(client, { address: addresses.keyRegistry, fromBlock, toBlock, chunkSize })
+            ? fetchLogsChunked(client, { address: addresses.keyRegistry, ...range })
             : Promise.resolve([] as Log[]),
         addresses.membersRegistry
-            ? fetchLogsChunked(client, { address: addresses.membersRegistry, fromBlock, toBlock, chunkSize }).then(parseMembersRegistryLogs)
+            ? fetchLogsChunked(client, { address: addresses.membersRegistry, ...range }).then(parseMembersRegistryLogs)
             : Promise.resolve({ registered: [], withdrawn: [] } as MembersRegistryEvents),
     ]);
     const clause = parseClauseRegistryLogs(keyLogs);

@@ -278,7 +278,7 @@ describe("a blinding value that comes from the design is never kept and never si
         ["registered agreement", design], ["process design clause data", processDesignClauseDesign], ["design's own entry", entryDesign],
     ];
     const signedWith = (hydrated: typeof design, blinding: Hex) => {
-        const built = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
+        const built = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides }, SPECS);
         const agreement: Agreement = {
             ...built,
             clauses: built.clauses.map((c) => c.clause.toLowerCase() === PRIVATE_KEY.toLowerCase() ? { ...c, data: { ...c.data, blinding } } : c),
@@ -291,7 +291,7 @@ describe("a blinding value that comes from the design is never kept and never si
     it.each(PUBLISHERS)(
         "the buyer's fill draws its own value over the one the %s carries",
         (_where, hydrated) => {
-            const instantiated = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
+            const instantiated = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides }, SPECS);
             expect(clauseOf(instantiated, PRIVATE_KEY).data?.blinding).toBe(DESIGNED);
             const filled = withAgreementBlinding(instantiated, SPECS);
             const drawn = clauseOf(filled, PRIVATE_KEY).data?.blinding;
@@ -303,7 +303,7 @@ describe("a blinding value that comes from the design is never kept and never si
     it("the buyer's fill draws over a value the buyer's own data carries too, and never repeats one", () => {
         const held = `0x${"34".repeat(32)}`;
         const own = { ...overrides, [PRIVATE_KEY]: { grade: "c", blinding: held } };
-        const instantiated = instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides: own });
+        const instantiated = instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides: own }, SPECS);
         const one = clauseOf(withAgreementBlinding(instantiated, SPECS), PRIVATE_KEY).data?.blinding;
         const two = clauseOf(withAgreementBlinding(instantiated, SPECS), PRIVATE_KEY).data?.blinding;
         expect(isBlindingValue(one)).toBe(true);
@@ -312,7 +312,7 @@ describe("a blinding value that comes from the design is never kept and never si
     });
 
     it("the buyer's fill leaves a withheld clause as it is: its fingerprint and no content", () => {
-        const drawn = withAgreementBlinding(instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides }), SPECS);
+        const drawn = withAgreementBlinding(instantiateRootAgreement(design, { buyer: BUYER.address, seller: SELLER.address, overrides }, SPECS), SPECS);
         const withheld = publicForm(drawn, SPECS);
         expect(Object.keys(clauseOf(withheld, PRIVATE_KEY))).not.toContain("data");
         expect(withAgreementBlinding(withheld, SPECS)).toStrictEqual(withheld);
@@ -373,7 +373,7 @@ describe("a blinding value that comes from the design is never kept and never si
                 { id: "agreement-1", clauses: { [PRIVATE_KEY]: null as never }, follows: ["agreement-0"] },
             ],
         });
-        const agreement = instantiateRootAgreement(holed, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } });
+        const agreement = instantiateRootAgreement(holed, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } }, SPECS);
         const checkoutHash = computeCheckoutHash(agreement);
         expect(validateCommitmentAgreement(agreement, checkoutHash, SPECS, commitmentOver(checkoutHash), holed).issues).toEqual([]);
     });
@@ -385,7 +385,7 @@ describe("a blinding value that comes from the design is never kept and never si
                 { id: "agreement-1", clauses: { [word(0xee)]: {}, [PRIVATE_KEY]: { blinding: DESIGNED } }, follows: ["agreement-0"] },
             ],
         });
-        const agreement = instantiateRootAgreement(elsewhere, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } });
+        const agreement = instantiateRootAgreement(elsewhere, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } }, SPECS);
         const checkoutHash = computeCheckoutHash(agreement);
         expect(validateCommitmentAgreement(agreement, checkoutHash, SPECS, commitmentOver(checkoutHash), elsewhere).issues)
             .toEqual([expect.objectContaining({ clause: PRIVATE_KEY.toLowerCase(), path: "blinding" })]);

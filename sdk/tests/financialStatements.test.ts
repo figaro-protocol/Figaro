@@ -72,10 +72,29 @@ describe("projectFinancialStatements: the process scope is the process's own led
 });
 
 describe("projectFinancialStatements: a resolved process whose order's own event was not read", () => {
-    it("holds no bond and states what resolution paid, as for an order read resolved", () => {
-        const unread = processA(OrderState.Active).map((o) => ({ ...o, processResolved: true }));
-        expect(projectFinancialStatements(unread, PROCESS_SCOPE)).toEqual(projectFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE));
-        expect(row(projectFinancialStatements(unread, PROCESS_SCOPE), TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
+    const orders = processA(OrderState.Active).map((o) => ({ ...o, processResolved: true }));
+
+    it("holds no bond and states what resolution paid, as for an order read resolved, in every scope", () => {
+        const all = projectAllFinancialStatements(orders, PROCESS_SCOPE.processId);
+        const read = projectAllFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE.processId);
+        // The figures are the same; the one difference is the event that was not read, named beside them.
+        expect(all.map((s) => ({ ...s, unread: [] }))).toEqual(read);
+        expect(all.map((s) => s.unread.map((u) => u.orderHash))).toEqual([["0xa1"], ["0xa2"], ["0xa1", "0xa2"]]);
+        expect(row(all[0], TOKEN, "Payments received (ΣP resolved)")).toBe(100n);
+        expect(row(all[2], TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
+    });
+
+    it("lists nothing unread for an open order or for one read resolved", () => {
+        for (const state of [OrderState.Active, OrderState.Resolved]) {
+            expect(projectFinancialStatements(processA(state), PROCESS_SCOPE).unread).toEqual([]);
+        }
+    });
+
+    it("states an observed payout that differs from the Core's arithmetic, and lists the order", () => {
+        const odd = processA(OrderState.Resolved).map((o) => (o.orderHash === "0xa2" ? { ...o, sellerPayout: 640n } : o));
+        const [first, second, whole] = projectAllFinancialStatements(odd, PROCESS_SCOPE.processId);
+        expect(row(second, TOKEN, "Payments received (ΣP resolved)")).toBe(140n);
+        expect([first, second, whole].map((s) => s.payoutMismatches)).toEqual([[], ["0xa2"], ["0xa2"]]);
     });
 });
 

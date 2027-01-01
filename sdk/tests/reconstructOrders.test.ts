@@ -75,6 +75,7 @@ const OPTS = {
     nodes: (p: { nodeId: string }) => (p.nodeId === "merchant" ? { seller: SELLER_A, payment: 100n } : { seller: SELLER_B, payment: 40n }),
     salt: () => 1n,
     deadline: DEADLINE,
+    specs: SPECS,
 };
 
 describe("reconstructOrdersFromProcessDesign — realization", () => {
@@ -89,7 +90,6 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         const seen: string[] = [];
         const orders = await reconstructOrdersFromProcessDesign(processDesign, {
             ...OPTS,
-            specs: SPECS,
             onOrder: (o) => {
                 seen.push(o.nodeId);
             },
@@ -122,22 +122,17 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
     });
 
     it("every realized order carries the process design's own hash as agreement.provenance, under its signed root", async () => {
-        for (const specs of [SPECS, undefined]) {
-            const orders = await reconstructOrdersFromProcessDesign(processDesign, {
-                ...OPTS,
-                specs,
+        const orders = await reconstructOrdersFromProcessDesign(processDesign, OPTS);
+        for (const order of orders) {
+            const entry = processDesign.processDesign.agreements.find((a) => a.id === order.nodeId)!;
+            expect(order.agreement.provenance).toEqual({
+                agreementHash: entry.agreementHash,
+                processDesignHash: processDesignHashOf(processDesign.processDesign),
             });
-            for (const order of orders) {
-                const entry = processDesign.processDesign.agreements.find((a) => a.id === order.nodeId)!;
-                expect(order.agreement.provenance).toEqual({
-                    agreementHash: entry.agreementHash,
-                    processDesignHash: processDesignHashOf(processDesign.processDesign),
-                });
-                expect(order.checkoutHash).toBe(computeCheckoutHash(order.agreement));
-                expect(order.commitment.checkoutHash).toBe(order.checkoutHash);
-                const { leaf, proof } = buildProvenanceInclusionProof(order.agreement);
-                expect(verifyInclusionProof(order.checkoutHash, leaf, proof)).toBe(true);
-            }
+            expect(order.checkoutHash).toBe(computeCheckoutHash(order.agreement));
+            expect(order.commitment.checkoutHash).toBe(order.checkoutHash);
+            const { leaf, proof } = buildProvenanceInclusionProof(order.agreement);
+            expect(verifyInclusionProof(order.checkoutHash, leaf, proof)).toBe(true);
         }
     });
 
@@ -152,19 +147,18 @@ describe("reconstructOrdersFromProcessDesign — the edges of each check", () =>
     const COMMERCE = keyOf("figaro-commerce");
     const line = (itemId: string) => ({ itemId, name: `the ${itemId}`, quantity: 1, unitPrice: "100" });
 
-    it("with the specs, a node's override of a field replaces the value the design's clause carries", async () => {
+    it("a node's override of a field replaces the value the design's clause carries", async () => {
         const designed = hydrateAuthored({
             agreements: [{ id: "merchant", clauses: { [COMMERCE]: { lineItems: [line("designed")] } }, follows: [] }],
         });
         const [order] = await reconstructOrdersFromProcessDesign(designed, {
             ...OPTS,
-            specs: SPECS,
             nodes: () => ({ seller: SELLER_A, payment: 100n, overrides: { [COMMERCE]: { lineItems: [line("chosen")] } } }),
         });
         expect(order!.agreement.clauses.map((c) => c.data)).toEqual([{ lineItems: [line("chosen")] }]);
     });
 
-    it("without the specs, the agreement names the buyer and the node's seller, and the override is merged over the clause", async () => {
+    it("the agreement names the buyer and the node's seller, and the override is merged over the clause", async () => {
         const designed = hydrateAuthored({
             agreements: [{ id: "merchant", clauses: { [COMMERCE]: { lineItems: [line("designed")], kept: true } }, follows: [] }],
         });

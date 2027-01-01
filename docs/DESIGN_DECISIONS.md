@@ -1164,9 +1164,9 @@ the seed derives every sibling's `b`. A zero seed makes no tree.
 any optional field among them; an object- or array-valued field goes out
 whole; a counter-signer whose tooling predates the tree
 refuses, or is refused by, a private clause's entry built after it, since the
-two hash it differently; a reader that rebuilds orders without specs
-(`reconstructOrdersFromProcessDesign` with no `specs`) cannot tell a private
-set and rebuilds no field tree.
+two hash it differently; a reader that rebuilds orders
+(`reconstructOrdersFromProcessDesign`) without the spec of a private clause
+cannot tell its set is private and rebuilds no field tree.
 
 *Tests*: `sdk/tests/privateFieldTree.test.ts` (the SDK against the frozen
 vectors that `sdk/tests/fieldTreeReference.ts`, a second implementation,
@@ -1338,7 +1338,7 @@ encoding, and an undeclared stage falls back to `fields`).
 **Pattern**: A string field that declares `formatFromField` takes its format
 from the named sibling's committed value, then from that sibling's default,
 then from its own static `format` (`resolveInputFormat`,
-`sdk/src/clauses/spec.ts`). The grain cap applies only when the
+`sdk/src/clauses/fieldValue.ts`). The grain cap applies only when the
 resolved format is one of the four standards whose grain the validator reads
 (`sdk/src/clauses/grain.ts`): `geohash` (6
 characters for a public value, 12 for a private one), `h3` (resolution 8 and
@@ -1665,7 +1665,7 @@ holds any other character is outside the portable core, so the spec does not
 parse: `portablePatternSize` refuses it before it reads a construct
 (`isPortablePattern`, `sdk/src/clauses/safeRegex.ts`). A value outside printable
 ASCII in a field that declares a pattern is refused with the reason "string
-does not match pattern" (`validateString`, `sdk/src/clauses/validate.ts`), and
+does not match pattern" (`validateString`, `sdk/src/clauses/fieldValue.ts`), and
 `safeRegexTest` answers false on it. A field with no pattern takes any text, in
 any script, bounded by its `maxLength`, which the published format counts in
 UTF-16 code units. The published definition states the rule in the `pattern` description
@@ -1713,7 +1713,7 @@ with no pattern.
 1. An `integer` field's value is a JSON number inside ±(2^53 − 1), however the
    text writes it. Past that range the value is refused with "value … is
    outside the safe integer range" (`validateInteger`,
-   `sdk/src/clauses/validate.ts`, by `Number.isSafeInteger`). Every integer
+   `sdk/src/clauses/fieldValue.ts`, by `Number.isSafeInteger`). Every integer
    a spec itself declares (its `version`, a bound, a length, an item count) is
    inside the same range, or the spec does not parse. A larger number is a
    `bigint` field's, written as a decimal string inside the uint256 word.
@@ -2516,6 +2516,20 @@ designer the bundle has the designer's 60% to the DAO, the DAO's 30% to the
 DAO and the founder's 10% to the founder. When the DAO's transfer would fail,
 or the chain states no DAO or no founder, nothing is sent.
 
+Both paths judge a recipient by one trial: a simulated transfer of its share
+from the account that pays it, the sender's own on the direct path and the
+operator's on the batch path, with a gas limit of 300,000. The limit is the
+trial transaction's, so the 21,000 that every transaction costs is inside it
+and about 279,000 is left for the recipient's account and for whatever its code
+does on receipt. A recipient that reverts or needs more than that refuses its
+share. A trial the node could not run is an error, never a refusal. The limit
+keeps one recipient's code from taking the gas of the transaction that commits
+the order. The figure stands once in each language:
+`ORDER_FEE_RECIPIENT_GAS` (`sdk/src/orderFee.ts`) and `RECIPIENT_GAS`
+(`prover/sequencer/src/payment.rs`). On the direct path Multicall3 makes the
+transfers, so the bundle is then simulated whole as well, and a recipient that
+refuses Multicall3's transfer alone refuses there.
+
 On the batch path the party that sends a commit pays the relay's operator, in
 the transaction that lands its batch: the fee above, and the order's share of
 the batch's gas. It grants the operator's address an allowance in ETH, a
@@ -2658,8 +2672,8 @@ operator is a party of the order, which asks for no allowance. The operator pays
 for it.
 
 **Tests**: `sdk/tests/orderFee.test.ts` (the fee, the shares, the bundle,
-`planOrderFee`, `commitWithOrderFee`, the founder's table against the
-expectations files); `sdk/tests/autonomous.test.ts` (an agent's commit goes
+`planOrderFee`, the recipient's trial and its figure against the relay's,
+`commitWithOrderFee`, the founder's table against the expectations files); `sdk/tests/autonomous.test.ts` (an agent's commit goes
 with the fee); `sdk/tests/signerGateOrderFee.test.ts` (what the policy signer
 signs of a bundle); `frontend/tests/lib/orderFeeSend.test.tsx`
 (both commit sites: the shares, the order of the calls, the same fee without

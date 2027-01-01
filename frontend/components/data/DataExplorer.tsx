@@ -913,12 +913,7 @@ function WalletLedgerPanel({ corpus, wallet }: { corpus: GraphCorpus; wallet: `0
     const ledger = useMemo(() => (scope ? walletLedger(corpus.resolution, wallet, scope) : null), [corpus, wallet, scope]);
     const statements = useMemo(() => {
         if (!ledger) return null;
-        // An order of a resolved process whose payout was not read stands in
-        // neither figure: it is listed as unread instead.
-        const unread = new Set(ledger.unread.flatMap((u) => (u.orderHash ? [u.orderHash.toLowerCase()] : [])));
-        const orders = [...corpus.process.processes.values()]
-            .flatMap((p) => commitOrder(p))
-            .filter((o) => !unread.has(o.orderHash.toLowerCase()));
+        const orders = [...corpus.process.processes.values()].flatMap((p) => commitOrder(p));
         return statementsDocument(projectFinancialStatements(orders, { kind: "wallet", wallet }));
     }, [corpus, wallet, ledger]);
 

@@ -763,16 +763,19 @@ describe("DataExplorer — the wallet's amounts carry the scope they were read i
         expect(screen.queryByTestId("document-financial-statements-wallet")).toBeNull();
     });
 
-    it("lists an order whose payout was not read, and counts it in no figure", () => {
+    it("counts an order of a resolved process as paid where its own event was not read, and says the event is missing", () => {
         searchParams = `view=wallet&wallet=${BUYER}`;
         corpusMock.mockReturnValue({ status: "present", value: walletCorpus(SCOPE, false) });
         render(<DataExplorer />);
         const panel = screen.getByTestId("wallet-ledger");
         expect(within(panel).getByTestId("wallet-ledger-unread").textContent).toContain(O2);
         const buyer = within(panel).getByTestId(`wallet-ledger-buyer-${TOKEN}`).textContent!;
-        expect(buyer).toContain("paid 100 (base units");
+        expect(buyer).toContain("paid 150 (base units");
+        expect(buyer).toContain("refunded 150 (base units");
         expect(buyer).toContain("still locked 0 (base units");
         const statement = within(panel).getByTestId("document-financial-statements-wallet").textContent!;
-        expect(statement).not.toContain(O2);
+        // The statement states the same figures, and its note names the order whose event is missing.
+        expect(statement).toContain("Payments paid (ΣP resolved)150");
+        expect(statement).toContain(`the logs read do not hold the OrderResolved event of every order of a resolved process (${O2})`);
     });
 });
