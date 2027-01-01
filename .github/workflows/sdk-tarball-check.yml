@@ -58,24 +58,18 @@ jobs:
             - name: Install dependencies
               run: npm ci --workspace sdk
 
-            # The npm release sdk-release.yml packs with: both read the line
-            # of tool-versions at the tag.
-            - name: Install the npm release the publish runs on
-              run: |
-                  set -euo pipefail
-                  version=$(bash scripts/tool-version.sh npm)
-                  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tool-versions names npm '$version', not a fixed release"; exit 1; }
-                  npm install -g "npm@$version"
+            # The npm release and the bill of materials sdk-release.yml packs
+            # with: both call this action at the tag.
+            - name: Pinned npm and bill of materials
+              uses: ./.github/actions/sdk-pack-tools
 
-            # The steps of sdk-release.yml that shape the tarball: the bill of
-            # materials, then `npm pack` (which runs `prepare`, and so builds
-            # dist/ from nothing).
+            # Then `npm pack`, which runs `prepare`, and so builds dist/ from
+            # nothing.
             - name: Pack the SDK at the tag
               env:
                   VERSION: ${{ steps.v.outputs.version }}
               run: |
                   set -euo pipefail
-                  npm sbom --workspace sdk --omit dev --sbom-format cyclonedx > sdk/sbom.cdx.json
                   mkdir -p "$RUNNER_TEMP/rebuilt" "$RUNNER_TEMP/registry"
                   (cd sdk && npm pack --pack-destination "$RUNNER_TEMP/rebuilt")
                   ls -l "$RUNNER_TEMP/rebuilt"
