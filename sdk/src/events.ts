@@ -144,7 +144,8 @@ export function tagAttestationUniverses(directLogs: Log[], batchLogs: Log[]): Un
  * watches only the coordinator under-reports everything that scaled).
  * Returned in (blockNumber, logIndex) order across both streams. Its sibling
  * `fetchCoreEvents` folds the same two paths for the order and process
- * events, which the verifier emits under the Core's own shapes.
+ * events, which the verifier emits under the Core's own shapes. `toBlock:
+ * "latest"` is resolved once, so both streams are read over one range.
  */
 export async function fetchAttestationRecords(
     client: PublicClient,
@@ -153,7 +154,7 @@ export async function fetchAttestationRecords(
     toBlock: bigint | "latest" = "latest",
     chunkSize?: bigint,
 ): Promise<UniverseAttestationEvent[]> {
-    const range = { fromBlock, toBlock, chunkSize };
+    const range = { fromBlock, toBlock: await resolveToBlock(client, toBlock), chunkSize };
     const directLogs = await fetchOptionalLogs(client, addresses.attestationCoordinator, range);
     const batchLogs = await fetchBatchLogs(client, addresses, range);
     return tagAttestationUniverses(directLogs, batchLogs);
@@ -306,6 +307,16 @@ export function logReadRetry(err: unknown): { kind: LogReadRetryKind; attempts: 
 }
 
 /**
+ * The last block of a read: `toBlock` itself, or the chain's latest block,
+ * asked now, for `"latest"`. A fetcher that reads several contracts asks it
+ * once and reads them all up to that block, so a block mined between two of
+ * its reads is in none of them.
+ */
+export async function resolveToBlock(client: Pick<PublicClient, "getBlockNumber">, toBlock: bigint | "latest"): Promise<bigint> {
+    return toBlock === "latest" ? client.getBlockNumber() : toBlock;
+}
+
+/**
  * `client.getLogs` in sequential sub-ranges of at most `chunkSize` blocks,
  * concatenated in block order.
  *
@@ -354,7 +365,7 @@ export async function fetchLogsChunked(
     if (!Number.isInteger(asks.count) || asks.count < 1) throw new Error("fetchLogsChunked: asks.count must be a whole number of at least 1");
     if (asks.keep !== "first-non-empty" && asks.keep !== "fullest") throw new Error("fetchLogsChunked: asks.keep must be \"first-non-empty\" or \"fullest\"");
 
-    const resolvedToBlock = params.toBlock === "latest" ? await client.getBlockNumber() : params.toBlock;
+    const resolvedToBlock = await resolveToBlock(client, params.toBlock);
 
     const wanted = params.address.toLowerCase();
     const retryAttempts = new Map<LogReadRetryKind, number>();
@@ -431,8 +442,7 @@ export async function fetchCoreEvents(
     toBlock: bigint | "latest" = "latest",
     chunkSize?: bigint,
 ) {
-    const resolvedToBlock = toBlock === "latest" ? await client.getBlockNumber() : toBlock;
-    const range = { fromBlock, toBlock: resolvedToBlock, chunkSize };
+    const range = { fromBlock, toBlock: await resolveToBlock(client, toBlock), chunkSize };
     const coreLogs = await fetchOptionalLogs(client, addresses.core, range);
     const batchLogs = await fetchBatchLogs(client, addresses, range);
     const logs = [...coreLogs, ...batchLogs].sort(compareChainOrder);
@@ -486,8 +496,7 @@ export async function fetchProcessesResolved(
     const states = await Promise.all(processIds.map((processId) => readCoreProcess(client, addresses.core, processId)));
     const onCore = states.map(([rootBuyer]) => BigInt(rootBuyer) !== 0n);
 
-    const resolvedToBlock = toBlock === "latest" ? await client.getBlockNumber() : toBlock;
-    const range = { fromBlock, toBlock: resolvedToBlock, chunkSize };
+    const range = { fromBlock, toBlock: await resolveToBlock(client, toBlock), chunkSize };
     const resolvedBlocks = (logs: Log[]): Map<string, number> => {
         const out = new Map<string, number>();
         for (const e of parseProcessResolvedLogs(logs)) out.set(e.processId.toLowerCase(), e.blockNumber);
