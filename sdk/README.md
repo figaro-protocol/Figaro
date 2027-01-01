@@ -1557,11 +1557,10 @@ wrong:
   wall-clock drift between a signer's machine and the chain expires offers
   that both parties signed in good faith.
 
-#### The relay wire: three routes, a published format
+#### The relay wire: a published format
 
 What `SequencerClient` speaks, so you can read a relay's answer (or a curl of
-it) without guessing, or check a relay of your own. Three routes: one submits,
-two read the relay itself. The format is published as a JSON Schema,
+it) without guessing, or check a relay of your own. The format is published as a JSON Schema,
 `src/agent/relay-wire.schema.json` (shipped in the package under `src/`), at
 version `RELAY_WIRE_FORMAT_VERSION` (1). A relay serves its version on
 `/status`, and `status()` refuses another (`parseSequencerStatus`). Fields are

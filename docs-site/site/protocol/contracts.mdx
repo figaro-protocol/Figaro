@@ -235,7 +235,7 @@ The constructor takes `(verifier, programVKey)`; the verifier reads no registry.
 
 ### The two paths share no state
 
-A process lives on one path for good: a batch-path signature names `FigaroBatchVerifier` as its EIP-712 `verifyingContract`, and `core.orderStatus` stays `0` for a batched order. Why, what a reader does about it, and how a relay lands a batch are on [Scaling](/protocol/scaling/); the relay's wire format is in the SDK manual's [relay wire section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-relay-wire-three-routes-a-published-format), and `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks it.
+A process lives on one path for good: a batch-path signature names `FigaroBatchVerifier` as its EIP-712 `verifyingContract`, and `core.orderStatus` stays `0` for a batched order. Why, what a reader does about it, and how a relay lands a batch are on [Scaling](/protocol/scaling/); the relay's wire format is in the SDK manual's [relay wire section](https://github.com/figaro-protocol/Figaro/blob/main/sdk/README.md#the-relay-wire-a-published-format), and `SequencerClient` (`@figaro-protocol/sdk/agent`) speaks it.
 
 | Question | Direct — `FigaroCore` | Batch — `FigaroBatchVerifier` |
 |---|---|---|
