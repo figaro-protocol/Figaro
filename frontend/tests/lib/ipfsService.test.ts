@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
-import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMENT_BYTES, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
+import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
+import { MAX_IPFS_DOCUMENT_BYTES } from "@figaro-protocol/sdk";
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
 import { clearUserEndpoints, setUserEndpoints } from "../support/browserState";
@@ -346,10 +347,10 @@ describe("ipfsService", () => {
     });
 
     describe("resolveContentUri (the canonical resolver)", () => {
-        it("resolves ipfs://, /ipfs/, and http(s):// the same as the service method", () => {
+        it("resolves ipfs://, /ipfs/ and https://, and refuses http://, which the site's content security policy blocks", () => {
             expect(resolveContentUri("ipfs://QmXyz12311111111111111111111111111111111111111/logo.png")).toBe(`${GATEWAY}/ipfs/QmXyz12311111111111111111111111111111111111111/logo.png`);
             expect(resolveContentUri("/ipfs/bafy123")).toBe(`${GATEWAY}/ipfs/bafy123`);
-            expect(resolveContentUri("http://example.com/logo.png")).toBe("http://example.com/logo.png");
+            expect(resolveContentUri("http://example.com/logo.png")).toBeNull();
             expect(resolveContentUri("https://cdn.example.com/logo.png")).toBe("https://cdn.example.com/logo.png");
         });
 

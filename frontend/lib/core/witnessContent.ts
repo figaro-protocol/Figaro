@@ -92,13 +92,14 @@
  * empty lookup reads as absence, exactly like a withheld or never-published
  * payload.
  */
-import { bytesToHex, hexToBytes, keccak256, type Hex } from "viem";
+import { hexToBytes, keccak256, type Hex } from "viem";
 import {
     PROVENANCE_LEAF_KEY,
     anchorAttestationContent,
     computeCheckoutHash,
     computeOrderHash,
     decodeProvenanceContent,
+    fetchIpfsBytes,
     hashClauseData,
     publicForm,
     type Agreement,
@@ -109,11 +110,11 @@ import {
 } from "@figaro-protocol/sdk";
 import { decodeContentFromSpec, isStageNumber, parsePresentation } from "@figaro-protocol/sdk/clauses";
 import { isCanonicalPublicKey, isSealingKeyPair } from "@figaro-protocol/sdk/handoff";
-import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
+import { readAttestationContent, witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import {
     DEFAULT_IPFS_SERVICE,
-    fetchCappedBinary,
-    resolveContentUri,
+    activeIpfsGatewayUrls,
+    documentReadOptions,
     type CappedFetchOptions,
     type IpfsService,
 } from "@/lib/shared/ipfsService";
@@ -203,25 +204,21 @@ async function pinContent(
 
 /**
  * Resolve a `contentRef` fingerprint to its published content bytes — the
- * reader half. Derives the keccak-CID, fetches through the configured gateway,
- * and VERIFIES the bytes hash back to the fingerprint before trusting them (a
- * tampered or mismatched block is rejected). Returns null on absence — a
- * withheld, private, erased, or never-published payload all read the same way.
+ * reader half, through the SDK's one reader (`readAttestationContent`) and
+ * this browser's gateways. The bytes are VERIFIED to hash back to the
+ * fingerprint before they are trusted (a tampered or mismatched block is
+ * rejected). Returns null on absence — a withheld, private, erased, or
+ * never-published payload all read the same way — and throws when no gateway
+ * served it and one of them failed, so that a page says the read failed and
+ * never that the party withheld something.
  */
 export async function fetchWitnessContent(
     contentRef: Hex | string,
     options: CappedFetchOptions = {},
 ): Promise<Anchored<Hex> | null> {
-    if (!isBytes32Hex(contentRef)) return null;
-    const url = resolveContentUri(`ipfs://${witnessContentCid(contentRef as Hex)}`);
-    if (!url) return null;
-    try {
-        const res = await fetchCappedBinary(url, options);
-        if (!res.ok || !res.bytes) return null;
-        return anchorAttestationContent(bytesToHex(res.bytes), contentRef);
-    } catch {
-        return null;
-    }
+    const read = await readAttestationContent(contentRef, (cid) =>
+        fetchIpfsBytes(cid, { ...documentReadOptions(options), gateways: activeIpfsGatewayUrls() }));
+    return read?.content ?? null;
 }
 
 /**
@@ -402,7 +399,8 @@ export function heldWitnessReader(holder: WitnessHolder | null | undefined): (pl
  * A witness's bytes for its holder's own pages: the copy the holder kept,
  * else the public pin (`fetchWitnessContent`). Both are checked against the
  * reference. Null where neither resolves; the page then shows nothing in
- * their place.
+ * their place. Throws when the public pin could not be read
+ * (`fetchWitnessContent`).
  */
 export async function resolveHeldWitnessContent(holder: WitnessHolder | null | undefined, place: WitnessPlace, options: CappedFetchOptions = {}): Promise<Anchored<Hex> | null> {
     return readKeptWitnessContent(holder, place) ?? fetchWitnessContent(place.contentRef, options);

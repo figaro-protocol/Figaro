@@ -48,7 +48,8 @@ export {
 
 // ── Witness content addressing ──────────────────────────────────────────────
 
-export { witnessContentCid, witnessContentCidBase32 } from "./witnessContent.js";
+export { readAttestationContent, witnessContentCid, witnessContentCidBase32 } from "./witnessContent.js";
+export type { AttestationContent } from "./witnessContent.js";
 
 // ── Withdraw gate (commits==resolves) ─────────────────────────────────────────
 

@@ -219,6 +219,12 @@ describe("fetchWitnessContent", () => {
         expect(await fetchWitnessContent(GOLDEN_REF, { fetch: stubFetch(new Uint8Array(), false) })).toBeNull();
     });
 
+    it("throws when a gateway failed or did not answer, never absence", async () => {
+        const answering = (status: number) => vi.fn().mockResolvedValue({ ok: false, status, statusText: "", headers: { get: () => null } });
+        await expect(fetchWitnessContent(GOLDEN_REF, { fetch: answering(500) })).rejects.toThrow("answered 500");
+        await expect(fetchWitnessContent(GOLDEN_REF, { fetch: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")) })).rejects.toThrow("gave no answer");
+    });
+
     it("rejects a malformed fingerprint without fetching", async () => {
         const doFetch = vi.fn();
         expect(await fetchWitnessContent("0x1234", { fetch: doFetch })).toBeNull();
