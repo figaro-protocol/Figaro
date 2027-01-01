@@ -51,8 +51,7 @@
  */
 
 import { useLayoutEffect, useRef } from "react";
-import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
-import { MAX_PATTERN_WORK, patternWorkExceeded, portablePatternSize, safeRegexTest } from "@figaro-protocol/sdk/clauses";
+import { validateContent, type ClauseSpec, type FieldSpec } from "@figaro-protocol/sdk/clauses";
 import { labelEnumValue } from "@/lib/shared/clauseSpecSource";
 import { Input } from "@/components/ui/Input";
 import { ChoiceRow } from "@/components/ui/ChoiceRow";
@@ -123,32 +122,23 @@ function ObjectEntryFields({
     );
 }
 
-/** Spec-declared string constraints (pattern / minLength / maxLength), checked
- *  as the party types — display-only guidance so a violation surfaces at the
- *  keyboard, not first at the checkout sign gate. Enforcement stays off-chain validation. */
-function scalarConstraintIssue(field: FieldSpec, raw: string): string | null {
-    if (field.type !== "string" || raw === "") return null;
-    if (field.minLength !== undefined && raw.length < field.minLength) {
-        return `Must be at least ${field.minLength} characters.`;
+/** What the sign gate refuses in this one field's value, said as the party
+ *  types: the SDK's own check (`validateContent`) over a set that holds the
+ *  field alone. Display-only guidance; enforcement stays off-chain validation,
+ *  which alone counts the pattern work of a whole content. `resolvedFormat` is
+ *  the format a sibling's value names (`formatFromField`); where the form has
+ *  not resolved it, no grain is held against the value. */
+function scalarConstraintIssue(field: FieldSpec, value: unknown, resolvedFormat: string | undefined): string | null {
+    if (value === undefined || value === null || value === "") return null;
+    const fields: FieldSpec[] = [field];
+    const content: Record<string, unknown> = { [field.name]: value };
+    if (field.type === "string" && field.formatFromField) {
+        fields.push({ name: field.formatFromField, type: "string", required: false });
+        content[field.formatFromField] = resolvedFormat ?? "unresolved";
     }
-    if (field.maxLength !== undefined && raw.length > field.maxLength) {
-        return `Must be at most ${field.maxLength} characters.`;
-    }
-    if (field.pattern) {
-        // `field.pattern` comes from a permissionless clause spec, so it is
-        // untrusted, and this runs on every keystroke: a backtracking engine
-        // would hang the tab on a pattern such as `(a|a)*`. `safeRegexTest` matches in time linear in the value,
-        // and gives the verdict the SDK's sign gate gives. A value too long for
-        // its pattern's work budget is refused for its length, not its format.
-        if (patternWorkExceeded(field.pattern, raw)) {
-            const longest = Math.floor(MAX_PATTERN_WORK / (portablePatternSize(field.pattern) ?? 1));
-            return `Too long to check against the spec's pattern: at most ${longest} characters.`;
-        }
-        if (!safeRegexTest(field.pattern, raw)) {
-            return `Doesn't match the spec's required format (${field.pattern}).`;
-        }
-    }
-    return null;
+    // `validateContent` reads a spec's `fields` alone where no stage is named.
+    const checked = validateContent(content, { fields } as unknown as ClauseSpec);
+    return checked.ok ? null : checked.errors.map((error) => error.message).join("; ");
 }
 
 export function FieldControl({
@@ -402,7 +392,7 @@ export function FieldControl({
     if (isScalar && fillHere) {
         const numeric = field.type === "integer";
         const current = value === undefined || value === null ? "" : String(value);
-        const issue = scalarConstraintIssue(field, current);
+        const issue = scalarConstraintIssue(field, value, resolvedFormat);
         // The spec's own guidance, visible at the authoring moment (design
         // mode); constraint violations surface as the party types, in BOTH
         // modes. Display-only — the off-chain validation sign gate stays the enforcement.
