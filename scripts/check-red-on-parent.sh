@@ -90,18 +90,28 @@ if [[ "${1:-}" == "--self-test" ]]; then
     source "$(dirname "$SELF")/guard-common.sh"
     cd "$st" || exit 1
     git init -q && mkdir -p src test
+    # write_contract <n>: src/A.sol, whose f() returns <n>.
+    write_contract() {
+        printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\ncontract A { function f() external pure returns (uint256) { return %s; } }\n' "$1" > src/A.sol
+    }
+    # write_test [<function>]: test/A.t.sol, test_one and <function> beside it.
+    write_test() {
+        printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\nimport "../src/A.sol";\ncontract T {\n    function test_one() public { require(new A().f() >= 1); }\n' > test/A.t.sol
+        [ -z "${1:-}" ] || printf '    %s\n' "$1" >> test/A.t.sol
+        printf '}\n' >> test/A.t.sol
+    }
     printf '[profile.default]\nsrc = "src"\nout = "out"\nlibs = []\n' > foundry.toml
-    printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\ncontract A { function f() external pure returns (uint256) { return 1; } }\n' > src/A.sol
-    printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\nimport "../src/A.sol";\ncontract T {\n    function test_one() public { require(new A().f() >= 1); }\n}\n' > test/A.t.sol
+    write_contract 1
+    write_test
     git add foundry.toml src/A.sol test/A.t.sol && git -c user.email=t@t -c user.name=t commit -qm base
     rc=0
     # Red: the change makes f() return 2 and adds a test that needs it.
-    printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\ncontract A { function f() external pure returns (uint256) { return 2; } }\n' > src/A.sol
-    printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\nimport "../src/A.sol";\ncontract T {\n    function test_one() public { require(new A().f() >= 1); }\n    function test_two() public { require(new A().f() == 2); }\n}\n' > test/A.t.sol
+    write_contract 2
+    write_test 'function test_two() public { require(new A().f() == 2); }'
     git add src/A.sol test/A.t.sol
     self_test_case red-on-parent quiet "a new test that fails on the parent passes the check" "a red-on-parent test should pass the check" bash "$SELF" || rc=1
     # Green on the parent: the added test holds before the change too.
-    printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\nimport "../src/A.sol";\ncontract T {\n    function test_one() public { require(new A().f() >= 1); }\n    function test_two() public { require(new A().f() > 0); }\n}\n' > test/A.t.sol
+    write_test 'function test_two() public { require(new A().f() > 0); }'
     git add test/A.t.sol
     self_test_case red-on-parent fires "a new test that passes on the parent fails the check" "a new test that passes on the parent should fail the check" bash "$SELF" || rc=1
     exit $rc
