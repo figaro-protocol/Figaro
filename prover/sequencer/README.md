@@ -79,8 +79,8 @@ proof and the chain — never the provenance of a download.
 
 Proving is paid once per batch, never once per order, by whoever runs the
 sequencer; no contract passes it on, and this relay charges no party for it. The
-guest's cost in cycles is in `docs/VERIFICATION_MAP.md` § 14. No proof times
-are published here: proof time, memory, and proof size
+guest's cost in cycles has no recorded run: `docs/VERIFICATION_MAP.md` § 14
+holds it as owed and names the command. No proof times are published here: proof time, memory, and proof size
 depend on your hardware, the batch size, and whether the k256 precompile
 patch is active (pinned in `prover/Cargo.toml`). Measure your own setup with
 the `figaro-prove-test` crate — from `prover/`:
@@ -106,12 +106,10 @@ benchmark above: local SP1 Groth16 proving is commonly reported, in general
 and wall-clock minutes-to-hours per proof on CPU. What this repo *does* say:
 `prove_wrapped` (`prover/sequencer/src/prover.rs`) logs the proof's generation as
 "this can take minutes", the manual exerciser (`prover/script/src/main.rs`)
-calls its own real-proof stage "Slow (~minutes)", and before the pinned k256
-secp256k1-precompile patch (`prover/Cargo.toml`), the ~7 EIP-712 ECDSA
-signatures in the canonical batch alone cost ~19.8M SP1 cycles — the patch
-exists to route that off the general-purpose RISC-V execution and onto the
-SP1 secp256k1 precompile. With it the whole canonical batch executes in under a
-million cycles (`docs/VERIFICATION_MAP.md` § 14). The
+calls its own real-proof stage "Slow (~minutes)". The pinned k256
+secp256k1-precompile patch (`prover/Cargo.toml`) routes each EIP-712 ECDSA
+recovery off the general-purpose RISC-V execution and onto the SP1 secp256k1
+precompile. The
 paid alternative to self-hosting is the **Succinct Prover Network** — a
 decentralized proof marketplace: submit program + inputs, receive a proof —
 covered in `docs/SCALING_STRATEGY.md` § "Proving Infrastructure — Succinct
@@ -225,8 +223,8 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   or the verifier judges — a resolve's signer (admission checks it against
   the root buyer of a held or queued process, and it stays in the key), its
   signed cumulative value and its order list, an attestation's clauseData hash — so a submission that will be refused never makes the one that
-  will be accepted a duplicate. `400` on signature or witness-gate
-  rejection, on a resolve that lists an order twice (the Core resolves the
+  will be accepted a duplicate. `400` on a body that is not JSON, on
+  signature or witness-gate rejection, on a resolve that lists an order twice (the Core resolves the
   first listing and refuses the second, whatever the state), on an operation
   whose process or order this relay neither holds nor has queued (a resolve,
   a wallet-code resolve, a sub-order, an attestation: submit its commit

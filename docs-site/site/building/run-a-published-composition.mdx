@@ -214,7 +214,7 @@ export const sellerKeyOf = (address) => SELLERS.find((s) => s.key.address.toLowe
 // register.mjs — each seller publishes a profile and a catalog, and binds the process design.
 import {
     agreementClauses, canonicalize, planSubOrderSellers, parseMemberCatalogDocument, parseMemberProfileDocument,
-    MEMBERS_REGISTRY_ABI,
+    specCatalogFills, specProfileFills, MEMBERS_REGISTRY_ABI,
 } from "@figaro-protocol/sdk";
 import { addresses, pub, walletOf, pin, specs, TOKEN, findProcessDesign, readProfile } from "./figaro.mjs";
 import { PROCESS_DESIGN_NAME, DESIGNATE_BY, SELLERS } from "./sellers.mjs";
@@ -241,17 +241,18 @@ for (const [i, s] of SELLERS.entries()) {
     // Catalog-sourced values go on the item, profile-sourced ones on the profile,
     // each keyed by the clause whose spec lists the field in
     // block.checkout.catalogueFills or block.checkout.profileFills.
-    const valuesFor = (given, hint) => {
+    const valuesFor = (given, fillsOf) => {
         const out = {};
         for (const key of Object.keys(clausesOf(s.agreement))) {
-            const fills = specs.get(key)?.hints?.[hint] ?? [];
+            const spec = specs.get(key);
+            const fills = spec ? fillsOf(spec) : [];
             const values = Object.fromEntries(Object.entries(given ?? {}).filter(([f]) => fills.includes(f)));
             if (Object.keys(values).length) out[key] = values;
         }
         return out;
     };
-    const clauseValues = valuesFor(s.catalogFields, "catalogueFills");
-    const profileClauseValues = valuesFor(s.profileFields, "profileFills");
+    const clauseValues = valuesFor(s.catalogFields, specCatalogFills);
+    const profileClauseValues = valuesFor(s.profileFields, specProfileFills);
     const catalog = parseMemberCatalogDocument({
         subjectAddress: s.key.address, version: "1", unitSystem: "metric",
         items: [{ id: `${s.agreement}-item`, name: s.item, price: s.price, available: true, ...(s.measures ?? {}),
@@ -474,35 +475,63 @@ An attestation is a party's signed statement about a clause of its own order, fi
 
 Each seller files on its own order and on no other. The importer then attests each order's provenance leaf (`provenanceLeafAttestation`). That attestation is the buyer's declaration that the order runs a registered agreement and the process design it instantiated. `AttestationCoordinator` proves the leaf against the signed `checkoutHash` but never ties the attestation's `contentRef` to it; `provenanceLeafAttestation` is what sets the two equal. A reader checks the declaration by computing `provenanceContentRef(agreementHash, processDesignHash)` for registered pairs and comparing it with the attestation's `contentRef`. Times are chain time (`readChainTimestamp`), never the machine clock.
 
-```js title="attest.mjs"
-// attest.mjs — each party files what it did, on its own order, while the process is open.
-import { readFileSync } from "node:fs";
-import {
-    buildSignedClauseInclusionProof, hashClauseData, provenanceLeafAttestation, readChainTimestamp,
-    ATTESTATION_COORDINATOR_ABI,
-} from "@figaro-protocol/sdk";
-import { attestAsSeller, attestAsBuyer, prepareAttestationContent, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { declaredStageFields } from "@figaro-protocol/sdk/clauses";
-import { addresses, pub, walletOf, specs, BUYER } from "./figaro.mjs";
-import { SELLERS } from "./sellers.mjs";
+Filing on a seller's own order stands in a module of its own, which the next tutorial's run imports too.
 
-const { processId, orders } = JSON.parse(readFileSync("process.json", "utf8"));
-const now = await readChainTimestamp(pub);
-const at = (hours) => new Date(Number(now + BigInt(hours * 3600)) * 1000).toISOString();   // chain time, never the machine clock
+```js title="filing.mjs"
+// filing.mjs — a seller files on its own order.
+import { readFileSync } from "node:fs";
+import { buildSignedClauseInclusionProof, hashClauseData } from "@figaro-protocol/sdk";
+import { attestAsSeller, prepareAttestationContent, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { addresses, pub, walletOf, specs } from "./figaro.mjs";
 
 // A seller's own order, and each clause it composes with the spec the network holds for it.
-const orderOf = (seller) => deserializeCommitmentPayload(readFileSync(`orders/${seller.address}.json`, "utf8"));
-const composed = (agreement) => agreement.clauses.map(({ clause }) => [clause, specs.get(clause)]).filter(([, spec]) => spec);
+export const orderOf = (seller) => deserializeCommitmentPayload(readFileSync(`orders/${seller.address}.json`, "utf8"));
+export const composed = (agreement) => agreement.clauses.map(({ clause }) => [clause, specs.get(clause)]).filter(([, spec]) => spec);
 
 // One seller attestation on its own order: the clause proven against the signed
 // checkoutHash, the content's fingerprint to the chain, the content kept by the party.
-async function file(seller, { commitment, agreement }, clauseKey, stage, contentRef) {
+export async function file(seller, { commitment, agreement }, clauseKey, stage, contentRef) {
     const { proof } = buildSignedClauseInclusionProof(agreement, clauseKey);
     const clauseDataHash = hashClauseData(agreement.clauses.find((c) => c.clause === clauseKey));
     const { hash } = await attestAsSeller(walletOf(seller), addresses.attestationCoordinator, commitment,
         clauseKey, stage, clauseDataHash, proof, contentRef);
     console.log(`${(await pub.waitForTransactionReceipt({ hash })).status}  ${specs.get(clauseKey).clauseId.padEnd(26)} stage ${stage}  ${seller.address}`);
 }
+
+// The ladders of a seller's order: each clause whose `block.runtime.ladder` names
+// an enum field it declares. Every value of that enum is filed in order, its index
+// the stage. A mark that names no declared enum field is no ladder. Returns the
+// number of ladders filed.
+export async function walkLadders(seller) {
+    const order = orderOf(seller);
+    let ladders = 0;
+    for (const [clauseKey, spec] of composed(order.agreement)) {
+        const field = spec.fields.find((f) => f.name === spec.ladder && f.type === "enum");
+        if (!field) continue;
+        ladders += 1;
+        for (const [stage, event] of field.values.entries()) {
+            await file(seller, order, clauseKey, stage, prepareAttestationContent(spec, { [field.name]: event }).contentRef);
+        }
+    }
+    return ladders;
+}
+```
+
+```js title="attest.mjs"
+// attest.mjs — each party files what it did, on its own order, while the process is open.
+import { readFileSync } from "node:fs";
+import {
+    provenanceLeafAttestation, readChainTimestamp, ATTESTATION_COORDINATOR_ABI,
+} from "@figaro-protocol/sdk";
+import { attestAsBuyer, prepareAttestationContent, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { declaredStageFields } from "@figaro-protocol/sdk/clauses";
+import { addresses, pub, walletOf, BUYER } from "./figaro.mjs";
+import { SELLERS } from "./sellers.mjs";
+import { orderOf, composed, file, walkLadders } from "./filing.mjs";
+
+const { processId, orders } = JSON.parse(readFileSync("process.json", "utf8"));
+const now = await readChainTimestamp(pub);
+const at = (hours) => new Date(Number(now + BigInt(hours * 3600)) * 1000).toISOString();   // chain time, never the machine clock
 
 // A witness statement: the one clause of the seller's order whose declared stage
 // names every field of `values`. None, or more than one, and the script stops.
@@ -516,20 +545,6 @@ async function witness(seller, values, stage = 1) {
     const [[clauseKey, spec]] = fits;
     const { contentRef } = prepareAttestationContent(spec, values, { stage });
     await file(seller, order, clauseKey, stage, contentRef);
-}
-
-// The ladders of a seller's order: each clause whose `block.runtime.ladder` names
-// an enum field it declares. Every value of that enum is filed in order, its index
-// the stage. A mark that names no declared enum field is no ladder.
-async function walkLadders(seller) {
-    const order = orderOf(seller);
-    for (const [clauseKey, spec] of composed(order.agreement)) {
-        const field = spec.fields.find((f) => f.name === spec.ladder && f.type === "enum");
-        if (!field) continue;
-        for (const [stage, event] of field.values.entries()) {
-            await file(seller, order, clauseKey, stage, prepareAttestationContent(spec, { [field.name]: event }).contentRef);
-        }
-    }
 }
 
 const [shipper, inspector, forwarder, carrier, customs, drayage] = SELLERS.map((s) => s.key);

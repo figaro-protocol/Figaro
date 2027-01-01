@@ -11,7 +11,7 @@ A party's books, its audit trail and its evidence are folds over what was signed
 
 | What a party gets | Read | Derive with |
 |---|---|---|
-| Financial statements for each token: a seller's balance sheet, income statement and cash flow; the process's own balance sheet and cash flow; or one wallet's position across every process | `OrderCommitted`, `OrderResolved` | `projectFinancialStatements`, `projectAllFinancialStatements` (`@figaro-protocol/sdk/derive`) |
+| Financial statements for each token: a seller's balance sheet, income statement and cash flow; the process's own balance sheet and cash flow; or one wallet's position across every process | `OrderCommitted`, `OrderResolved`; the order fee, counted to whoever paid it, from the transaction that committed the order | `projectFinancialStatements`, `projectAllFinancialStatements` (`@figaro-protocol/sdk/derive`), each order handed its fee as `orderFee` (`orderFeePaidIn`, `batchOrderFeesPaidIn`, `@figaro-protocol/sdk`) |
 | An invoice from each seller, on the core of EN 16931-1:2017 | The priced lines of the signed agreement; the order's parties, payment and token | The reference frontend's layout, `frontend/lib/data/audit/documentLayouts.ts` |
 | The audit trail, and the evidence a forum reads | Every event of the process on both paths, and the content the party holds | The reference frontend's `frontend/lib/data/audit/`: the timeline at `/audit/view` and `/evidence-display`, and the file a party hands a forum |
 | What a law, a standard or a regulation asks for | A clause that names it, and the `Attestation` events under that clause | The clause's own spec: `figaro-emissions` commits an accounting method and attests the grams of CO2e |
