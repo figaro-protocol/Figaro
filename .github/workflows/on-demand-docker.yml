@@ -174,6 +174,8 @@ jobs:
               run: |
                   SBX="$RUNNER_TEMP/figaro-sbx"
                   echo "SBX=$SBX" >> "$GITHUB_ENV"
+                  # The containers run the Node.js release .nvmrc names.
+                  echo "NODE_IMAGE=node:$(cat .nvmrc)-bookworm-slim" >> "$GITHUB_ENV"
                   mkdir -p "$SBX/workspace"
 
                   cat > "$SBX/policy.json" <<'EOF'
@@ -369,7 +371,7 @@ jobs:
                       --network figaro-sbx-net \
                       -v "$GITHUB_WORKSPACE:/repo:ro" \
                       -v "$SBX:/scratch:ro" \
-                      node:22-bookworm-slim node /scratch/proxy-host.mjs
+                      "$NODE_IMAGE" node /scratch/proxy-host.mjs
                   for _ in $(seq 1 30); do
                       if docker logs figaro-sbx-proxy 2>&1 | grep -q "proxy-host ready"; then break; fi
                       sleep 1
@@ -400,7 +402,7 @@ jobs:
                       -e RPC_URL=http://figaro-sbx-proxy:8888/rpc/0 \
                       -e NODE_OPTIONS="--import /repo/ecosystem-agents/runtime/proxy-bootstrap.mjs" \
                       -e FIGARO_SIGNER_SOCKET=/signer.sock \
-                      node:22-bookworm-slim node /agent-checks.mjs
+                      "$NODE_IMAGE" node /agent-checks.mjs
 
             - name: Sidecar log on failure
               if: failure()

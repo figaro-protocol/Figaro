@@ -32,25 +32,15 @@ import {
     corsOrigins, analystTools, crosscheckRpcUrls, makeAnalystHandler, modelConfig, runPrompt,
 } from "../figaro-analyst.mjs";
 import {
-    fixtureCorpus, X_DEMO, BUYER, SELLER_A, SELLER_B, PROCESS, ORDER_A, CLAUSE_KEY, CONTENT_REF,
+    fixtureCorpus, corpusOf, coordinatorAnswer, X_DEMO, BUYER, SELLER_A, SELLER_B, PROCESS, ORDER_A, CLAUSE_KEY, CONTENT_REF,
+    CORE, VERIFIER, PERMIT2,
 } from "./analystFixture.mjs";
 import { eventBytes, listenLoopback } from "./helpers.mjs";
 
-const emptyCorpus = () => {
-    const core = { orderCommitted: [], orderResolved: [], processResolved: [], orderSeller: [] };
-    const resolution = projectResolutionGraph(core);
-    return {
-        chainId: 11155111, fromBlock: 0n, syncedToBlock: 5n, core, attestations: [],
-        specs: { get: () => undefined, list: () => [] }, specsLoaded: 0, specsSkipped: [],
-        recovered: [], framedSubstance: new Map(), substanceRecovered: 0,
-        held: { byHash: new Map(), rejected: [], committedRoots: 0 },
-        graphs: {
-            process: projectProcessGraph(core), resolution,
-            overlays: extractOverlays([], { get: () => undefined, list: () => [] }),
-            valueFlow: projectValueFlow(resolution, [], []),
-        },
-    };
-};
+const emptyCorpus = () => corpusOf({
+    core: { orderCommitted: [], orderResolved: [], processResolved: [], orderSeller: [] },
+    chainId: 11155111, syncedToBlock: 5n,
+});
 
 /** An agreement between the fixture's buyer and first seller, one x-demo
  *  clause carrying `data`. */
@@ -309,10 +299,9 @@ test("market-shape: the batched path's events read the same — an absent sub-or
     // The two commits come from the verifier's address only, as
     // FigaroBatchVerifier emits them (the Core's own OrderCommitted, same
     // fields), folded by the SDK's fetchCoreEvents.
-    const verifier = "0x000000000000000000000000000000000000ba7c";
     const fixture = fixtureCorpus();
     const logs = fixture.core.orderCommitted.map((o, i) => ({
-        address: verifier,
+        address: VERIFIER,
         blockNumber: BigInt(o.blockNumber),
         logIndex: i,
         transactionHash: `0x${String(i + 1).padStart(64, "0")}`,
@@ -320,9 +309,9 @@ test("market-shape: the batched path's events read the same — an absent sub-or
     }));
     const client = {
         getBlockNumber: async () => 99n,
-        getLogs: async ({ address }) => (address.toLowerCase() === verifier ? logs : []),
+        getLogs: async ({ address }) => (address.toLowerCase() === VERIFIER ? logs : []),
     };
-    const fetched = await fetchCoreEvents(client, { core: "0x000000000000000000000000000000000000c0de", batchVerifier: verifier }, 0n, 99n);
+    const fetched = await fetchCoreEvents(client, { core: CORE, batchVerifier: VERIFIER }, 0n, 99n);
     assert.equal(fetched.orderCommitted.length, 2, "both commits read from the verifier's address");
     const core = { ...fetched, orderSeller: [] };
     const resolution = projectResolutionGraph(core);
@@ -467,15 +456,14 @@ test("an empty corpus answers zeroes — resolved-empty is absence, not failure"
 test("divergent endpoints over the same pinned range are reported, gap attributed", async () => {
     // Stubbed transports: the primary sees one log the extra endpoint lacks.
     // Each log names the contract it came from, as a node's answer does.
-    const core = "0x000000000000000000000000000000000000c0de";
-    const log = (blockNumber, transactionHash, logIndex) => ({ address: core, blockNumber, transactionHash, logIndex });
+    const log = (blockNumber, transactionHash, logIndex) => ({ address: CORE, blockNumber, transactionHash, logIndex });
     const byUrl = {
         "http://rpc-full.test": [log(10n, "0xaaa", 0), log(11n, "0xbbb", 1)],
         "http://rpc-short.test": [log(10n, "0xaaa", 0)],
     };
     const report = await corroborateEndpoints({
         endpoints: ["http://rpc-full.test", "http://rpc-short.test"],
-        addresses: { core },
+        addresses: { core: CORE },
         fromBlock: 0n,
         toBlock: 99n,
         makeClient: (url) => ({ getLogs: async () => byUrl[url] }),
@@ -493,7 +481,7 @@ test("divergent endpoints over the same pinned range are reported, gap attribute
 test("an endpoint that cannot answer is reported as such — never conflated with divergence", async () => {
     const report = await corroborateEndpoints({
         endpoints: ["http://rpc-a.test", "http://rpc-down.test"],
-        addresses: { core: "0x000000000000000000000000000000000000c0de" },
+        addresses: { core: CORE },
         fromBlock: 0n,
         toBlock: 99n,
         makeClient: (url) => ({
@@ -511,7 +499,7 @@ test("only configured contract addresses are corroborated — absence contribute
     const calls = [];
     const report = await corroborateEndpoints({
         endpoints: ["http://a.test", "http://b.test"],
-        addresses: { core: "0x000000000000000000000000000000000000c0de" }, // registries unconfigured
+        addresses: { core: CORE }, // registries unconfigured
         fromBlock: 0n,
         toBlock: 9n,
         makeClient: () => ({ getLogs: async ({ address }) => { calls.push(address); return []; } }),
@@ -783,7 +771,7 @@ test("the loop dispatches a tool call and feeds the result back, keeping the tra
     };
     const corpus = fixtureCorpus();
     const out = await runPrompt("what is the market shape?", analystTools(corpus),
-        { apiUrl: "https://stub", apiKey: "sk-test", model: "test-model" }, { fetchImpl: stub });
+        STUB_MODEL, { fetchImpl: stub });
 
     assert.equal(out.answer, "one unattributed process");
     assert.deepEqual(out.trace, [{ tool: "market_shape", input: {} }]);
@@ -800,7 +788,7 @@ test("the loop dispatches a tool call and feeds the result back, keeping the tra
 test("the loop surfaces a provider error instead of inventing an answer", async () => {
     const stub = async () => ({ ok: false, status: 404, text: async () => '{"error":{"message":"model not found"}}' });
     await assert.rejects(
-        runPrompt("q", analystTools(fixtureCorpus()), { apiUrl: "https://stub", apiKey: "k", model: "no-such-model" }, { fetchImpl: stub }),
+        runPrompt("q", analystTools(fixtureCorpus()), { ...STUB_MODEL, model: "no-such-model" }, { fetchImpl: stub }),
         /model API answered 404/,
     );
 });
@@ -812,9 +800,6 @@ test("the loop surfaces a provider error instead of inventing an answer", async 
 const RECEIPTS = JSON.parse(fs.readFileSync(
     path.resolve(import.meta.dirname, "../../../sdk/tests/fixtures/funding-leg-receipts.json"), "utf-8",
 ));
-const { permit2: PERMIT2 } = JSON.parse(fs.readFileSync(
-    path.resolve(import.meta.dirname, "../../../test/fixtures/trade-addresses.json"), "utf-8",
-));
 
 function receiptClient(receipts, calls) {
     return {
@@ -824,14 +809,7 @@ function receiptClient(receipts, calls) {
             if (!hit) throw new Error("receipt not found");
             return hit;
         },
-        // The fixture's coordinator states a Permit2 and a router; no other
-        // address answers as a coordinator.
-        readContract: async ({ address, functionName }) => {
-            if (address.toLowerCase() !== RECEIPTS.coordinator.toLowerCase()) throw new Error("execution reverted");
-            return functionName === "permit2"
-                ? PERMIT2
-                : "0x00000000000000000000000000000000000000a9";
-        },
+        readContract: async ({ address, functionName }) => coordinatorAnswer(RECEIPTS.coordinator, address, functionName),
     };
 }
 

@@ -14,6 +14,13 @@ runs:
                   echo "could not read channel from prover/rust-toolchain.toml"
                   exit 1
               fi
+              # prover/Cargo.toml states the same release as the oldest compiler
+              # the workspace builds with; the two move together.
+              MSRV=$(awk -F'"' '/^rust-version/{print $2}' prover/Cargo.toml)
+              if [ "$MSRV" != "$RUST_TOOLCHAIN" ]; then
+                  echo "::error::prover/Cargo.toml rust-version is '$MSRV', prover/rust-toolchain.toml channel is '$RUST_TOOLCHAIN'"
+                  exit 1
+              fi
               echo "RUST_TOOLCHAIN=$RUST_TOOLCHAIN" >> "$GITHUB_ENV"
               echo "pinned Rust toolchain: $RUST_TOOLCHAIN"
               rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal

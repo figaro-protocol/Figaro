@@ -257,7 +257,7 @@ test("the environment scrub drops secret-shaped names and URL-embedded credentia
         GH_AUTH: "a",
         MY_CREDENTIALS: "c",
         SITE_COOKIE: "k",
-        RPC_URL: "https://eth-sepolia.g.alchemy.com/v2/AbCdEfGh1234567890ijklMN",
+        RPC_URL: `https://eth-sepolia.g.alchemy.com/v2/${RPC_KEY}`,
         INFURA: "https://sepolia.infura.io/v3/0123456789abcdef0123456789abcdef",
         DATABASE_URL: "postgres://user:hunter2@db.example:5432/app",
         GATEWAYS: "https://ipfs.io,https://gw.example/?apikey=abc",
@@ -306,6 +306,9 @@ test("the launcher grants what the runtime itself reads: its own directory, its 
     assert.ok(roots.includes(canonical(path.join(runtimeDir, "node_modules", "@figaro-protocol", "sdk"))), "the SDK, linked by file:");
     const nodePrefix = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
     assert.ok(roots.includes(nodePrefix), "node's install prefix");
+    const scripts = path.join(runtimeDir, "..", "..", "scripts");
+    assert.ok(roots.includes(canonical(path.join(scripts, "run-as-program.mjs"))), "the script module the runtime imports");
+    assert.ok(!roots.includes(canonical(scripts)), "never the folder of scripts");
     for (const r of roots) {
         assert.notEqual(r, "/", "never the root");
         assert.ok(!canonical(os.homedir()).startsWith(r + path.sep) && r !== canonical(os.homedir()), `${r} contains the home directory`);

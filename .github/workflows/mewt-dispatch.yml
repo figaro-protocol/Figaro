@@ -144,5 +144,4 @@ jobs:
                   src/core/verifier/FigaroBatchVerifier.sol | 'return bytes32(0);' -> '/* return bytes32(0); */'
                   src/core/verifier/FigaroBatchVerifier.sol | 'stateRoot = genesisRoot();' -> '/* stateRoot = genesisRoot(); */'
                   READ
-                  sed -i 's/^ *//' "$out/read.txt"
                   bash scripts/mewt-verdict.sh "$out" "$CONTRACT" "$out/read.txt"

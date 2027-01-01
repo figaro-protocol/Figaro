@@ -389,7 +389,7 @@ export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck }
 // The protobuf encoders and the varint reader the content address is computed with
 export { lengthDelimited, readVarint, varint } from "./contentAddress.js";
 // The one size-capped read of a response body
-export { readCappedBytes } from "./cappedRead.js";
+export { readCappedBytes, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
 export { forEachConcurrently } from "./boundedConcurrency.js";
 export {

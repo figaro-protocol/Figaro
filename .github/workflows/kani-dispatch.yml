@@ -58,27 +58,12 @@ jobs:
         uses: ./.github/workflows/commit-gate.yml
         with:
             commit: ${{ inputs.commit }}
-
-    preflight:
-        name: Validate inputs
-        runs-on: ubuntu-24.04
-        timeout-minutes: 5
-        outputs:
-            runner: ${{ steps.v.outputs.runner }}
-        steps:
-            - name: Validate inputs
-              id: v
-              env:
-                  RUNNER: ${{ inputs.runner }}
-              run: |
-                  set -euo pipefail
-                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
-                  echo "runner=$RUNNER" >> "$GITHUB_OUTPUT"
+            runner: ${{ inputs.runner }}
 
     kani:
         name: cargo kani (${{ inputs.harness }})
-        needs: [commit, preflight]
-        runs-on: ${{ needs.preflight.outputs.runner }}
+        needs: commit
+        runs-on: ${{ needs.commit.outputs.runner }}
         timeout-minutes: 300
         env:
             COMMIT: ${{ needs.commit.outputs.sha }}
@@ -150,7 +135,7 @@ jobs:
                   if-no-files-found: warn
 
             - name: Fail unless every harness verified
-              env:
-                  CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  [ "$CODE" = "0" ] || { echo "::error::cargo kani exited $CODE"; exit 1; }
+              uses: ./.github/actions/fail-on-code
+              with:
+                  code: ${{ steps.run.outputs.code }}
+                  what: cargo kani

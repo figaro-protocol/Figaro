@@ -59,7 +59,6 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import { pathToFileURL } from "node:url";
 import { isAddressHex, isBytes32Hex } from "@figaro-protocol/sdk";
 import { TRUTH_BOUNDARY_GLOSS } from "@figaro-protocol/sdk/derive";
 import {
@@ -67,6 +66,7 @@ import {
 } from "./analyst.mjs";
 import { commaList, requireEnv } from "./env.mjs";
 import { errorText } from "./errorText.mjs";
+import { isProgram } from "../../scripts/run-as-program.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 
 // ── Model configuration — present or absent, never guessed ──────────────────
@@ -492,17 +492,7 @@ async function main() {
     });
 }
 
-/** True when this file is the process's entry point — compared by REAL path,
- *  because `npx figaro-analyst` runs it through a bin symlink. */
-function isEntryPoint() {
-    try {
-        return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
-    } catch {
-        return false;
-    }
-}
-
-if (isEntryPoint()) {
+if (isProgram(import.meta.url)) {
     main().catch((e) => {
         console.error(`figaro-analyst: ${errorText(e)}`);
         process.exit(1);

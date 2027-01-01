@@ -25,33 +25,31 @@ runs:
           shell: bash
           env:
               SP1: ${{ inputs.sp1 }}
+              LOCK: ${{ hashFiles('prover/Cargo.lock') }}
           run: |
               if [ "$SP1" = "true" ]; then
-                  echo "prefix=$RUNNER_OS-prover-sp1-${SP1_VERSION:?call the relay-toolchain action first}-" >> "$GITHUB_OUTPUT"
+                  prefix="$RUNNER_OS-prover-sp1-${SP1_VERSION:?call the relay-toolchain action first}-"
               else
-                  echo "prefix=$RUNNER_OS-prover-cargo-" >> "$GITHUB_OUTPUT"
+                  prefix="$RUNNER_OS-prover-cargo-"
               fi
+              {
+                  echo "prefix=$prefix"
+                  echo "key=$prefix$LOCK"
+                  printf 'paths<<PATHS\n%s\n%s\n%s\nPATHS\n' '~/.cargo/registry' '~/.cargo/git' prover/target
+              } >> "$GITHUB_OUTPUT"
 
         - name: Cache cargo registry + target
           if: inputs.save == 'true'
           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
-              path: |
-                  ~/.cargo/registry
-                  ~/.cargo/git
-                  prover/target
-              key: ${{ steps.key.outputs.prefix }}${{ hashFiles('prover/Cargo.lock') }}
-              restore-keys: |
-                  ${{ steps.key.outputs.prefix }}
+              path: ${{ steps.key.outputs.paths }}
+              key: ${{ steps.key.outputs.key }}
+              restore-keys: ${{ steps.key.outputs.prefix }}
 
         - name: Restore cargo registry + target
           if: inputs.save != 'true'
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
-              path: |
-                  ~/.cargo/registry
-                  ~/.cargo/git
-                  prover/target
-              key: ${{ steps.key.outputs.prefix }}${{ hashFiles('prover/Cargo.lock') }}
-              restore-keys: |
-                  ${{ steps.key.outputs.prefix }}
+              path: ${{ steps.key.outputs.paths }}
+              key: ${{ steps.key.outputs.key }}
+              restore-keys: ${{ steps.key.outputs.prefix }}

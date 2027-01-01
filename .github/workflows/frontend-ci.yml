@@ -27,6 +27,10 @@ on:
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
       - "scripts/chain-of.mjs"
+      - "scripts/public-rpc.mjs"
+      # Both Next configs take their export settings and build id from these.
+      - "scripts/static-export.mjs"
+      - "scripts/build-commit.mjs"
       # Every local action: a change to one starts the workflow, whichever
       # of them its jobs call.
       - ".github/actions/**"
@@ -93,7 +97,7 @@ jobs:
         run: npm run test -- --run
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-chromium
 
       - name: Start dev server (background) and wait for readiness
         run: |

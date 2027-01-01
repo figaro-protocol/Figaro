@@ -2,7 +2,9 @@ name: Commit gate (called)
 
 # The first job of the dispatch workflows that are given a commit: it refuses an
 # input that is not a full sha, and a run whose head is another commit, and
-# gives the sha to the jobs after it as needs.commit.outputs.sha. A called
+# gives the sha to the jobs after it as needs.commit.outputs.sha. A workflow that
+# takes a runner label as input passes it too: the gate refuses anything but a
+# single label and gives it back as needs.commit.outputs.runner. A called
 # workflow and no composite action: an action of this repository is loaded from
 # a checkout, so each caller would still hold the checkout before its call.
 
@@ -13,10 +15,18 @@ on:
                 description: The commit input of the run.
                 required: true
                 type: string
+            runner:
+                description: The runner label input of the run, for a workflow that takes one.
+                required: false
+                type: string
+                default: ""
         outputs:
             sha:
                 description: The commit, once checked.
                 value: ${{ jobs.commit.outputs.sha }}
+            runner:
+                description: The runner label, once checked; empty when none was passed.
+                value: ${{ jobs.commit.outputs.runner }}
 
 permissions:
     contents: read
@@ -28,6 +38,7 @@ jobs:
         timeout-minutes: 5
         outputs:
             sha: ${{ steps.v.outputs.sha }}
+            runner: ${{ steps.r.outputs.runner }}
         steps:
             # Only the shared actions, from the ref the workflow was started from.
             - name: Checkout the shared actions
@@ -46,3 +57,13 @@ jobs:
               uses: ./.github/actions/check-head
               with:
                   commit: ${{ steps.v.outputs.sha }}
+
+            - name: Check that the runner input is one label
+              id: r
+              if: inputs.runner != ''
+              env:
+                  RUNNER: ${{ inputs.runner }}
+              run: |
+                  set -euo pipefail
+                  [[ "$RUNNER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::runner must be a single runner label"; exit 1; }
+                  echo "runner=$RUNNER" >> "$GITHUB_OUTPUT"

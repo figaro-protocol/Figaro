@@ -48,7 +48,7 @@ if [ -z "$read_list" ]; then echo "::error::$uncaught uncaught mutant(s)"; exit 
 
 grep 'Uncaught  |' "$out/uncaught.txt" \
     | sed -E "s#^ *Uncaught  \| \[[A-Z]+ [0-9]+\] Lines? [0-9-]+: #$target | #" > "$out/survivors.txt"
-grep -vxFf "$read_list" "$out/survivors.txt" > "$out/unread.txt" || true
+bash "$(dirname "$0")/unread-survivors.sh" "$read_list" "$out/survivors.txt" > "$out/unread.txt"
 [ "$(grep -c . "$out/survivors.txt")" = "$uncaught" ] || { echo "::error::mewt counts $uncaught uncaught, the list of results $(grep -c . "$out/survivors.txt")"; exit 4; }
 if [ -s "$out/unread.txt" ]; then echo "::error::uncaught mutant(s) that § 14 has not read:"; cat "$out/unread.txt"; exit 2; fi
 echo "$uncaught uncaught, each read in docs/VERIFICATION_MAP.md § 14:"; cat "$out/survivors.txt"

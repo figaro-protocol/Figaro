@@ -59,8 +59,7 @@ test("the release-revision guard refuses through a symlink as it does by its own
 test("no script answers the question in its own way", () => {
     const files = spawnSync("git", ["ls-files", "*.mjs", "*.ts"], { cwd: root, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
     assert.ok(files.length > 100);
-    // The analyst is published in a package of its own, which cannot import this folder.
-    const allowed = new Set(["scripts/run-as-program.mjs", "scripts/test-run-as-program.mjs", "ecosystem-agents/runtime/figaro-analyst.mjs"]);
+    const allowed = new Set(["scripts/run-as-program.mjs", "scripts/test-run-as-program.mjs"]);
     const own = files.filter((f) => !allowed.has(f) && fs.existsSync(path.join(root, f))
         && /process\.argv\[1\]/.test(fs.readFileSync(path.join(root, f), "utf8")));
     assert.deepEqual(own, []);

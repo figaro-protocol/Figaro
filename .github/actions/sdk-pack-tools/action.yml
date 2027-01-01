@@ -1,0 +1,37 @@
+name: The npm release and the bill of materials of the SDK's tarball
+description: >-
+    Installs the npm release tool-versions states, only when it is written as three
+    numbers, and writes the SDK's software bill of materials to sdk/sbom.cdx.json. The
+    one owner of these two steps, which shape the published tarball: sdk-release.yml
+    publishes it and sdk-tarball-check.yml rebuilds it from the tag, and the comparison
+    holds only while both run the same ones. Called after the checkout, Node.js and the
+    SDK's install.
+runs:
+    using: composite
+    steps:
+        # Trusted Publishing's OIDC credential exchange ships in npm 11.5.1;
+        # Node 22 (.nvmrc) bundles npm 10.x, which would look for a token,
+        # find none, and fail auth. A fixed release, never `latest`: the
+        # release's job holds `id-token: write` and mints the provenance users
+        # trust, so only the release tool-versions names at this tag runs
+        # beside it.
+        - name: Install the pinned npm
+          shell: bash
+          run: |
+              set -euo pipefail
+              version=$(bash scripts/tool-version.sh npm)
+              [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tool-versions names npm '$version', not a fixed release"; exit 1; }
+              npm install -g "npm@$version"
+
+        # A software bill of materials in the published tarball
+        # (OSPS-QA-02.02, docs/SHIP_READINESS.md): the SDK's runtime
+        # dependencies in CycloneDX JSON, written to sdk/sbom.cdx.json,
+        # which sdk/package.json's "files" ships, so the npm provenance
+        # covers it. Not under dist/: `npm publish` runs `prepare`, which
+        # rebuilds dist/ from nothing.
+        - name: Software bill of materials
+          shell: bash
+          run: |
+              set -euo pipefail
+              npm sbom --workspace sdk --omit dev --sbom-format cyclonedx > sdk/sbom.cdx.json
+              ls -l sdk/sbom.cdx.json
