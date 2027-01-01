@@ -12,6 +12,10 @@ import { parsedSpec } from "../specFixtures.js";
 export interface Court { id: number; parent: number; name: string; policy: string }
 export interface Chain { chain: string; chainId: number; minJurorsDefault: number; courts: Court[] }
 
+// The walk from a court to the root is written here a second time on purpose.
+// `readPolicyCourts` (`sdk/src/heldValues.ts`) walks a live arbitrator, and
+// these cases hold a clause's court names against a capture: read through that
+// function, a fault in its walk would be in the expected answer too.
 /** The court numbers whose names, read from `root` down, are `path` on one
  *  chain: the root is named alone, any other court by the names of the courts
  *  above it below the root, then its own. A court whose parents do not lead to
