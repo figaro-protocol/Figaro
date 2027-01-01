@@ -12,6 +12,7 @@ import type { Hex } from "./types.js";
 interface ReceiptClient {
     waitForTransactionReceipt(args: {
         hash: Hex;
+        timeout?: number;
         onReplaced?: (replacement: { reason: string; transaction: { hash: Hex } }) => void;
     }): Promise<{ status: string }>;
 }
@@ -24,13 +25,16 @@ type MinedTransaction<Receipt> =
     | { outcome: "replaced"; hash: Hex; reason: string };
 
 /** Wait until the transaction `hash` is mined, and say what became of it. The
- *  same call at another gas price ("repriced") counts as the one sent. */
+ *  same call at another gas price ("repriced") counts as the one sent.
+ *  `options` go to the wait as they are (a timeout in milliseconds, for a slow node). */
 export async function minedTransaction<C extends ReceiptClient>(
     client: C,
     hash: Hex,
+    options: { timeout?: number } = {},
 ): Promise<MinedTransaction<Awaited<ReturnType<C["waitForTransactionReceipt"]>>>> {
     const replacements: { reason: string; hash: Hex }[] = [];
     const receipt = await client.waitForTransactionReceipt({
+        ...options,
         hash,
         onReplaced: ({ reason, transaction }) => { replacements.push({ reason, hash: transaction.hash }); },
     }) as Awaited<ReturnType<C["waitForTransactionReceipt"]>>;
