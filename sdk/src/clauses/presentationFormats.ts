@@ -23,7 +23,8 @@ import { canonicalize } from "../agreement.js";
 import { strippingReviver } from "../safeJson.js";
 import { isBytes32Hex, isPlainRecord } from "../types.js";
 import { stageOfKey, type ClauseSpec, type FieldSpec } from "./spec.js";
-import { formatValidationErrors, type ValidationError } from "./validate.js";
+import { formatValidationErrors } from "./validate.js";
+import type { ValidationError } from "./fieldValue.js";
 
 /** The `format` of a string field whose value is a presentation request. */
 export const PRESENTATION_REQUEST_FORMAT = "presentation-request-v1";

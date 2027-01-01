@@ -1338,7 +1338,7 @@ encoding, and an undeclared stage falls back to `fields`).
 **Pattern**: A string field that declares `formatFromField` takes its format
 from the named sibling's committed value, then from that sibling's default,
 then from its own static `format` (`resolveInputFormat`,
-`sdk/src/clauses/spec.ts`). The grain cap applies only when the
+`sdk/src/clauses/fieldValue.ts`). The grain cap applies only when the
 resolved format is one of the four standards whose grain the validator reads
 (`sdk/src/clauses/grain.ts`): `geohash` (6
 characters for a public value, 12 for a private one), `h3` (resolution 8 and
@@ -1665,7 +1665,7 @@ holds any other character is outside the portable core, so the spec does not
 parse: `portablePatternSize` refuses it before it reads a construct
 (`isPortablePattern`, `sdk/src/clauses/safeRegex.ts`). A value outside printable
 ASCII in a field that declares a pattern is refused with the reason "string
-does not match pattern" (`validateString`, `sdk/src/clauses/validate.ts`), and
+does not match pattern" (`validateString`, `sdk/src/clauses/fieldValue.ts`), and
 `safeRegexTest` answers false on it. A field with no pattern takes any text, in
 any script, bounded by its `maxLength`, which the published format counts in
 UTF-16 code units. The published definition states the rule in the `pattern` description
@@ -1713,7 +1713,7 @@ with no pattern.
 1. An `integer` field's value is a JSON number inside ±(2^53 − 1), however the
    text writes it. Past that range the value is refused with "value … is
    outside the safe integer range" (`validateInteger`,
-   `sdk/src/clauses/validate.ts`, by `Number.isSafeInteger`). Every integer
+   `sdk/src/clauses/fieldValue.ts`, by `Number.isSafeInteger`). Every integer
    a spec itself declares (its `version`, a bound, a length, an item count) is
    inside the same range, or the spec does not parse. A larger number is a
    `bigint` field's, written as a decimal string inside the uint256 word.

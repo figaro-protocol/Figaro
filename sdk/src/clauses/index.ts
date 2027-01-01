@@ -35,7 +35,6 @@ export {
     parseClauseSpec,
     parseFieldSpec,
     parseEachFieldSpec,
-    resolveInputFormat,
     stageKey,
     stageOfKey,
 } from "./spec.js";
@@ -58,8 +57,10 @@ export {
     capGeohashGrain,
 } from "./grain.js";
 
+export { resolveInputFormat } from "./fieldValue.js";
+export type { ValidationError } from "./fieldValue.js";
+
 export type {
-    ValidationError,
     ValidationResult,
     ValidateOptions,
 } from "./validate.js";

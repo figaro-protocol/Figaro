@@ -32,8 +32,8 @@
 
 import { keccak256, toHex, concat, numberToHex, hexToBytes, type Hex } from "viem";
 import { ZERO_BYTES32 } from "./commitments.js";
-import { hexEqual, isPlainRecord, isBytes32Hex, isBytesHex } from "./types.js";
-import { hasLoneSurrogate, type ClauseSpec } from "./clauses/spec.js";
+import { hasLoneSurrogate, hexEqual, isPlainRecord, isBytes32Hex, isBytesHex } from "./types.js";
+import type { ClauseSpec } from "./clauses/spec.js";
 import { validateContent } from "./clauses/validate.js";
 
 // ── Core types ──────────────────────────────────────────────────────────────
