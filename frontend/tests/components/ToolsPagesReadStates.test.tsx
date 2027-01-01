@@ -60,7 +60,7 @@ const EMPTY = /haven.t (registered|published) any/g;
 
 /** Each page: its file, and each list it holds, by the row the list shows for the address. */
 const PAGES = [
-    ["/processes/designer", DesignerLanding, ["published-row-point-of-sale", `agreement-reclaim-row-${KEY}`, `clause-row-${KEY}`]],
+    ["/processes/designer", DesignerLanding, ["published-row-point-of-sale", `agreement-reclaim-row-${KEY}`, `clause-reclaim-row-${KEY}`]],
     ["/clauses/register", ClauseAuthoring, [`clause-reclaim-row-${KEY}`]],
 ] as const;
 

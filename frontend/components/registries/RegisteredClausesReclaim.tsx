@@ -16,6 +16,8 @@
  * VERIFIED in-flight trades compose the clause and surfaces the party-private
  * caveat otherwise — the same pattern as ViewProcessDesignClient's reclaim.
  *
+ * `/clauses/register` and the designer's landing both show this list.
+ *
  * States are `RegistryListState`'s: loading, failed (nothing), empty, list.
  */
 
@@ -67,7 +69,9 @@ function ClauseReclaimRows({ subject, signer }: ListedAddress) {
             describe={clauseRow}
             empty={!signer ? "This address has registered no clauses." : (
                 <>
-                    You haven&apos;t registered any clauses yet. Paste a spec above, or browse the{" "}
+                    You haven&apos;t registered any clauses yet.{" "}
+                    <Link href="/clauses/register" className="underline">Register a clause</Link>{" "}
+                    by pasting its spec, or browse the{" "}
                     <Link href="/clauses" className="underline">protocol-tier clauses</Link>{" "}
                     to see what&apos;s in force.
                 </>
