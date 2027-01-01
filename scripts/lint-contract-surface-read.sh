@@ -9,8 +9,8 @@
 # declares must either:
 #   1. be named by a reader outside the tests and the ABI lists: another
 #      contract under src/ (src/mocks and src/echidna are test apparatus),
-#      the deploy scripts under script/, sdk/src (sdk/src/abis.ts is an ABI
-#      list), frontend/ (its tests and
+#      the deploy scripts under script/, sdk/src (abis.ts there, and in its
+#      registries/ and composability/, are ABI lists), frontend/ (its tests and
 #      public/ excluded), prover/sequencer/src, scripts/ or
 #      ecosystem-agents/runtime; or
 #   2. have a line in scripts/contract-surface-read.allowlist, written
@@ -59,7 +59,7 @@ DIRS = ["src/core", "src/registries", "src/composability"]
 READER_ROOTS = ["src", "script", "sdk/src", "frontend", "prover/sequencer/src", "scripts", "ecosystem-agents/runtime"]
 SKIP_PREFIXES = ("src/mocks/", "src/echidna/", "frontend/tests/", "frontend/public/", "frontend/node_modules/",
                  "frontend/.next", "frontend/out/", "frontend/test-results/", "frontend/playwright-report/")
-SKIP_FILES = {"sdk/src/abis.ts"}
+SKIP_FILES = {"sdk/src/abis.ts", "sdk/src/registries/abis.ts", "sdk/src/composability/abis.ts"}
 EXTS = (".sol", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".rs", ".sh", ".py")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 KEY_CHANGE = "removed by the key change"

@@ -22,7 +22,8 @@
  */
 
 import { decodeFunctionData, encodeFunctionData, parseAbi, type PublicClient, type WalletClient } from "viem";
-import { CORE_ABI, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./abis.js";
+import { CORE_ABI } from "./abis.js";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./registries/abis.js";
 import { isNewProcessId } from "./commitments.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
 import { hexEqual, type Address, type Commitment, type FigaroAddresses, type Hex } from "./types.js";

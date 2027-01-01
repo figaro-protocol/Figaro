@@ -1,11 +1,11 @@
 /**
  * @figaro-protocol/sdk — ABIs
  *
- * Canonical ABI definitions for all Figaro contracts.
- * These are the source of truth — the frontend should eventually import from here.
+ * The interfaces of the Core's three contracts, written by hand.
+ * `sdk/tests/abiParity.test.ts` compares them with the compiled ABIs in `abi/`.
  */
 
-import { keccak256, parseAbi, parseAbiItem, stringToHex } from "viem";
+import { parseAbi, parseAbiItem } from "viem";
 
 // ── Commitment struct type (shared across ABI strings) ──────────────────────
 // Matches CommitmentTypes.Commitment in Solidity:
@@ -140,147 +140,6 @@ export const ATTESTATION_COORDINATOR_ABI = parseAbi([
 ]);
 
 export const EV_ATTESTATION = parseAbiItem(SIG_ATTESTATION);
-
-// ── WitnessSwapAndCommitCoordinator ABI ─────────────────────────────────────
-//
-// Off-protocol executor: fund a FigaroCore bond from a swapped input token,
-// with the swap route bound into the party's Permit2 witness signature. The
-// coordinator funds the party in-place (FigaroCore pulls the bond from
-// `c.buyer`/`c.seller`, never `msg.sender`), so the commitment stays
-// bilaterally signed and the coordinator is never a counterparty.
-
-/** The coordinator's per-leg `SwapFunding` struct as an ABI tuple string.
- *  `enabled = false` skips the leg (the party self-funds the bond token). */
-export const SWAP_FUNDING_TUPLE =
-    "(bool enabled, address inputToken, uint256 maxInput, uint256 permitNonce, uint256 permitDeadline, bytes permitSignature, bytes swapData)";
-
-export const WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI = parseAbi([
-    "function figaroCore() view returns (address)",
-    "function permit2() view returns (address)",
-    "function router() view returns (address)",
-    // Recomputes the Permit2 witness a party must sign for a leg — binds
-    // {router, inputToken, maxInput, keccak256(swapData), commitmentHash, role}
-    // so the signature covers the exact swap route, the one commitment the
-    // leg funds and the party's place in it (0 buyer, 1 seller).
-    "function swapWitness(address inputToken, uint256 maxInput, bytes swapData, bytes32 commitmentHash, uint8 role) view returns (bytes32)",
-    `function swapAndCommit(${COMMITMENT_TUPLE} c, bytes buyerSig, bytes sellerSig, ${SWAP_FUNDING_TUPLE} buyerFunding, ${SWAP_FUNDING_TUPLE} sellerFunding) external returns (bytes32 processId, bytes32 orderHash)`,
-    "error NothingToFund()",
-    "error SwapCallFailed()",
-    "error OutputBelowBond(uint256 received, uint256 required)",
-    // The guard against a call back into the swap, and the token library's
-    // refusal of a transfer or an approval a token did not make.
-    "error ReentrancyGuardReentrantCall()",
-    "error SafeERC20FailedOperation(address token)",
-]);
-
-// ── KeyRegistry ABI ─────────────────────────────────────────────────────────
-
-// One list, one deployment (`FigaroAddresses.keyRegistry`), one stake and one
-// rule for every kind. An entry is found by its kind and its key together: the
-// same key under two kinds is two entries, and a reader asks for the kind it
-// means. A key is a fingerprint of content: a clause's is
-// `computeClauseKey(spec)`, an agreement's `agreementHashOf`, a process
-// design's `processDesignHashOf`; a reader verifies a fetched document by
-// recomputing it (`anchorClauseSpec`, `anchorRegisteredAgreement`,
-// `anchorProcessDesign`). `registeredAt == 0` reads as never registered.
-// `standing` is `bindings` without the content address, for a contract that
-// reads an entry without copying a string.
-export const KEY_REGISTRY_ABI = parseAbi([
-    "function register(bytes32 kind, bytes32 key, string contentURI) external payable",
-    "function requestWithdrawal(bytes32 kind, bytes32 key) external",
-    "function withdraw(bytes32 kind, bytes32 key, address to) external",
-    "function bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
-    "function standing(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn)",
-    "function registrationDeposit() view returns (uint256)",
-    "function withdrawalCooldown() view returns (uint256)",
-    "function releaseAt(bytes32 kind, bytes32 key) view returns (uint256)",
-    "function withdrawable(bytes32 kind, bytes32 key) view returns (bool)",
-    "event Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)",
-    "event WithdrawalRequested(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, uint256 amount, uint256 releaseAt)",
-    "event DepositWithdrawn(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, address to, uint256 amount)",
-    "error WrongDeposit(uint256 provided, uint256 required)",
-    "error ZeroKind()",
-    "error ZeroKey()",
-    "error EmptyContentURI()",
-    "error AlreadyRegistered(bytes32 kind, bytes32 key)",
-    "error NotRegistered(bytes32 kind, bytes32 key)",
-    "error NotRegisteredBy(address caller, address registeredBy)",
-    "error AlreadyWithdrawn()",
-    "error NothingPending()",
-    "error CooldownActive(uint256 releaseAt)",
-    "error ZeroRecipient()",
-    "error TransferFailed()",
-]);
-
-
-// ── The kinds this project's tools list ─────────────────────────────────────
-
-// The kinds the SDK, the reference frontend and the seeding register and read
-// in the list of keys, each the hash of a plain string. The kind is an open
-// namespace: the contract holds no list of kinds and gives none a rule of its
-// own, and another builder may list under kinds of its own.
-
-/** `keccak256("figaro:clause")` — a clause, keyed by `computeClauseKey(spec)`. */
-export const CLAUSE_KIND = keccak256(stringToHex("figaro:clause"));
-/** `keccak256("figaro:agreement")` — a registered agreement, keyed by `agreementHashOf`. */
-export const AGREEMENT_KIND = keccak256(stringToHex("figaro:agreement"));
-/** `keccak256("figaro:process-design")` — a process design, keyed by `processDesignHashOf`. */
-export const PROCESS_DESIGN_KIND = keccak256(stringToHex("figaro:process-design"));
-
-// ── ERC-20 ABI (standard + EIP-2612 permit + the Transfer event) ──────────
-
-export const ERC20_ABI = parseAbi([
-    "function balanceOf(address account) view returns (uint256)",
-    "function approve(address spender, uint256 amount) external returns (bool)",
-    "function allowance(address owner, address spender) view returns (uint256)",
-    "function name() view returns (string)",
-    "function symbol() view returns (string)",
-    "function decimals() view returns (uint8)",
-    "function nonces(address owner) view returns (uint256)",
-    "function DOMAIN_SEPARATOR() view returns (bytes32)",
-    "function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s) external",
-    "event Transfer(address indexed from, address indexed to, uint256 value)",
-]);
-
-// ── The proof gateway (an outside contract: SP1's verifier gateway) ─────────
-
-/** The one getter Figaro's readers call: the verifier a proof selector leads
- *  to, and whether its owner froze it. */
-export const PROOF_GATEWAY_ABI = parseAbi(["function routes(bytes4) view returns (address verifier, bool frozen)"]);
-
-// ── MembersRegistry ABI ────────────────────────────────────────────────────
-
-// Withdrawal is TWO calls: `requestWithdrawal` de-surfaces immediately and starts
-// the cooldown; `withdraw` releases the ETH once `releaseAt` has passed. Readers
-// that care about who is CURRENTLY surfaced fold `MemberWithdrawalRequested` —
-// `MemberWithdrawn` is only the custody event and can arrive much later.
-export const MEMBERS_REGISTRY_ABI = parseAbi([
-    "function register(string metadataURI) external payable",
-    "function updateProfile(string metadataURI) external",
-    "function requestWithdrawal() external",
-    "function withdraw(address to) external",
-    "function registered(address member) view returns (bool)",
-    "function liveSince(address member) view returns (uint64)",
-    "function registrationDeposit() view returns (uint256)",
-    "function withdrawalCooldown() view returns (uint256)",
-    "function pendingDeposit(address member) view returns (uint256)",
-    "function releaseAt(address member) view returns (uint256)",
-    // Ask the CHAIN whether a claim is due — never compare `releaseAt` against a
-    // client clock; block time and wall time drift, and the comparison silently
-    // disables a legitimate claim.
-    "function withdrawable(address member) view returns (bool)",
-    "event MemberRegistered(address indexed member, string metadataURI)",
-    "event MemberProfileUpdated(address indexed member, string metadataURI)",
-    "event MemberWithdrawalRequested(address indexed member, uint256 amount, uint256 releaseAt)",
-    "event MemberWithdrawn(address indexed member, address to, uint256 amount)",
-    "error AlreadyRegistered()",
-    "error NotRegistered()",
-    "error WrongStake()",
-    "error NothingPending()",
-    "error CooldownActive(uint256 releaseAt)",
-    "error ZeroRecipient()",
-    "error TransferFailed()",
-]);
 
 // ── FigaroBatchVerifier ABI ──────────────────────────────────────────────────
 // The batch-resolution verifier (proof-based scaling). settleBatch carries the

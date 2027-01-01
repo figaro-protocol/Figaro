@@ -89,7 +89,7 @@ const rpcTransport = (url) => http(url, {
 
 const fn = (sig) => parseAbiItem(`function ${sig}`);
 const ev = (sig) => parseAbiItem(`event ${sig}`);
-/** A member of one of the SDK's ABIs (sdk/src/abis.ts), for the two registries a current release deploys. */
+/** A member of one of the SDK's ABIs (sdk/src/registries/abis.ts), for the two registries a current release deploys. */
 const keys = (name) => getAbiItem({ abi: KEY_REGISTRY_ABI, name });
 const members = (name) => getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name });
 

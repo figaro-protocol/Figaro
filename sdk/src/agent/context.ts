@@ -15,18 +15,74 @@ import type {
     Hex,
     Address,
     FigaroAddresses,
-    AgentProcessContext,
     Process,
     Order,
+} from "../types.js";
+import type {
     RegisteredClause,
     RegisteredMember,
     RegisteredProcessDesign,
     AgreementBinding,
-} from "../types.js";
+} from "../registries/types.js";
+import { OrderState } from "../types.js";
 import { Topology } from "../state.js";
 import { walletRecord } from "../derive/queries.js";
-import { batchVerifiersOf, fetchCoreEvents } from "../events.js";
+import { batchVerifiersOf, fetchCoreEvents, type ResolutionUniverse } from "../events.js";
 import { DiscoveryGraph, fetchDiscoveryEvents } from "../discovery.js";
+
+// ── Agent context (the JSON briefing an agent receives) ─────────────────────
+
+export interface AgentProcessContext {
+    processId: Hex;
+    rootBuyer: Address;
+    token: Address;
+    runningTotal: bigint;
+    activeOrderCount: number;
+    resolved: boolean;
+    orders: AgentOrderContext[];
+    /** The path the process runs on (`Process.path`), where the reader knew it. */
+    path?: ResolutionUniverse;
+}
+
+export interface AgentOrderContext {
+    orderHash: Hex;
+    buyer: Address;
+    seller: Address;
+    payment: bigint;
+    runningTotal: bigint;
+    state: "Active" | "Resolved";
+}
+
+/**
+ * Build a structured context object for an agent.
+ * This is the JSON briefing an LLM or specialized agent receives.
+ */
+export function buildAgentContext(topology: Topology, processId: Hex): AgentProcessContext | null {
+    const process = topology.getProcess(processId);
+    if (!process) return null;
+
+    const orders: AgentOrderContext[] = [...process.orders.values()].map((o) => ({
+        orderHash: o.orderHash,
+        buyer: o.buyer,
+        seller: o.seller,
+        payment: o.payment,
+        runningTotal: o.runningTotal,
+        state: o.state === OrderState.Active ? "Active" : "Resolved",
+    }));
+
+    return {
+        processId,
+        rootBuyer: process.rootBuyer,
+        token: process.token,
+        runningTotal: process.runningTotal,
+        activeOrderCount: [...process.orders.values()].filter(
+            (o) => o.state === OrderState.Active,
+        ).length,
+        resolved: process.resolved,
+        orders,
+        ...(process.path ? { path: process.path } : {}),
+    };
+}
 
 export interface SyncResult {
     /** Number of new OrderCommitted events ingested. */
@@ -140,7 +196,7 @@ export class FigaroContext {
      * This is what you feed to an LLM or specialized agent.
      */
     getProcessBriefing(processId: Hex): AgentProcessContext | null {
-        return this.topology.buildAgentContext(processId);
+        return buildAgentContext(this.topology, processId);
     }
 
     /** Get the raw Process object. */

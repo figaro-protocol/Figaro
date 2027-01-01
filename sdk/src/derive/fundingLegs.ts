@@ -23,7 +23,7 @@
 
 import { decodeEventLog } from "viem";
 import type { Hex, Address } from "../types.js";
-import { ERC20_ABI } from "../abis.js";
+import { ERC20_ABI } from "../outside/abis.js";
 import { forEachConcurrently } from "../boundedConcurrency.js";
 import { readSwapCoordinatorContracts } from "../swapFunding.js";
 import type { VenueEvent, SwapLeg } from "./composition.js";

@@ -28,12 +28,14 @@
 
 import { hexEqual, type ChainPosition, compareChainOrder, isPlainRecord } from "./types.js";
 import { type PublicClient, type Log } from "viem";
-import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./abis.js";
+import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./registries/abis.js";
 import { decodeLogs, fetchLogsChunked } from "./events.js";
 import type {
     Hex,
     Address,
     FigaroAddresses,
+} from "./types.js";
+import type {
     ClauseRegisteredEvent,
     ClauseWithdrawnEvent,
     MemberRegisteredEvent,
@@ -46,7 +48,7 @@ import type {
     RegisteredMember,
     RegisteredProcessDesign,
     AgreementBinding,
-} from "./types.js";
+} from "./registries/types.js";
 import { canonicalContentHash, canonicalize } from "./agreement.js";
 import { strippedKeyPath } from "./safeJson.js";
 

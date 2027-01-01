@@ -100,7 +100,7 @@ import {
     encodeFunctionData, getAddress, keccak256, numberToHex, parseAbi, stringToHex,
     toFunctionSelector, zeroAddress, type Address, type Hex,
 } from "viem";
-import { ERC20_ABI } from "./abis.js";
+import { ERC20_ABI } from "./outside/abis.js";
 import { isBytes32Hex, isBytesHex, isPlainRecord } from "./types.js";
 import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, transferRefusal, type BalanceTraceClient } from "./balanceTrace.js";
 import { contractRefusal } from "./contractRefusal.js";

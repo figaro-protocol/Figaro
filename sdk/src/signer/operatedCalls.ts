@@ -13,10 +13,9 @@
  */
 
 import { toFunctionSelector, type Abi, type AbiFunction, type Address, type Hex } from "viem";
-import {
-    CORE_ABI, ATTESTATION_COORDINATOR_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
-    KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, BATCH_VERIFIER_ABI,
-} from "../abis.js";
+import { CORE_ABI, ATTESTATION_COORDINATOR_ABI, BATCH_VERIFIER_ABI } from "../abis.js";
+import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "../registries/abis.js";
+import { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "../composability/abis.js";
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS } from "../orderFee.js";
 import { isAddressHex } from "../types.js";
 import { APPROVE_SELECTOR } from "./policy.js";

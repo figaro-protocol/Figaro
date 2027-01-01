@@ -24,7 +24,7 @@ import { maxUint256, type Account, type WalletClient, type PublicClient } from "
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
-import { ERC20_ABI } from "../abis.js";
+import { ERC20_ABI } from "../outside/abis.js";
 import { contractRefusal } from "../contractRefusal.js";
 import { type TxResult } from "./autonomous.js";
 import { commitWithOrderFee } from "../orderFee.js";

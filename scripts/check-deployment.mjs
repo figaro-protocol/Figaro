@@ -82,7 +82,8 @@ import { createPublicClient, getAbiItem, http } from "viem";
 // without its top-level `block`. Built output: run
 // `npm run build` in sdk/ when dist/ is stale.
 import { computeClauseKey } from "../sdk/dist/discovery.js";
-import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, PROOF_GATEWAY_ABI } from "../sdk/dist/abis.js";
+import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../sdk/dist/registries/abis.js";
+import { PROOF_GATEWAY_ABI } from "../sdk/dist/outside/abis.js";
 import { fetchLogsChunked, readHeldValuesOutcome, specHeldValues } from "../sdk/dist/index.js";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
