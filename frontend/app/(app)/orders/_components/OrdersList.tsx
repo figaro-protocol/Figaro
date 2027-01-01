@@ -35,6 +35,7 @@
 
 import Link from "@/components/shared/Link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { create } from "zustand";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { tokenFigure } from "@/lib/shared/utils";
@@ -178,7 +179,22 @@ const TURN_WORDS = {
     },
 } as const;
 
-export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sendingCall = null, listings }: {
+/** The orders this page handed a relay, by order id. Held outside the page's
+ *  components, so a card or row still says so when the page is left and come
+ *  back to; it goes with the order once the chain read shows the commit. */
+const useRelayHeld = create<{ ids: ReadonlySet<string> }>(() => ({ ids: new Set<string>() }));
+const holdAtRelay = (orderId: string) => useRelayHeld.setState(({ ids }) => ({ ids: new Set([...ids, orderId]) }));
+
+/** What a card or a row says of an order this page handed a relay. */
+function RelayHoldsNote() {
+    return (
+        <p className="text-xs text-ink-muted" role="status" data-testid="orders-relayed">
+            The relay holds the order. It is not on the chain until a batch carries it, and the relay&rsquo;s timing can carry it past its deadline, so it stays listed here until the chain read shows the commit.
+        </p>
+    );
+}
+
+export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sendingCall = null, relayed = false, listings }: {
     act: keyof typeof TURN_WORDS;
     payload: CommitmentPayload;
     /** Opens the act's flow, handing it the bond-approval step it runs after
@@ -191,6 +207,9 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
      *  sent: the accept's commit, which exists only once this wallet has
      *  signed (`useOrderCommitmentFlow().broadcastCall`). */
     sendingCall?: ContractCall | null;
+    /** This page handed the order to a relay: the card says so and offers no
+     *  act until the chain read shows the commit. */
+    relayed?: boolean;
     listings: ReadonlyArray<Listing>;
 }) {
     const words = TURN_WORDS[act];
@@ -211,7 +230,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     // The gas cost of the next transaction this wallet sends for the act
     // (`reads.gasCall`). The accept's own broadcast shows once the signature
     // exists, while it is sent (`sendingCall`).
-    const gasCall = ownSellerSignature ? null : reads.gasCall(act === "submit");
+    const gasCall = ownSellerSignature || relayed ? null : reads.gasCall(act === "submit");
 
     return (
         <Card className="rounded-lg p-5 space-y-4" data-testid={words.cardTestId}>
@@ -254,8 +273,9 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                 />
             )}
             {!ownSellerSignature && <CommitDeadlineHold reads={reads} testIdPrefix="orders-act" />}
+            {relayed && <RelayHoldsNote />}
             <div className="flex gap-2">
-                {!ownSellerSignature && (
+                {!ownSellerSignature && !relayed && (
                     <CommitActButton reads={reads} onAct={onAct} acting={isActing} words={words} testId={words.actTestId} className="flex-1" />
                 )}
                 <Button
@@ -421,11 +441,7 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
                     Sent. This row goes once the chain read shows the commit.
                 </p>
             )}
-            {send.sent === "relay" && (
-                <p className="text-xs text-ink-muted" role="status" data-testid="order-signed-both-relayed">
-                    The relay holds the order. It is not on the chain until a batch carries it, and the relay&rsquo;s timing can carry it past its deadline, so this row stays until the chain read shows the commit.
-                </p>
-            )}
+            {send.sent === "relay" && <RelayHoldsNote />}
             {send.error && send.error !== deadlineHoldText(reads) && <p className="text-xs text-error-fg" data-testid="order-signed-both-error">{send.error}</p>}
             {reads.offered && (
                 <div className="flex justify-end">
@@ -541,7 +557,9 @@ function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: Reado
 }
 
 /** The relayed payloads that await one act of mine (`awaits`), and that act:
- *  `send` the payload, then drop it from the list. The seller-bond approval
+ *  `send` the payload. One sent to the chain is then dropped from the list;
+ *  one a relay took stays, told as held (`isHeld`), until the chain read
+ *  shows the commit. The seller-bond approval
  *  runs after the confirm (`beforeBroadcast`), and a failure is told as
  *  `failure` where it says nothing itself. */
 function useRelayedAct(
@@ -552,16 +570,21 @@ function useRelayedAct(
 ) {
     const { pending, dismiss } = usePendingSellerSignature(awaits);
     const { busyKey, error, run } = useKeyedBusyAction<number>();
+    const chainId = useChainId();
+    const heldIds = useRelayHeld((s) => s.ids);
+    const idOf = (payload: CommitmentPayload) => commitmentOrderHash(payload.commitment, chainId).toLowerCase();
+    const isHeld = (payload: CommitmentPayload) => heldIds.has(idOf(payload));
     const act = async (index: number, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
         const payload = pending[index];
         if (!payload) return;
         await run(index, failure, async () => {
-            await send(payload, { beforeBroadcast, relay });
-            dismiss(index);
+            // A direct-path send returns its transaction, a relay its receipt.
+            if (typeof await send(payload, { beforeBroadcast, relay }) === "string") dismiss(index);
+            else holdAtRelay(idOf(payload));
             reset();
         });
     };
-    return { pending, dismiss, busyKey, error, act };
+    return { pending, dismiss, busyKey, error, act, isHeld };
 }
 
 export function OrdersList() {
@@ -703,11 +726,13 @@ export function OrdersList() {
     // confirm, then runs the party's bond approval and sends. The copy stays
     // until the chain read returns the commit, which forgets it above.
     const { busyKey: sendingBoth, errors: sendBothError, run: runSendBoth } = useRowAct();
-    const [sentBoth, setSentBoth] = useState<Record<string, "chain" | "relay">>({});
+    const [sentBoth, setSentBoth] = useState<ReadonlySet<string>>(new Set());
+    const relayHeld = useRelayHeld((s) => s.ids);
     const sendSignedByBoth = useCallback(async (copy: SignedOrderCopy, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
         await runSendBoth(copy.orderId, async () => {
             const result = await commitOrder(copy.payload, { beforeBroadcast, relay });
-            setSentBoth((prev) => ({ ...prev, [copy.orderId]: typeof result === "string" ? "chain" : "relay" }));
+            if (typeof result === "string") setSentBoth((prev) => new Set([...prev, copy.orderId]));
+            else holdAtRelay(copy.orderId.toLowerCase());
             reset();
         }, (cause) => extractErrorMessage(cause, "Sending the order failed."));
     }, [commitOrder, reset, runSendBoth]);
@@ -787,6 +812,7 @@ export function OrdersList() {
                                         onDismiss={() => incoming.dismiss(index)}
                                         isActing={incoming.busyKey === index || flowStep === "signing" || flowStep === "committing"}
                                         sendingCall={incoming.busyKey === index ? broadcastCall : null}
+                                        relayed={incoming.isHeld(payload)}
                                         listings={listings}
                                     />
                                 ))}
@@ -806,6 +832,7 @@ export function OrdersList() {
                                         onAct={(beforeBroadcast, relay) => void ready.act(index, beforeBroadcast, relay)}
                                         onDismiss={() => ready.dismiss(index)}
                                         isActing={ready.busyKey === index}
+                                        relayed={ready.isHeld(payload)}
                                         listings={listings}
                                     />
                                 ))}
@@ -863,7 +890,7 @@ export function OrdersList() {
                                                 onSend: (beforeBroadcast, relay) => void sendSignedByBoth(copy, beforeBroadcast, relay),
                                                 sending: sendingBoth === copy.orderId,
                                                 error: sendBothError[copy.orderId] ?? null,
-                                                sent: sentBoth[copy.orderId] ?? null,
+                                                sent: relayHeld.has(copy.orderId.toLowerCase()) ? "relay" : sentBoth.has(copy.orderId) ? "chain" : null,
                                             }}
                                             onDismiss={() => chainId && forgetSentOrder({ address, chainId, orderId: copy.orderId })}
                                         />

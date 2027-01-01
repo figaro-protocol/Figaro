@@ -22,7 +22,7 @@ import { CHAIN_ID, CORE } from "../support/parties";
 import { signCommitment } from "../support/signedOrder";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
-import type { Commitment } from "@figaro-protocol/sdk";
+import { computeOrderHash, type Commitment } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { contractRevertMessage } from "@/lib/shared/errors";
 
@@ -37,13 +37,27 @@ const m = vi.hoisted(() => ({
     commitOrder: (async () => "0x01") as (payload: unknown, opts: unknown) => Promise<unknown>,
     calls: [] as Array<{ payload: unknown; opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown } }>,
     approvalOwners: [] as Array<string | undefined>,
+    /** The order relayed back to the connected wallet to submit, if any. */
+    ready: null as unknown,
 }));
 
 vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => m.address }, {
     ...(await import("../support/chainTimeMock")).chainTimeMock(() => m.block),
 }));
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
-    (await import("../support/ordersListQuiet")).nothingPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()));
+// Nothing is pending but the order a test hands the channel for submission,
+// which stays pending while the chain read says it is not committed.
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>();
+    const quiet = (await import("../support/ordersListQuiet")).nothingPendingMock(actual);
+    return {
+        ...quiet,
+        usePendingSellerSignature: (awaits: unknown) => {
+            const { isUncommitted } = actual.useIsUncommitted();
+            const pending = awaits === actual.awaitsMyBroadcast && m.ready && isUncommitted(m.ready as CommitmentPayload) ? [m.ready] : [];
+            return { pending, dismiss: () => { m.ready = null; } };
+        },
+    };
+});
 vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock({
     commitOrder: (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => {
         m.calls.push({ payload, opts });
@@ -64,6 +78,7 @@ import { SIGNED_SENT_STORAGE_KEY, keepSentOrder } from "@/lib/checkout/signedUns
 import { ANVIL_KEYS } from "../anvilAccounts";
 import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 
+const orderHashOf = (p: CommitmentPayload) => computeOrderHash(p.commitment, CHAIN_ID, CORE);
 const sentCopies = () => sentCopiesOf(BUYER.address);
 
 const { agreement: AGREEMENT, commitment: COMMITMENT } = notedOrder(BUYER.address, SELLER.address, 43n);
@@ -85,6 +100,7 @@ beforeEach(() => {
     m.commitOrder = async () => "0x01";
     m.calls = [];
     m.approvalOwners = [];
+    m.ready = null;
 });
 
 const sendButton = () => screen.queryByTestId("btn-send-signed-both") as HTMLButtonElement | null;
@@ -154,5 +170,38 @@ describe("/orders — an order signed by both, sent to the chain from its row", 
         await waitFor(() => expect(sentCopies()).toEqual({}));
         expect(screen.queryByTestId("order-signed-both-row")).toBeNull();
         expect(screen.queryByTestId("order-signed-both-send-note")).toBeNull();
+    });
+});
+
+describe("/orders — an order handed to a relay from its Your turn card", () => {
+    it("keeps the card, which says the relay holds the order, until the chain read returns the commit", async () => {
+        m.address = SELLER.address;
+        m.ready = payload;
+        m.commitOrder = async () => ({ orderId: "held by the relay" });
+        const first = render(<OrdersList />);
+        const button = await screen.findByTestId("btn-submit-ready-order") as HTMLButtonElement;
+        await waitFor(() => expect(button.disabled).toBe(false), { timeout: 5000 });
+        fireEvent.click(button);
+        const note = await screen.findByTestId("orders-relayed");
+        expect(note.textContent).toMatch(/The relay holds the order\. It is not on the chain until a batch carries it/);
+        expect(screen.getByTestId("order-ready-to-submit-card")).toBeTruthy();
+        expect(screen.queryByTestId("btn-submit-ready-order")).toBeNull();
+
+        // Leaving the page and coming back does not offer the act again.
+        first.unmount();
+        const second = render(<OrdersList />);
+        await screen.findByTestId("orders-relayed");
+        expect(screen.queryByTestId("btn-submit-ready-order")).toBeNull();
+        second.unmount();
+
+        // Once the chain read returns the commit, the card is gone. The tab's
+        // copy of the same order is forgotten by that read, which says it has
+        // answered.
+        keepSentOrder({ address: SELLER.address, chainId: CHAIN_ID, payload });
+        ordersChain.committed = [orderHashOf(payload)];
+        render(<OrdersList />);
+        await waitFor(() => expect(sentCopiesOf(SELLER.address)).toEqual({}));
+        expect(screen.queryByTestId("order-ready-to-submit-card")).toBeNull();
+        expect(screen.queryByTestId("orders-relayed")).toBeNull();
     });
 });
