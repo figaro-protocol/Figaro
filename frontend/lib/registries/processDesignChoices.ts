@@ -122,6 +122,13 @@ export interface ProcessDesignImage {
     alt: string;
 }
 
+/** The name a list shows for a process design: the designer's own, from the
+ *  pinned document, else the slug derived from its hash (while the document
+ *  loads, or where the designer gave no name). */
+export function processDesignNameOf(doc: { name?: string } | null | undefined, slug: string): string {
+    return doc?.name ?? slug;
+}
+
 /** The image a pinned process design document names, or null when it names
  *  none or names a locator the page would not load (the logo's rule:
  *  `resolveMemberDocumentUri`). Presentation only: no hash covers it. */
@@ -252,9 +259,7 @@ export function useProcessDesignChoices(
                 stakeWithdrawn: event.stakeWithdrawn,
                 networkTargets: [networkTarget],
                 state,
-                // The editorial name from the pinned process design once it loads;
-                // the content-derived slug (the identity) while it loads.
-                name: processDesign?.name ?? event.slug,
+                name: processDesignNameOf(processDesign, event.slug),
                 summary: processDesign?.summary ?? processDesign?.description ?? null,
                 image: processDesignImageOf(processDesign),
                 agreementCount: processDesign ? processDesign.agreements.length : null,

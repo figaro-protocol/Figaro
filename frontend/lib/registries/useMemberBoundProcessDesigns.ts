@@ -20,6 +20,7 @@ import {
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { processDesignHashOf } from "@figaro-protocol/sdk";
+import { processDesignNameOf } from "@/lib/registries/processDesignChoices";
 import { bindsProcessDesign, findListingByAddress } from "@/lib/registries/memberListing";
 import {
     useAllPublishedProcessDesigns,
@@ -123,7 +124,7 @@ export function useMemberBoundProcessDesigns(
                 );
                 processDesigns.push({
                     slug,
-                    name: slug,
+                    name: processDesignNameOf(m.processDesign, slug),
                     hydratedProcessDesign: m,
                     coSellerBindings: binding?.coSellerBindings ?? [],
                     paths: acceptedPaths(profile, processDesignHash),
