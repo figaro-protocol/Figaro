@@ -18,6 +18,7 @@
 "use client";
 
 import { activeChain } from "@/lib/shared/chains";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { useCallback, useEffect, useState } from "react";
 import { readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
 import type {
@@ -52,7 +53,7 @@ export interface OnboardingProfileDraft {
      *  divisor, a declared credential id), clauseId → field → value —
      *  checkout folds them onto composed profile-sourced leaves. Absent when
      *  the member fills none. */
-    profileClauseValues?: Record<string, Record<string, unknown>>;
+    profileClauseValues?: ClauseFields;
 }
 
 /** The profile draft an edit form starts from: the fields of a published

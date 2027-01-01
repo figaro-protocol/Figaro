@@ -14,6 +14,10 @@ import { BaseError, ContractFunctionRevertedError } from "viem";
  *  wording of that rule, shown wherever a typed amount or a quote of zero is refused. */
 export const ZERO_PAYMENT_MESSAGE = "The payment must be more than zero.";
 
+/** `WitnessSwapAndCommitCoordinator` commits through `FigaroCore`: the one wording
+ *  of the refusal of a swap-funded bond on the batch path. */
+export const SWAP_FUNDED_DIRECT_ONLY = "A bond funded by a swap is committed through FigaroCore, so it is offered on the direct path alone.";
+
 /**
  * What a claim says when a registry's transfer of the stake was refused
  * (`TransferFailed`). An account controlled by a key alone always receives

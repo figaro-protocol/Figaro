@@ -22,6 +22,7 @@ import {
     fetchHydratedProcessDesign, getProcessDesignLoadError } from "@/lib/registries/useProcessDesignRegistry";
 import { PENDING, mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import { documentSummary } from "@/lib/shared/documentSummary";
 
 /** Process clauses the seller may bind co-seller wallets to when they
  *  adopt this process design. Emitted for every non-root order that carries a
@@ -201,7 +202,7 @@ export function useProcessDesignChoices(
                 networkTargets: [networkTarget],
                 state: hydratedProcessDesign ? "loaded" : "loading",
                 name: processDesignNameOf(processDesign, event.slug),
-                summary: processDesign?.summary ?? processDesign?.description ?? null,
+                summary: documentSummary(processDesign),
                 image: processDesignImageOf(processDesign),
                 agreementCount: processDesign ? processDesign.agreements.length : null,
                 clauses: hydratedProcessDesign ? processDesignComposedClauseKeys(hydratedProcessDesign.processDesign, hydratedProcessDesign.agreements) : null,

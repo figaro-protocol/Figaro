@@ -25,6 +25,7 @@ import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specCatalogFills
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
 import { checkContentAddress } from "@figaro-protocol/sdk";
 import { shortHash } from "@/lib/shared/formatHex";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 
 /** A loaded clause spec: the SDK `ClauseSpec` (content-only — `fields`/`stages`),
  *  the hints the SDK reads from its `block` (`readBlockHints`, the one reading
@@ -662,7 +663,7 @@ function describeFields(
         }
         const values = renderFieldValues(field, d[field.name]);
         if (values.length === 0) continue;
-        fields.push({ name: field.name, label: field.label ?? field.name, values });
+        fields.push({ name: field.name, label: fieldLabel(field), values });
     }
     return { fields, blinded };
 }

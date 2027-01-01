@@ -39,6 +39,7 @@ import { getRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { clauseDesignFills, entriesWithLoadedSpec, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { truncateHex } from "@/lib/shared/formatHex";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 
@@ -321,7 +322,7 @@ export function unfilledProcessDesignClauses(
         for (const field of spec.fields) {
             if (!field.required || !fills.includes(field.name)) continue;
             if (isFilledValue(values?.[field.name])) continue;
-            missing.push({ clauseKey, clauseTitle: spec.title ?? clauseKey, fieldLabel: field.label ?? field.name });
+            missing.push({ clauseKey, clauseTitle: spec.title ?? clauseKey, fieldLabel: fieldLabel(field) });
         }
     }
     return missing;

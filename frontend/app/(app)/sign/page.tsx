@@ -86,7 +86,7 @@ import {
     sealedMessageFromText,
     sealedOpeningLine,
     unopenedSealedLine,
-    type SealedUnopenedReason,
+    SEALED_UNOPENED_REASONS,
     sealingKeyReaderFor,
     type AnswerDestination,
 } from "@/lib/data/handoff/sealedOrders";
@@ -98,10 +98,6 @@ import { PresentationAttachPanel } from "@/components/runtime/PresentationAttach
 import { ResolveCapacityFigure } from "@/components/runtime/ResolveCapacityFigure";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
-
-/** The reasons a sealed order that reached the wallet was not opened, in
- *  the order /sign states them. */
-const UNOPENED_REASONS: readonly SealedUnopenedReason[] = ["no-key", "refused", "no-deployment", "no-chain", "failed"];
 
 /** What the page says of a link whose text is not a sealed order. */
 const UNSEALED_LINK_LINE =
@@ -672,7 +668,7 @@ function SignPageContent() {
                             {channelError}
                         </p>
                     )}
-                    {UNOPENED_REASONS.map((reason) => {
+                    {SEALED_UNOPENED_REASONS.map((reason) => {
                         const count = inbox.unopenedSealed.filter((u) => u.reason === reason).length;
                         return count > 0 ? (
                             <p key={reason} className="text-xs text-warning-fg" data-testid="sign-sealed-unopened" data-reason={reason}>

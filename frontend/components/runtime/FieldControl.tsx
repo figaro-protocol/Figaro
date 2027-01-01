@@ -53,6 +53,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { validateContent, type ClauseSpec, type FieldSpec } from "@figaro-protocol/sdk/clauses";
 import { labelEnumValue } from "@/lib/shared/clauseSpecSource";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { Input } from "@/components/ui/Input";
 import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { Button } from "@/components/ui/Button";
@@ -193,10 +194,7 @@ export function FieldControl({
     // A blinding field (`blinding: true`) is drawn by tooling when the data is
     // collected, never typed: no form, in any phase, offers an input for it.
     if (field.blinding === true) return null;
-    // The spec's own display label (the same `label ?? name` fallback
-    // `describeClause` uses on the read side), so a field reads identically
-    // where it is FILLED and where it is later REPORTED.
-    const labelText = field.label ?? field.name;
+    const labelText = fieldLabel(field);
     const label = hideLabel ? null : (
         <span
             className={`text-xs text-ink-muted${field.description ? " cursor-help" : ""}`}

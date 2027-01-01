@@ -69,7 +69,7 @@ import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registr
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
-import { extractErrorMessage, ZERO_PAYMENT_MESSAGE, BOTH_SIGNATURES_REQUIRED, ORDER_COMMITTED_TEXT } from "@/lib/shared/errors";
+import { extractErrorMessage, SWAP_FUNDED_DIRECT_ONLY, ZERO_PAYMENT_MESSAGE, BOTH_SIGNATURES_REQUIRED, ORDER_COMMITTED_TEXT } from "@/lib/shared/errors";
 import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
@@ -518,7 +518,7 @@ export function useOrderCommitmentFlow() {
             }
         }
         if (path === "batch" && swapFunded) {
-            throw new Error("A bond funded by a swap is committed through FigaroCore, so it is offered on the direct path alone.");
+            throw new Error(SWAP_FUNDED_DIRECT_ONLY);
         }
         if (path === "batch" && !relay) {
             throw new Error("This order is signed for the batch path, and no relay that passes the check against this deployment's batch verifier is known, so nothing was signed or sent. Name a relay, or ask for the order on the direct path.");
@@ -647,7 +647,7 @@ export function useOrderCommitmentFlow() {
             // (`WitnessSwapAndCommitCoordinator` commits through FigaroCore).
             const path = preview.path ?? "direct";
             if (path === "batch" && funding) {
-                throw new Error("A bond funded by a swap is committed through FigaroCore, so it is offered on the direct path alone.");
+                throw new Error(SWAP_FUNDED_DIRECT_ONLY);
             }
             setStep("signing");
             // The buyer's optional swap-funded bond leg is QUOTED before the

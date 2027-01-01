@@ -25,6 +25,7 @@ import {
 } from "@/lib/registries/onboardingState";
 import { PRICE_FORMAT_REASON, parseCatalogCsv, uid } from "@/lib/registries/parseCatalogCsv";
 import {
+    DEFAULT_UNIT_SYSTEM,
     gramsToInput,
     lengthUnitLabel,
     massUnitLabel,
@@ -203,7 +204,7 @@ export function OnboardingCatalogForm({
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("catalog");
 
     const [items, setItems] = useState<FormItem[]>([emptyItem()]);
-    const [unitSystem, setUnitSystem] = useState<UnitSystem>("metric");
+    const [unitSystem, setUnitSystem] = useState<UnitSystem>(DEFAULT_UNIT_SYSTEM);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [importErrors, setImportErrors] = useState<string[]>([]);
     const [importedCount, setImportedCount] = useState<number | null>(null);
@@ -233,7 +234,7 @@ export function OnboardingCatalogForm({
     // items with the local default `[emptyItem()]`.
     // It runs during render, once: the draft is React state already read.
     if (!hydrated && loaded) {
-        const storedUnitSystem = state.catalog?.unitSystem ?? "metric";
+        const storedUnitSystem = state.catalog?.unitSystem ?? DEFAULT_UNIT_SYSTEM;
         setUnitSystem(storedUnitSystem);
         const stored = state.catalog?.items;
         if (stored && stored.length > 0) {

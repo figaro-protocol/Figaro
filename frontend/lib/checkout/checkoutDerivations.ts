@@ -27,6 +27,7 @@ import {
     specSource,
 } from "@/lib/shared/clauseSpecSource";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 
@@ -85,7 +86,7 @@ export function unpriceablePriceRefusal(sellerName: string, itemName: string, pr
  * checkout walk refuses it. Null for a priced row. `name` is the co-seller
  * as the breakdown names it.
  */
-function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
+export function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
     const unit = pricing.item?.rateUnit ?? "unit";
     switch (pricing.issue) {
         case undefined:
@@ -444,7 +445,7 @@ export function unfilledRequiredFills(
                     clauseKey: clause.clauseKey,
                     clauseTitle: clauseTitleOrKey(clause.clauseKey),
                     fieldName: field.name,
-                    fieldLabel: field.label ?? field.name,
+                    fieldLabel: fieldLabel(field),
                 });
             }
         }

@@ -39,6 +39,7 @@ import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
+import { documentSummary } from "@/lib/shared/documentSummary";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";
 import {
@@ -46,11 +47,6 @@ import {
     anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery, stakeViewTotal,
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
-
-/** What a row says of a pinned document: its summary, else its description. */
-function descriptionOf(doc: { summary?: string; description?: string }): string {
-    return doc.summary ?? doc.description ?? "";
-}
 
 /** What the search reads of a row that composes clauses: `words`, then the
  *  clause keys, then each loaded clause's own id. */
@@ -135,7 +131,7 @@ export function RegistryExplorer() {
             if (!doc) continue;
             const clauses = Object.keys(doc.clauses);
             const name = doc.name ?? "";
-            const description = descriptionOf(doc);
+            const description = documentSummary(doc) ?? "";
             out.push({
                 family: "agreements", key: `agreement-${a.agreementHash}`, id: a.agreementHash, name, article: "", description,
                 registeredBy: a.registeredBy, blockNumber: a.blockNumber, stakeWithdrawn: a.stakeWithdrawn, clauses,
@@ -145,7 +141,7 @@ export function RegistryExplorer() {
         }
         for (const a of processDesigns ?? []) {
             if (a.state !== "loaded" || !a.hydratedProcessDesign) continue;
-            const description = descriptionOf(a.hydratedProcessDesign.processDesign);
+            const description = documentSummary(a.hydratedProcessDesign.processDesign) ?? "";
             out.push({
                 family: "process-designs", key: `process-design-${a.slug}`, id: a.slug, name: a.name, article: "", description,
                 registeredBy: a.registeredBy, blockNumber: a.blockNumber, stakeWithdrawn: a.stakeWithdrawn, clauses: a.clauses ?? [],

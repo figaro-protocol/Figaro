@@ -50,12 +50,13 @@ import {
     type SpecSource,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { pricedByBuyer, unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
+import { pricedByBuyer, pricingRefusal, unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
 import { chainDeadline, type OrderPreview } from "@/lib/checkout/orderPreview";
 import { pathContract } from "@/lib/core/signedCommitment";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
+import { displayNameForAddress } from "@/lib/registries/memberListing";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import type { MemberCatalog } from "@/lib/registries/types";
 import { configuredCore } from "@/lib/core/configuredCore";
@@ -424,36 +425,16 @@ function checkoutNodes(
                 checkoutQuantity: params.subOrderQuantities?.[planned.nodeId],
                 itemId: bound?.itemId ?? undefined,
             }), params.subOrderUnitPrices?.[planned.nodeId]);
-        // The item the binding names is gone from the co-seller's catalog
-        // (deleted, re-added under a new id, or marked unavailable): refuse,
-        // never price another item in its place nor commit a payment of zero.
-        if (pricing?.issue === "named-item-not-offered") {
-            throw new Error(
-                `The seller named the item "${bound?.itemId}" from ${subSeller} for this order, and that catalog no longer offers it.`,
-            );
-        }
-        if (pricing?.issue === "unpriceable-price") {
-            throw new Error(
-                `The co-seller ${subSeller} lists "${pricing.item?.name}" at "${pricing.item?.price}", which is not an amount this token can carry.`,
-            );
-        }
-        if (pricing?.issue === "unresolvable-quantity") {
-            throw new Error(
-                `"${pricing.item?.name}" prices by rate but its quantity can't be resolved on this order — the quantity source ("${pricing.item?.rateQuantitySource}") found no value.`,
-            );
-        }
-        // No item to price the order from: the co-seller's catalog was not
-        // read, or it offers no available item. Refuse here, never commit a
-        // payment of zero for the sign gate to catch.
-        if (pricing?.issue === "no-item") {
-            throw new Error(
-                `The co-seller ${subSeller} offers no available catalog item to price this order, or its catalog could not be read.`,
-            );
-        }
+        // No item, a price the token cannot carry or a quantity nothing
+        // resolves: refused in the sentence the buyer's breakdown shows, never
+        // another item in its place and never a payment of zero.
+        const sellerName = displayNameForAddress(sellerCatalogs, subSeller);
+        const refusal = pricing && pricingRefusal(sellerName, pricing);
+        if (refusal) throw new Error(refusal);
         // A picked price the token does not carry exactly is refused, never rounded.
         const picked = selection ? listedPriceInSmallestUnit(selection.price, tokenDecimals) : null;
         if (selection && picked === null) {
-            throw new Error(unpriceablePriceRefusal(selection.seller, selection.item.name, selection.price));
+            throw new Error(unpriceablePriceRefusal(sellerName, selection.item.name, selection.price));
         }
         const subPayment = picked ?? pricing!.payment;
         // Where a clause marking priced lines (`block.checkout.pricedLines`) is composed, the sub-order

@@ -15,6 +15,9 @@
 
 import type { UnitSystem } from "@figaro-protocol/sdk";
 
+/** The units a catalog is shown in when it names none. */
+export const DEFAULT_UNIT_SYSTEM: UnitSystem = "metric";
+
 // ── Conversion constants ─────────────────────────────────────────────────────
 
 /** 1 oz = 28.349523125 grams (international avoirdupois ounce). */

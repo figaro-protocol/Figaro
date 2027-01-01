@@ -401,13 +401,15 @@ export async function openOrderText(text: string, holder: WitnessHolder | null):
     return opening;
 }
 
-/** Why a sealed order that reached the wallet was not opened: no kept key
+/** Why a sealed order that reached the wallet was not opened, in the order
+ *  `/sign` states the reasons: no kept key
  *  opens it (`no-key`); it opened and was refused (`refused`: malformed, too
  *  large, of another version, moved onto another thread, or naming another
  *  wallet); the page names no FigaroCore contract for the chain
  *  (`no-deployment`); the page knows no chain id (`no-chain`); or the opening
  *  threw (`failed`). */
-export type SealedUnopenedReason = "no-key" | "refused" | "no-deployment" | "no-chain" | "failed";
+export const SEALED_UNOPENED_REASONS = ["no-key", "refused", "no-deployment", "no-chain", "failed"] as const;
+export type SealedUnopenedReason = (typeof SEALED_UNOPENED_REASONS)[number];
 
 /** The line `/sign` shows for the sealed orders of one reason that reached
  *  the wallet over its channel and were not opened. */
