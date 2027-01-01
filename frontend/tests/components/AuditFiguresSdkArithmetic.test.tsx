@@ -95,6 +95,14 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
         expect(consolidated.textContent).toContain(`OrderResolved event of every order of a resolved process (${root.orderHash}, ${subOrder.orderHash})`);
     });
 
+    it("a process known resolved by its orders' events alone: the statements name its own event, and no order as missing", async () => {
+        m.orders = orders(OrderState.Resolved).map((o) => orderFromSdk({ ...o, processResolved: true, processResolutionUnread: true } as SdkOrder));
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
+        expect(consolidated.textContent).toContain(`the resolution of process ${(m.orders[0] as Order).processId}: its ProcessResolved event is not in the logs read`);
+        expect(consolidated.textContent).not.toContain("the OrderResolved event of every order");
+    });
+
     it("an observed payout that differs from the Core's arithmetic: the amount the event carries, and the order named", async () => {
         const observed = SUB_RESOLUTION.sellerPayout - 1n;
         m.orders = orders(OrderState.Resolved).map((o, i) => orderFromSdk({ ...o, ...(i === 1 && { sellerPayout: observed }) } as SdkOrder));

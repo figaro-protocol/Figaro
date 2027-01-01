@@ -136,6 +136,7 @@ export class Topology {
             blockNumber: e.blockNumber,
             ...(e.logIndex === undefined ? {} : { logIndex: e.logIndex }),
             ...(this.processes.get(e.processId)?.resolved ? { processResolved: true } : {}),
+            ...(this.processes.get(e.processId)?.resolutionUnread ? { processResolutionUnread: true } : {}),
             ...(path ? { path } : {}),
         };
 
@@ -165,6 +166,18 @@ export class Topology {
     }
 
     private applyOrderResolved(e: OrderResolvedEvent): void {
+        // The contract resolves every order of a process in one call, so one
+        // order's event proves its process, and each of its orders, resolved.
+        const process = this.processes.get(e.processId);
+        if (process && !process.resolved) {
+            process.resolved = true;
+            process.resolutionUnread = true;
+            for (const o of process.orders.values()) {
+                o.processResolved = true;
+                o.processResolutionUnread = true;
+            }
+        }
+
         const order = this.orderIndex.get(e.orderHash);
         if (!order) return;
 
@@ -178,6 +191,10 @@ export class Topology {
         if (!process) return;
 
         process.resolved = true;
-        for (const order of process.orders.values()) order.processResolved = true;
+        delete process.resolutionUnread;
+        for (const order of process.orders.values()) {
+            order.processResolved = true;
+            delete order.processResolutionUnread;
+        }
     }
 }

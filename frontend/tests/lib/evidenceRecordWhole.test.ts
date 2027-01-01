@@ -16,7 +16,7 @@
  * process's token comes from the commitment, never from a clause.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { attestationLog, eventBytes, orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { attestationLog, eventBytes, orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { activeChain } from "@/lib/shared/chains";
 import { OrderState, type Order } from "@/lib/core/store";
@@ -91,6 +91,8 @@ const attest = (address: string, block: bigint, orderHash: `0x${string}`, clause
 
 // Two orders committed and resolved on the direct path, one on the batch path.
 const COMMITS = [commit(CORE, 1n, ORDER_A), commit(CORE, 2n, ORDER_B), commit(VERIFIER, 3n, ORDER_C)];
+/** The resolution's own event, for the whole process. */
+const CLOSED = processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER, orderCount: 3n });
 const RESOLVES = [resolve(CORE, 7n, ORDER_A), resolve(CORE, 7n, ORDER_B), resolve(VERIFIER, 8n, ORDER_C)];
 const REF_A = word(0xa1);
 const REF_C = word(0xc1);
@@ -112,7 +114,7 @@ let failures: { timeline?: string; attestationIndexer?: boolean; decimals?: bool
 function serve(kind: string, _chainId: number, p: { address: string; eventName: string }) {
     if (kind === "timeline" && failures.timeline === p.eventName) throw new Error("rpc down");
     if (kind === "indexer" && failures.attestationIndexer && p.eventName === "Attestation") throw new Error("rpc down");
-    const table: Record<string, FixtureLog[]> = { OrderCommitted: COMMITS, OrderResolved: RESOLVES, Attestation: attestations, MemberRegistered: REGISTERED, MemberProfileUpdated: profileUpdates, MemberWithdrawalRequested: WITHDRAWN };
+    const table: Record<string, FixtureLog[]> = { OrderCommitted: COMMITS, OrderResolved: RESOLVES, ProcessResolved: [CLOSED], Attestation: attestations, MemberRegistered: REGISTERED, MemberProfileUpdated: profileUpdates, MemberWithdrawalRequested: WITHDRAWN };
     return (table[p.eventName] ?? []).filter((l) => l.address.toLowerCase() === p.address.toLowerCase());
 }
 

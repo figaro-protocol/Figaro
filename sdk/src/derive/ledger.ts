@@ -24,7 +24,7 @@
 
 import type { Address, Hex } from "../types.js";
 import type { ResolutionGraph } from "./graphs.js";
-import { missingResolution, sidePosition, type LedgerSide } from "./position.js";
+import { nameUnreadResolution, sidePosition, type LedgerSide } from "./position.js";
 import type { ReadScope, Unread } from "./scope.js";
 
 /** One side of one order, as the wallet holds it. */
@@ -109,9 +109,8 @@ export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: Rea
                 row = { token: chain.token, buyer: emptyTotals(), seller: emptyTotals() };
                 byToken.set(tokenKey, row);
             }
-            const order = { ...entry, processResolved: chain.resolved };
-            const missing = missingResolution(order);
-            if (missing) unread.push(missing);
+            const order = { ...entry, processId: chain.processId, processResolved: chain.resolved, processResolutionUnread: chain.resolutionUnread };
+            nameUnreadResolution(unread, order);
             for (const side of sides) {
                 const held = sidePosition(order, side);
                 orders.push({

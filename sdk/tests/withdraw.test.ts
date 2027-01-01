@@ -200,18 +200,19 @@ describe("the withdraw gates — the edges of each check", () => {
     const ORDER_3 = ("0x" + "33".repeat(32)) as Hex;
     const LOW_KEY = word(0);
 
-    it("lists the active orders of an open process, and passes over one whose own resolution was read", () => {
-        // The process's ProcessResolved is not among the logs read; the
-        // resolution of its second order is.
-        const events = coreEvents({
+    it("lists every order of an open process, and none once the resolution of one of them was read", () => {
+        const open = coreEvents({
             orderCommitted: [
                 committed(),
                 committed({ orderHash: ORDER_2, payment: 500n, runningTotal: 1500n, blockNumber: 2 }),
                 committed({ orderHash: ORDER_3, payment: 500n, runningTotal: 2000n, blockNumber: 3 }),
             ],
-            orderResolved: [{ orderHash: ORDER_2, processId: PROC_A, sellerPayout: 3500n, buyerPayout: 500n, blockNumber: 4 } as OrderResolvedEvent],
         });
-        expect(deriveInFlightOrders(events).map((r) => r.orderHash)).toEqual([ORDER_1, ORDER_3]);
+        expect(deriveInFlightOrders(open).map((r) => r.orderHash)).toEqual([ORDER_1, ORDER_2, ORDER_3]);
+        // The process's ProcessResolved is not among the logs read; the
+        // resolution of its second order is, and proves the process resolved.
+        const orderResolved = [{ orderHash: ORDER_2, processId: PROC_A, sellerPayout: 3500n, buyerPayout: 500n, blockNumber: 4 } as OrderResolvedEvent];
+        expect(deriveInFlightOrders({ ...open, orderResolved })).toEqual([]);
     });
 
     it("the clause gate reads on after an agreement it could not verify", () => {

@@ -163,10 +163,12 @@ export interface Order {
     blockNumber: number;
     /** The commit's log index in that block, when its event carried it. */
     logIndex?: number;
-    /** True once the process's `ProcessResolved` was read. A process resolves
-     *  every order at once, so the order is closed even where its own
+    /** True once the process is known resolved (`Process.resolved`). A process
+     *  resolves every order at once, so the order is closed even where its own
      *  `OrderResolved` was not read and `state` still says Active. */
     processResolved?: boolean;
+    /** `Process.resolutionUnread` of the order's process, where it is true. */
+    processResolutionUnread?: boolean;
     /** Set when resolved. */
     sellerPayout?: bigint;
     /** Set when resolved. */
@@ -194,7 +196,13 @@ export interface Process {
     token: Address;
     runningTotal: bigint;
     orders: Map<Hex, Order>;
+    /** True once the process's `ProcessResolved` or the `OrderResolved` of any
+     *  of its orders was read: both contracts resolve every order of a process
+     *  in one call, so one order's event proves the process resolved. */
     resolved: boolean;
+    /** True where the process is known resolved by an order's event alone:
+     *  its own `ProcessResolved` is missing from the logs read. */
+    resolutionUnread?: boolean;
     /** The path the process runs on, read from the emitter of its first
      *  commit, as for `Order.path`. The two paths share no state, so every
      *  order of one process is on that one path. */

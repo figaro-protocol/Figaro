@@ -71,6 +71,7 @@ export function orderFromSdk(order: SdkOrder): Order {
         commitDeadline: order.commitDeadline,
         blockNumber: order.blockNumber,
         ...(order.processResolved ? { processResolved: true } : {}),
+        ...(order.processResolutionUnread ? { processResolutionUnread: true } : {}),
         ...(order.sellerPayout !== undefined ? { sellerPayout: order.sellerPayout } : {}),
         ...(order.buyerPayout !== undefined ? { buyerPayout: order.buyerPayout } : {}),
         ...(order.path ? { path: order.path } : {}),

@@ -97,6 +97,16 @@ describe("buildProcessTimeline folds both paths", () => {
         });
     });
 
+    it("names the process's own event unread where only its order's was read, and nothing once both are", async () => {
+        const unread = { part: `the resolution of process ${PROCESS}`, reason: "its ProcessResolved event is not in the logs read" };
+        expect((await buildProcessTimeline(PROCESS)).missing).toContainEqual(unread);
+        const both: Record<string, unknown[]> = { OrderCommitted: [commit], OrderResolved: [resolved], ProcessResolved: [closed] };
+        cachedMock.mockImplementation(async (_id: number, p: { address: string; eventName: string }) => p.address === VERIFIER ? both[p.eventName] ?? [] : []);
+        const whole = await buildProcessTimeline(PROCESS);
+        expect(whole.missing.filter((m) => m.reason.includes("not in the logs read"))).toEqual([]);
+        expect(whole.summary.resolvedCount).toBe(1);
+    });
+
     it("counts an order of an open process as neither resolved nor unread", async () => {
         cachedMock.mockImplementation(async (_id: number, p: { address: string; eventName: string }) =>
             p.address === VERIFIER && p.eventName === "OrderCommitted" ? [commit] : []);

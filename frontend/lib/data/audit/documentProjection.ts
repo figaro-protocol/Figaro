@@ -273,12 +273,16 @@ function statementSubject(scope: StatementScope): { label: string; value: string
     return { label: "Wallet", value: scope.wallet };
 }
 
-/** What the note adds for the orders whose resolution event is missing from the
- *  read or carries other amounts than the Core's arithmetic; empty for none. */
+/** What the note adds for the resolution events missing from the read, an
+ *  order's own or its process's, and for the orders whose event carries
+ *  other amounts than the Core's arithmetic; empty for none. */
 function payoutNotes({ unread, payoutMismatches }: FinancialStatements): string {
-    const missing = unread.length === 0 ? "" : ` This read was incomplete: the logs read do not hold the OrderResolved event of every order of a resolved process (${unread.map((u) => u.orderHash).join(", ")}). The Core resolves every order of a process together, so each counts as paid, by the Core's arithmetic.`;
+    const orders = unread.filter((u) => u.orderHash !== undefined);
+    const processes = unread.filter((u) => u.orderHash === undefined);
+    const unreadProcesses = processes.length === 0 ? "" : ` This read was incomplete: ${processes.map((u) => `${u.part}: ${u.reason}`).join("; ")}. The OrderResolved event of one order proves every order of its process resolved.`;
+    const missing = orders.length === 0 ? "" : ` This read was incomplete: the logs read do not hold the OrderResolved event of every order of a resolved process (${orders.map((u) => u.orderHash).join(", ")}). The Core resolves every order of a process together, so each counts as paid, by the Core's arithmetic.`;
     const other = payoutMismatches.length === 0 ? "" : ` The events of these orders carry other amounts than the Core's arithmetic gives: ${payoutMismatches.join(", ")}. The figures are the amounts the events carry.`;
-    return missing + other;
+    return missing + unreadProcesses + other;
 }
 
 /** The statements of one scope as one "Financial statements" document. Pure. */

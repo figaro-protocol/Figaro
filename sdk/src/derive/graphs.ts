@@ -95,6 +95,8 @@ export interface ResolutionChain {
     token: Address;
     runningTotal: bigint;
     resolved: boolean;
+    /** As `Process.resolutionUnread`. */
+    resolutionUnread?: boolean;
     /** Orders in running-total order — FigaroCore's own linear chain. */
     orders: ResolutionEntry[];
 }
@@ -140,6 +142,7 @@ export function projectResolutionGraph(events: CoreEvents): ResolutionGraph {
             token: process.token,
             runningTotal: process.runningTotal,
             resolved: process.resolved,
+            ...(process.resolutionUnread ? { resolutionUnread: true } : {}),
             orders,
         });
     }

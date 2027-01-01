@@ -204,15 +204,18 @@ describe("projectValueFlow", () => {
         ]);
     });
 
-    it("sums every resolved order of a token into its one edge, and passes over an order still active", () => {
+    it("sums every resolved order of a token into its one edge, and passes over the orders of an open process", () => {
         const whole = projectValueFlow(projectResolutionGraph(resolvedChainEvents()), [], []);
         expect(whole.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 2, settledVolume: 250n }]);
         expect(whole.nodes).toEqual([{ token: TOKEN, processCount: 1, settledOrderCount: 2, settledVolume: 250n, pinned: false }]);
 
-        // The first order in commit order is still active; the one after it counts.
         const events = resolvedChainEvents();
-        const mixed = projectValueFlow(projectResolutionGraph({ ...events, orderResolved: [events.orderResolved[1]], processResolved: [] }), [], []);
-        expect(mixed.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 1, settledVolume: 150n }]);
+        const open = projectValueFlow(projectResolutionGraph(coreEvents({ orderCommitted: events.orderCommitted })), [], []);
+        expect(open.edges).toEqual([]);
+
+        // One order's event proves the whole process resolved, its own event unread.
+        const proved = projectValueFlow(projectResolutionGraph({ ...events, orderResolved: [events.orderResolved[1]], processResolved: [] }), [], []);
+        expect(proved.edges).toEqual(whole.edges);
     });
 
     it("counts every order of a resolved process as paid, where one order's own event was not read", () => {

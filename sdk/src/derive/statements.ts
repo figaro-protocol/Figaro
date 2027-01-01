@@ -34,7 +34,7 @@
  */
 
 import { zeroAddress } from "viem";
-import { missingResolution, sidePosition, type PositionOrder } from "./position.js";
+import { nameUnreadResolution, sidePosition, type PositionOrder } from "./position.js";
 import type { Unread } from "./scope.js";
 
 /**
@@ -164,8 +164,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
             s = { buyerBonds: 0n, sellerBonds: 0n, paymentsReceived: 0n, paymentsPaid: 0n };
             sums.set(token, s);
         }
-        const missing = missingResolution(o);
-        if (missing) unread.push(missing);
+        nameUnreadResolution(unread, o);
         const buyer = asBuyer ? sidePosition(o, "buyer") : null;
         const seller = asSeller ? sidePosition(o, "seller") : null;
         if (buyer?.mismatched || seller?.mismatched) payoutMismatches.push(o.orderHash);

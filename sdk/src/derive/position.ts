@@ -14,8 +14,10 @@
  * to the bond it is the refund, and the rest is the payment the seller
  * received; what the buyer's bond lacks is the payment it paid. An
  * `OrderResolved` missing for an order of a resolved process is an incomplete
- * read of the logs, never a state of the order: `missingResolution` names it
- * so the caller can read again, and no figure changes for it.
+ * read of the logs, never a state of the order, and so is a missing
+ * `ProcessResolved` where an order's event proves the process resolved:
+ * `nameUnreadResolution` names each so the caller can read again, and no
+ * figure changes for it.
  */
 
 import { calculateBonds, calculateResolution } from "../bonds.js";
@@ -34,6 +36,11 @@ export interface PositionOrder {
     /** True where the process is known resolved (`Order.processResolved`),
      *  whether or not the order's own event was read. */
     processResolved?: boolean;
+    /** The order's process, which names it where `processResolutionUnread`. */
+    processId?: string;
+    /** True where the process's own `ProcessResolved` was not read
+     *  (`Order.processResolutionUnread`). */
+    processResolutionUnread?: boolean;
     /** The payouts the order's `OrderResolved` event carries, where the
      *  reader kept them. */
     sellerPayout?: bigint | null;
@@ -85,14 +92,21 @@ export function sidePosition(order: PositionOrder, side: LedgerSide): SidePositi
     };
 }
 
-/** The part the read of the logs lacks where an order's process is known
- *  resolved and its own `OrderResolved` was not read; null for any other
- *  order. It says the read was incomplete, and never that the order is unpaid. */
-export function missingResolution(order: PositionOrder): Unread | null {
-    if (order.state === OrderState.Resolved || isOrderOpen(order)) return null;
-    return {
-        part: "the payout of an order of a resolved process",
-        orderHash: order.orderHash,
-        reason: "its OrderResolved event is not in the logs read",
-    };
+/** Adds to `unread` each event the read of the logs lacks for an order of a
+ *  resolved process: its own `OrderResolved`, and its process's
+ *  `ProcessResolved`, named once for all the orders of the process. It says
+ *  the read was incomplete, and never that the order is unpaid. */
+export function nameUnreadResolution(unread: Unread[], order: PositionOrder): void {
+    if (order.state === OrderState.Active && !isOrderOpen(order)) {
+        unread.push({
+            part: "the payout of an order of a resolved process",
+            orderHash: order.orderHash,
+            reason: "its OrderResolved event is not in the logs read",
+        });
+    }
+    if (!order.processResolutionUnread) return;
+    const part = order.processId ? `the resolution of process ${order.processId}` : "the resolution of a process";
+    if (!unread.some((u) => u.part === part)) {
+        unread.push({ part, reason: "its ProcessResolved event is not in the logs read" });
+    }
 }

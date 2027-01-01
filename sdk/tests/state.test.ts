@@ -249,15 +249,30 @@ describe("Topology — the edges of each check", () => {
         expect(topology.getOrdersBySeller(`0x${"ff".repeat(20)}` as Address)).toEqual([]);
     });
 
-    it("the briefing names each order's state and counts the active ones alone", () => {
+    it("the briefing counts every order of an open process active, and none once one of them is read resolved", () => {
         const topology = new Topology();
+        topology.applyEvents(coreEvents({ orderCommitted: THREE }));
+        expect(buildAgentContext(topology, PID)).toMatchObject({ resolved: false, activeOrderCount: 3 });
+        // The Core resolves every order of a process in one call, so one
+        // order's event proves the process resolved.
         topology.applyEvents(coreEvents({
-            orderCommitted: THREE,
             orderResolved: [{ orderHash: word(2), processId: PID, sellerPayout: 300n, buyerPayout: 0n } as OrderResolvedEvent],
         }));
         const briefing = buildAgentContext(topology, PID)!;
-        expect(briefing.orders.map((o) => o.state)).toEqual(["Active", "Resolved", "Active"]);
-        expect(briefing.activeOrderCount).toBe(2);
+        expect(briefing.orders.map((o) => o.state)).toEqual(["Resolved", "Resolved", "Resolved"]);
+        expect(briefing).toMatchObject({ resolved: true, activeOrderCount: 0 });
+        expect(topology.getActiveProcesses()).toEqual([]);
+        // The process's own event is named unread until it is read.
+        expect(topology.getProcess(PID)!.resolutionUnread).toBe(true);
+        topology.applyEvents(coreEvents({ processResolved: RESOLVED.processResolved }));
+        expect(topology.getProcess(PID)!.resolutionUnread).toBeUndefined();
+    });
+
+    it("an order's resolution read after its process's own event leaves nothing unread", () => {
+        const topology = new Topology();
+        topology.applyEvents(coreEvents({ orderCommitted: [FIRST], processResolved: RESOLVED.processResolved }));
+        topology.applyEvents(coreEvents({ orderResolved: RESOLVED.orderResolved }));
+        expect(topology.getProcess(PID)!.resolutionUnread).toBeUndefined();
     });
 
     it("the briefing names every order of a resolved process resolved, where one order's own event was not read", () => {
