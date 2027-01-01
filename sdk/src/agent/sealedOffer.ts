@@ -53,6 +53,7 @@
 import { errorMessage, hexEqual, type Hex } from "../types.js";
 import type { CommitmentPayload, OfferHandler } from "./coordination.js";
 import {
+    assertOrderWithinLimit,
     deserializeCommitmentPayload,
     MAX_COMMITMENT_PAYLOAD_BYTES,
     payloadOverLimit,
@@ -77,6 +78,7 @@ import {
 import {
     MAX_SEALED_ORDER_MESSAGE_BYTES,
     openSealedOrder,
+    openSealedOrderWithAnyKey,
     parseSealedOrderMessage,
     sealAnswer,
     sealOrder,
@@ -202,9 +204,7 @@ export async function prepareOffer(
     opts: OfferSendOptions = {},
 ): Promise<PreparedOffer> {
     const payload = serializeCommitmentPayload(offer);
-    if (payloadOverLimit(payload)) {
-        throw new Error(`The offer is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
-    }
+    assertOrderWithinLimit(payload);
     if (typeof offer.commitment.seller !== "string" || !hexEqual(offer.commitment.seller, seller)) {
         throw new Error(`The offer's commitment names another seller than ${seller}.`);
     }
@@ -271,25 +271,16 @@ async function readAnswer(
     const inbound = readInbound(wire);
     // A sealed offer draws no unsealed answer.
     if (inbound.form === "readable") throw new SealedOpenError("malformed");
-    const keys = [ctx.replyPrivateKeyHex, ctx.sealing.openingKeyHex].filter((k): k is string => !!k);
-    for (const key of keys) {
-        let opened: OpenedOrder;
-        try {
-            opened = await openSealedOrder({
-                message: inbound.message,
-                recipientAddress: ctx.buyer,
-                recipientPrivateKeyHex: key,
-                deployment: ctx.sealing.deployment,
-            });
-        } catch (e) {
-            if (e instanceof SealedOpenError && (e.refusal === "cannot-open" || e.refusal === "wrong-key")) continue;
-            throw e;
-        }
-        if (opened.threadId !== ctx.threadId) throw new SealedOpenError("malformed");
-        if (!hexEqual(opened.counterparty, ctx.seller)) throw new SealedOpenError("not-a-party");
-        return opened.order;
-    }
-    throw new SealedOpenError("cannot-open");
+    const opened = await openSealedOrderWithAnyKey({
+        message: inbound.message,
+        recipientAddress: ctx.buyer,
+        recipientPrivateKeysHex: [ctx.replyPrivateKeyHex, ctx.sealing.openingKeyHex].filter((k): k is string => !!k),
+        deployment: ctx.sealing.deployment,
+    });
+    if (!opened) throw new SealedOpenError("cannot-open");
+    if (opened.threadId !== ctx.threadId) throw new SealedOpenError("malformed");
+    if (!hexEqual(opened.counterparty, ctx.seller)) throw new SealedOpenError("not-a-party");
+    return opened.order;
 }
 
 /** What a responder needs to open sealed offers and to answer them. */

@@ -671,7 +671,7 @@ describe("the sealed offer — the edges of each check", () => {
     it("prepareOffer checks the offer's length before its seller, and its seller before the profile reader", async () => {
         const offer = await buildOffer();
         const padded = (length: number) => ({ ...offer, pad: "x".repeat(length - serializeCommitmentPayload({ ...offer, pad: "" } as never).length) }) as never;
-        await expect(prepareOffer(HIGH, padded(MAX_COMMITMENT_PAYLOAD_BYTES + 1))).rejects.toThrow(`The offer is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
+        await expect(prepareOffer(HIGH, padded(MAX_COMMITMENT_PAYLOAD_BYTES + 1))).rejects.toThrow(`The order is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
         await expect(prepareOffer(HIGH, padded(MAX_COMMITMENT_PAYLOAD_BYTES))).rejects.toThrow(`The offer's commitment names another seller than ${HIGH}.`);
         await expect(prepareOffer(SELLER.address, padded(MAX_COMMITMENT_PAYLOAD_BYTES))).rejects.toThrow(/No profile reader is given/);
         for (const seller of [undefined, 7]) {

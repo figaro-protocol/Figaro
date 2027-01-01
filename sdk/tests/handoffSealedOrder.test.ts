@@ -17,6 +17,7 @@ import {
     handoffMessageTypedData,
     MAX_SEALED_ORDER_MESSAGE_BYTES,
     openSealedOrder,
+    openSealedOrderWithAnyKey,
     parseSealedOrderMessage,
     ReplyKeyRefusedError,
     sealAnswer,
@@ -354,6 +355,18 @@ describe("sealed order — the edges of each check", () => {
         for (const v of [{ ...message, type: "ZZZ" }, { ...message, sealedB64: 5 }, withoutSealed]) {
             expect(() => parseSealedOrderMessage(JSON.stringify(v))).toThrow(malformed);
         }
+    });
+
+    it("the key that opens an order is found among several, and none that does is null", async () => {
+        const { message, key } = await sealedTo(seller.address, order());
+        const stranger = generateOrderKeypair().privateKeyHex;
+        const openWith = (recipientPrivateKeysHex: string[], recipientAddress: string = seller.address) =>
+            openSealedOrderWithAnyKey({ message, recipientAddress, recipientPrivateKeysHex, deployment: DEPLOYMENT });
+        expect((await openWith([stranger, "no key", key.privateKeyHex]))?.threadId).toBe(message.threadId);
+        expect(await openWith([stranger])).toBeNull();
+        expect(await openWith([])).toBeNull();
+        // The key that opens the message and refuses what it holds ends the search.
+        await expect(openWith([key.privateKeyHex, stranger], buyer.address)).rejects.toMatchObject({ refusal: "wrong-recipient" });
     });
 
     it("sealed bytes of a length no whole number of bytes has, and none at all, are malformed", async () => {

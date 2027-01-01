@@ -34,6 +34,7 @@ import {
     openSealed,
     SealedOpenError,
     sealToKey,
+    type SealedMessage,
     type SealedReplyKey,
 } from "./ecdh.js";
 import { verifySealedReplyKey, type HandoffDeployment, type HandoffRefusal } from "./auth.js";
@@ -76,11 +77,16 @@ function checkShape(value: unknown): SealedCommitmentPayloadMessage {
     if (m.sealedB64 === "" || !isBase64Url(m.sealedB64)) throw new SealedOpenError("malformed");
     if (typeof m.threadId !== "string" || !THREAD_ID_RE.test(m.threadId)) throw new SealedOpenError("malformed");
     if (!isEncapsulatedKey(m.encapsulatedKeyHex)) throw new SealedOpenError("malformed");
+    return sealedOrderMessage(m.threadId, { encapsulatedKeyHex: m.encapsulatedKeyHex, sealedB64: m.sealedB64 });
+}
+
+/** The message that carries `sealed` on the thread sealed inside it. */
+export function sealedOrderMessage(threadId: string, sealed: SealedMessage): SealedCommitmentPayloadMessage {
     return {
         type: "SEALED_COMMITMENT_PAYLOAD",
-        threadId: m.threadId,
-        encapsulatedKeyHex: m.encapsulatedKeyHex,
-        sealedB64: m.sealedB64,
+        threadId,
+        encapsulatedKeyHex: sealed.encapsulatedKeyHex,
+        sealedB64: sealed.sealedB64,
     };
 }
 
@@ -142,19 +148,13 @@ export async function sealOrder(params: {
     assertOrderWithinLimit(params.payload);
     const threadId = params.threadId ?? newThreadId();
     if (!THREAD_ID_RE.test(threadId)) throw new Error("A thread id is 0x and 64 lowercase hex characters.");
-    const sealed = await sealToKey({
+    const message = sealedOrderMessage(threadId, await sealToKey({
         recipientAddress: params.recipientAddress,
         recipientPublicKeyHex: params.recipientPublicKeyHex,
         payload: params.payload,
         threadId,
         reply: params.reply,
-    });
-    const message: SealedCommitmentPayloadMessage = {
-        type: "SEALED_COMMITMENT_PAYLOAD",
-        threadId,
-        encapsulatedKeyHex: sealed.encapsulatedKeyHex,
-        sealedB64: sealed.sealedB64,
-    };
+    }));
     if (new TextEncoder().encode(serializeSealedOrderMessage(message)).byteLength > MAX_SEALED_ORDER_MESSAGE_BYTES) {
         throw new Error(`The sealed order is longer than MAX_SEALED_ORDER_MESSAGE_BYTES (${MAX_SEALED_ORDER_MESSAGE_BYTES}).`);
     }
@@ -198,7 +198,7 @@ export async function openSealedOrder(params: {
     const message = checkShape(params.message);
     const me = normalizeAddress(params.recipientAddress);
     const contents = await openSealed({
-        sealed: { encapsulatedKeyHex: message.encapsulatedKeyHex, sealedB64: message.sealedB64 },
+        sealed: message,
         recipientAddress: params.recipientAddress,
         recipientPrivateKeyHex: params.recipientPrivateKeyHex,
         threadId: message.threadId,
@@ -241,6 +241,29 @@ export async function openSealedOrder(params: {
         }
     }
     return { threadId: message.threadId, payload: contents.payload, order, counterparty, replyTo, replyRefusal };
+}
+
+/**
+ * Open a sealed order with whichever of the recipient's private keys it was
+ * sealed to, each tried in the order given: the message names the recipient's
+ * key only inside the seal. Null when none of them opens it. Every other
+ * refusal of `openSealedOrder` is thrown, by the key that opened the message.
+ */
+export async function openSealedOrderWithAnyKey(params: {
+    message: SealedCommitmentPayloadMessage;
+    recipientAddress: string;
+    recipientPrivateKeysHex: readonly string[];
+    deployment: HandoffDeployment;
+}): Promise<OpenedOrder | null> {
+    const { recipientPrivateKeysHex, ...rest } = params;
+    for (const recipientPrivateKeyHex of recipientPrivateKeysHex) {
+        try {
+            return await openSealedOrder({ ...rest, recipientPrivateKeyHex });
+        } catch (e) {
+            if (!(e instanceof SealedOpenError) || (e.refusal !== "cannot-open" && e.refusal !== "wrong-key")) throw e;
+        }
+    }
+    return null;
 }
 
 /** Thrown by `sealAnswer` when the opened order carries no reply key its

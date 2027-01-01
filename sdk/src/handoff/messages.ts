@@ -40,6 +40,8 @@
  * bilateral offer exchange between agents.
  */
 
+import type { SealedMessage } from "./ecdh.js";
+
 /** ECDH public key offer: the key-receiving party sends its per-order
  *  ephemeral public key. Wallet-authenticated (`./auth.js`): the transport
  *  proves nothing, so the sender's wallet signs a `HandoffMessage` naming
@@ -96,17 +98,13 @@ export interface CommitmentSignatureMessage {
  *  inside `sealedB64`. A receiver parses one with `parseSealedOrderMessage`,
  *  which refuses a message over `MAX_SEALED_ORDER_MESSAGE_BYTES` before it
  *  decodes it. */
-export interface SealedCommitmentPayloadMessage {
+export interface SealedCommitmentPayloadMessage extends SealedMessage {
     type: "SEALED_COMMITMENT_PAYLOAD";
     /** 32 random bytes, `0x` and 64 lowercase hex characters, drawn by the
      *  sender for the exchange. An answer carries the same id. It is never
      *  the order hash, so a carrier cannot join the message to the order's
      *  events on the chain. */
     threadId: string;
-    /** What the recipient derives the secret from (`SealedMessage`). */
-    encapsulatedKeyHex: string;
-    /** Base64url: 12-byte IV || AES-256-GCM ciphertext of the padded sealed format. */
-    sealedB64: string;
 }
 
 export type ChannelMessage =
@@ -121,16 +119,9 @@ export type ChannelMessage =
  *  metadata is transport-specific (an XMTP inbox id, a wallet address, …). */
 export interface HandoffChannel {
     /** Send a per-order ephemeral ECDH public key (safe to expose; the
-     *  sender pre-signs — see `./auth.js`). */
-    sendEcdhPubkey(params: {
-        recipientAddress: string;
-        orderId: string;
-        pubKeyHex: string;
-        senderAddress: string;
-        sig: string;
-        /** The time the sender signed; the channel sends it unchanged. */
-        ts: number;
-    }): Promise<void>;
+     *  sender pre-signs — see `./auth.js`). The channel sends every field
+     *  unchanged, the signed time included. */
+    sendEcdhPubkey(params: Omit<EcdhPubkeyMessage, "type"> & { recipientAddress: string }): Promise<void>;
 
     /** Subscribe to incoming ECDH public keys for `orderId`. Delivers the
      *  FULL message and keeps listening — the receiver verifies each one
@@ -142,16 +133,9 @@ export interface HandoffChannel {
         callback: (msg: EcdhPubkeyMessage, senderIdentity: string) => void,
     ): () => void;
 
-    /** Send an ECDH-wrapped handoff key (safe to expose; pre-signed). */
-    sendWrappedKey(params: {
-        recipientAddress: string;
-        orderId: string;
-        wrappedKeyB64: string;
-        senderAddress: string;
-        sig: string;
-        /** The time the sender signed; the channel sends it unchanged. */
-        ts: number;
-    }): Promise<void>;
+    /** Send an ECDH-wrapped handoff key (safe to expose; pre-signed), every
+     *  field unchanged. */
+    sendWrappedKey(params: Omit<EcdhWrappedKeyMessage, "type"> & { recipientAddress: string }): Promise<void>;
 
     /** Subscribe to incoming ECDH-wrapped keys for `orderId` — same
      *  full-message, verify-and-skip contract as `onEcdhPubkey`. */
