@@ -10,7 +10,9 @@ for.
 
 A function is taken to change state unless it is declared view or pure. Its
 transaction emits when its own body emits, when a function it calls in the same
-file does, or when it calls a function of another contract under src/ that this
+file does, when an internal function it calls in a file its own file imports
+does (`FigaroCore.commit` emits through `_emitCommitted` of `OrderEvents.sol`),
+or when it calls a function of another contract under src/ that this
 check has found to emit (the swap coordinator's `swapAndCommit` emits through
 `FigaroCore.commit`). A function with a `return` statement that ends before the
 first such point is taken not to emit. Each overload is read on its own, and a
@@ -23,8 +25,8 @@ in assembly); which of two overloads with the same number of arguments a call
 reaches, so it asks both to emit; two contracts of one file that declare the
 same name, which it reads as overloads; the type of the contract an outside
 call goes to, which it matches by name and number of arguments; and an emit
-reached through a modifier, an inherited function of another file or a call
-with options in braces, which it reports as missing. A branch that reverts
+reached through a modifier, an inherited function of a file its own file does
+not import itself, or a call with options in braces, which it reports as missing. A branch that reverts
 changes no state.
 """
 import glob, os, re, sys, tempfile
@@ -64,16 +66,18 @@ def scan(root):
     for i, (f, name, arity, _, _) in enumerate(defs):
         groups.setdefault((name, arity), {}).setdefault(f, []).append(i)
     emitting = set()
+    imported = {f: set(re.findall(r'import[^;]*?([\w.]+\.sol)"', open(f).read())) for f in files}
 
     def emits(f, body):
         points = [m.start() for m in re.finditer(r'\bemit\s', body)]
         for m in re.finditer(r'(\.\s*)?\b(\w+)\s*\(', body):
             for g, group in groups.get((m.group(2), close(body, m.end())[1]), {}).items():
-                # A dotted call leaves the file, to an entry point; a bare one stays in it.
+                # A dotted call leaves the file, to an entry point; a bare one stays in
+                # it, or reaches an internal function of a file it imports.
                 if m.group(1):
                     group = [i for i in group if defs[i][3]] if g != f else []
                 elif g != f:
-                    group = []
+                    group = [i for i in group if not defs[i][3]] if os.path.basename(g) in imported[f] else []
                 if group and emitting.issuperset(group):
                     points.append(m.start())
         first = min(points, default=None)
@@ -100,10 +104,16 @@ def self_test():
             function late(uint256 a) external { if (a == 0) { held = 1; return; } emit Set(a); }
             function viaHelper(uint256 a) external { _late(a); }
             function _late(uint256 a) internal { if (a == 0) return; emit Set(a); }
+            function _always(uint256 a) internal { emit Set(a); }
             function forwards() external { set(1); }
             function reads() external view returns (uint256) { return held; }
         }''',
+        'C.sol': '''import "./A.sol";
+        contract C is A {
+            function inherits(uint256 a) external { held = a; _always(a); }
+        }''',
         'B.sol': '''contract B {
+            function unimported(uint256 a) external { _always(a); }
             function relay(A a) external returns (uint256) { return a.set(2); }
             function drops(A a) external { a.set(2, 3); }
         }''',
@@ -114,7 +124,7 @@ def self_test():
             with open(root + '/src/' + name, 'w') as out:
                 out.write(text)
         found = sorted((name, arity) for _, name, arity in scan(root)[2])
-    expected = [('drops', 1), ('fallback', 0), ('late', 1), ('receive', 0), ('set', 2), ('viaHelper', 1)]
+    expected = [('drops', 1), ('fallback', 0), ('late', 1), ('receive', 0), ('set', 2), ('unimported', 1), ('viaHelper', 1)]
     if found != expected:
         print(f"self-test failed: listed {found}, expected {expected}")
         return 1
