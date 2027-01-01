@@ -12,7 +12,7 @@ use axum::http::{Request, StatusCode};
 use tower::util::ServiceExt;
 
 use figaro_kernel::kernel::{
-    apply_batch_with_state, compute_positions_hash, derive_commitment_ids,
+    apply_batch_with_state, compute_positions_hash, derive_commitment_ids, format_leaf,
 };
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
@@ -40,7 +40,7 @@ mod rpc_double;
 #[allow(dead_code)]
 mod support;
 use support::{
-    answer, extending, get, ids_of, json_post, pending, resolve_of, submit, submit_request,
+    answer, extending, get, ids_of, json_post, logged, pending, resolve_of, submit, submit_request,
     test_app_state, test_funding_gate, test_gate, two_order_process, TEST_VKEY, UNREACHABLE_RPC,
 };
 
@@ -1222,6 +1222,8 @@ async fn the_door_refuses_a_funding_leg_and_queues_nothing() {
     let beside = serde_json::to_value(&op).unwrap();
     let mut in_a_signature = serde_json::to_value(&op).unwrap();
     in_a_signature["Commit"]["buyer_sig"]["payer"] = serde_json::json!("0xfa");
+    let mut in_a_listed_order = serde_json::to_value(&canonical_ops()[3]).unwrap();
+    in_a_listed_order["Resolve"]["commitments"][0]["payer"] = serde_json::json!("0xfa");
     for (body, path) in [
         (
             serde_json::json!({ "operation": inside }),
@@ -1234,6 +1236,10 @@ async fn the_door_refuses_a_funding_leg_and_queues_nothing() {
         (
             serde_json::json!({ "operation": in_a_signature }),
             "operation.Commit.buyer_sig.payer",
+        ),
+        (
+            serde_json::json!({ "operation": in_a_listed_order }),
+            "operation.Resolve.commitments.0.payer",
         ),
     ] {
         let state = test_app_state();
@@ -1647,6 +1653,38 @@ async fn mempool_attest_with_another_clause_data_hash_does_not_take_the_slot() {
     assert!(err.contains("InvalidInclusionProof"), "{err}");
     let real = mp.submit(real_op).await.unwrap();
     assert!(!real.duplicate);
+}
+
+/// An agreement may hold two leaves under one clause key: an attestation on
+/// each, alike but for the leaf it opens, is an operation of its own.
+#[tokio::test]
+async fn attestations_on_two_leaves_of_one_clause_are_two_operations() {
+    let clause_key = keccak256(b"a clause the agreement holds twice");
+    let data = [keccak256(b"the first leaf"), keccak256(b"the second leaf")];
+    let leaves = data.map(|hash| format_leaf(&clause_key, &hash));
+    let mut pair = leaves;
+    pair.sort();
+    let order = Commitment {
+        checkout_hash: keccak256(pair.concat()),
+        ..canonical_commitment()
+    };
+    let mp = mempool();
+    for (hash, sibling) in [(data[0], leaves[1]), (data[1], leaves[0])] {
+        let op = signed_attestation(
+            AttesterRole::Seller,
+            &order,
+            clause_key,
+            0,
+            B256::ZERO,
+            AttestationWitness {
+                clause_data_hash: hash,
+                inclusion_proof: vec![sibling],
+            },
+            (&domain(), &make_signing_key(SELLER1_KEY)),
+        );
+        assert!(!mp.submit(op).await.unwrap().duplicate);
+    }
+    assert_eq!(mp.len().await, 2);
 }
 
 // ── A batch is bounded ────────────────────────────────────────────────
@@ -2382,10 +2420,27 @@ fn what_was_built_on_a_deferred_operation_moves_with_it() {
     // The commit is refused for good (a verified shortfall): what is built
     // on it is dead-lettered, with the Core's reason.
     let (kept, follow, dropped) =
-        assembler::refilter_after_drops(CHAIN_ID, CORE, 1000, &empty_snapshot(), rest, &[]);
+        assembler::refilter_after_drops(CHAIN_ID, CORE, 1000, &empty_snapshot(), rest.clone(), &[]);
     assert!(kept.is_empty());
     assert!(follow.is_empty());
     assert_eq!(dropped.len(), 3);
+    // Refused for good beside another commit that is deferred: what was built
+    // on it does not wait with a commit it has nothing to do with.
+    let deferred = pending(
+        9,
+        support::signed_canonical_commit(|c| c.salt += alloy_primitives::U256::from(1u64)),
+    );
+    let (kept, follow, dropped) = assembler::refilter_after_drops(
+        CHAIN_ID,
+        CORE,
+        1000,
+        &empty_snapshot(),
+        rest[..1].to_vec(),
+        std::slice::from_ref(&deferred),
+    );
+    assert!(kept.is_empty());
+    assert!(follow.is_empty(), "{follow:?}");
+    assert_eq!(dropped.len(), 1);
 }
 
 // ── A permanent Core refusal is dead-lettered at once ───────────────
@@ -2626,6 +2681,12 @@ fn what_was_built_on_a_permanently_refused_operation_is_dead_lettered_at_once() 
     assert!(b[0].contains("DeadlineExpired"), "{b:?}");
     assert_eq!(d.len(), 1, "the unrelated one still waits: {d:?}");
     assert!(d[0].contains("UnknownOrder"), "{d:?}");
+
+    // An attestation names the refused commit's order alone, and goes with it.
+    let (d, r, b) = split_alone(3000, &empty_snapshot(), canonical_ops()[..2].to_vec());
+    assert!(r.len() == 1 && r[0].contains("DeadlineExpired"), "{r:?}");
+    assert!(d.is_empty(), "{d:?}");
+    assert_eq!(b.len(), 1, "{b:?}");
 }
 
 // ── A deferred group is drained together; each operation keeps its window ──
@@ -3280,13 +3341,30 @@ fn an_unread_root_with_99_attestations_behind_it_is_marked_in_one_run() {
     assert_eq!(r.reruns, 1, "only the commit is a candidate");
 }
 
+/// With two commits of a process unread, an attestation on the first rides
+/// behind the first alone: it applies without the second.
 #[test]
-fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
+fn an_attestation_on_the_first_of_two_unread_commits_is_not_marked_behind_the_second() {
+    let (root_op, sub_op, ..) = two_order_process();
+    let ops = pend(vec![root_op, sub_op, canonical_ops().swap_remove(1)]);
+    let r = mempool().refilter_behind_deferred(
+        1000,
+        &empty_snapshot(),
+        vec![ops[2].clone()],
+        &ops[..2],
+    );
+    assert_eq!(ids_of(&r.follow), vec![ops[2].id]);
+    assert_eq!(r.follow[0].behind, vec![ops[0].key]);
+}
+
+/// A process whose root has landed, among 500 others; its second order, and
+/// `links` orders each built on the one before, the first on the second.
+fn chain_behind_the_second(links: u8) -> (KernelStateSnapshot, PendingOp, Vec<PendingOp>) {
     let (root_op, sub_op, _, sub, _, _) = two_order_process();
     let payment = alloy_primitives::U256::from(1u64);
     let mut chain = Vec::new();
     let mut prev = sub.clone();
-    for i in 0..98u64 {
+    for i in 0..links as u64 {
         let next = extending(&sub, prev.running_total, payment, 10 + i);
         chain.push(signed_commit_of(&next));
         prev = next;
@@ -3301,6 +3379,23 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
         })
         .collect();
     let landed = padded(landed_after(vec![root_op]), 500);
+    (landed, second, follow)
+}
+
+/// The cap is on what passes it: a group of exactly as many commits as the
+/// re-runs allowed is marked by the filter, a run for each.
+#[test]
+fn a_chain_of_as_many_commits_as_the_cap_is_marked_by_the_filter() {
+    let cap = figaro_sequencer::mempool::MAX_DEPENDENCY_RERUNS;
+    let (landed, second, follow) = chain_behind_the_second(cap as u8 - 1);
+    let r = marking(&landed, follow, &second);
+    assert_eq!(r.follow.len(), cap - 1, "{:?}", r.dropped);
+    assert_eq!(r.reruns, cap);
+}
+
+#[test]
+fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
+    let (landed, second, follow) = chain_behind_the_second(98);
     let r = marking(&landed, follow, &second);
     assert_eq!(r.follow.len(), 98, "{:?}", r.dropped);
     assert!(
@@ -3326,27 +3421,6 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
     assert_eq!(tenth.behind.len(), expected.len(), "no key twice");
 }
 
-/// A buffer the test's tracing subscriber writes every log line into.
-#[derive(Clone, Default)]
-struct LogSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-
-impl std::io::Write for LogSink {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogSink {
-    type Writer = LogSink;
-    fn make_writer(&'a self) -> Self::Writer {
-        self.clone()
-    }
-}
-
 /// A body the relay cannot read as an operation is refused with serde's
 /// reason, which may quote a value from the body: the reason goes to the
 /// sender, and the log carries the status alone. An attestation whose
@@ -3357,13 +3431,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogSink {
 #[tokio::test]
 async fn an_attestation_in_another_witness_shape_is_refused_without_logging_its_values() {
     const MARKER: &str = "attpriv-the-parties-own-data";
-    let sink = LogSink::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(sink.clone())
-        .with_max_level(tracing::Level::TRACE)
-        .with_ansi(false)
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let (sink, _guard) = logged();
 
     let attest = canonical_ops()[2].clone();
     let clause_data_hash = match &attest {
@@ -3408,7 +3476,7 @@ async fn an_attestation_in_another_witness_shape_is_refused_without_logging_its_
         assert!(status.is_client_error(), "{shape}: {status} {text}");
     }
 
-    let logs = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    let logs = sink.text();
     assert_eq!(
         logs.matches("payload rejected").count(),
         2,
@@ -3504,6 +3572,7 @@ async fn a_wallet_code_resolve_is_admitted_from_the_wire_and_replays_to_the_same
     let items = SettleItems::of(&positions, &events).with_stream(stream.len(), &operations);
     assert_eq!(items.stream_wallet_code_checks, 1);
     assert_eq!(items.stream_resolutions, 1);
+    assert_eq!(items.stream_resolved_orders, 2, "the two orders it lists");
     let calldata = settle_calldata(
         &positions,
         &events,
@@ -3517,16 +3586,18 @@ async fn a_wallet_code_resolve_is_admitted_from_the_wire_and_replays_to_the_same
 #[tokio::test]
 async fn mempool_refuses_a_wallet_code_authorization_longer_than_the_relay_plans() {
     let (_, _, root, _, process_id, _) = two_order_process();
-    let op = KernelOp::ResolveByWalletCode {
+    let carrying = |bytes: usize| KernelOp::ResolveByWalletCode {
         process_id,
         running_total: root.payment,
-        commitments: vec![root],
-        authorization: alloy_primitives::Bytes::from(vec![
-            1u8;
-            gas::MAX_WALLET_AUTHORIZATION_BYTES + 1
-        ]),
+        commitments: vec![root.clone()],
+        authorization: vec![1u8; bytes].into(),
     };
-    match mempool().submit(op).await {
+    let longest = gas::MAX_WALLET_AUTHORIZATION_BYTES;
+    assert!(
+        mempool().submit(carrying(longest)).await.is_ok(),
+        "the longest it plans for is admitted"
+    );
+    match mempool().submit(carrying(longest + 1)).await {
         Err(SubmitError::Invalid(why)) => assert!(why.contains("longer than"), "{why}"),
         other => panic!("expected a refusal, got {other:?}"),
     }
@@ -4259,6 +4330,16 @@ async fn startup_node(codeless: Vec<Address>) -> rpc_double::RpcDouble {
 async fn startup_node_reading_code(
     code: impl Fn(&serde_json::Value) -> rpc_double::Answer + Send + Sync + 'static,
 ) -> rpc_double::RpcDouble {
+    startup_node_with_verifier(TEST_VKEY, KernelState::default().compute_root(), code).await
+}
+
+/// [`startup_node_reading_code`] with a verifier that pins `vkey` and holds
+/// `root`.
+async fn startup_node_with_verifier(
+    vkey: B256,
+    root: B256,
+    code: impl Fn(&serde_json::Value) -> rpc_double::Answer + Send + Sync + 'static,
+) -> rpc_double::RpcDouble {
     rpc_double::serve(move |method, params| match method {
         "eth_chainId" => rpc_double::chain_id_answer(CHAIN_ID),
         "eth_getBlockByNumber" => Ok(rpc_double::block_at(1)),
@@ -4266,9 +4347,9 @@ async fn startup_node_reading_code(
         "eth_call" => {
             let (_, input) = rpc_double::call_of(params);
             let word = if input[..4] == keccak256("programVKey()")[..4] {
-                TEST_VKEY
+                vkey
             } else if input[..4] == keccak256("stateRoot()")[..4] {
-                KernelState::default().compute_root()
+                root
             } else {
                 return rpc_double::reverted();
             };
@@ -4295,15 +4376,10 @@ fn relay_key() -> String {
     format!("0x{BUYER_KEY:064x}")
 }
 
-/// The relay binary started with a verifier on `node` and with `settings`, its
-/// output read until it serves (`None`) or stops (its exit code). The guest's
-/// fingerprint is laid in its cache: a test build takes most of an hour to
-/// derive it.
-async fn start_relay(node: &str, settings: &[(&str, String)]) -> (String, Option<i32>) {
-    use tokio::io::{AsyncBufReadExt, BufReader};
-
-    let cache = support::temp_path("vkey-cache");
-    let dir = cache.join("figaro-sequencer");
+/// Lay `TEST_VKEY` as this guest's fingerprint in the relay's cache under
+/// `base`: a test build takes most of an hour to derive it.
+fn lay_vkey_cache(base: &std::path::Path) {
+    let dir = base.join("figaro-sequencer");
     std::fs::create_dir_all(&dir).unwrap();
     let elf = figaro_prove_test::guest_elf();
     let name = format!(
@@ -4312,6 +4388,16 @@ async fn start_relay(node: &str, settings: &[(&str, String)]) -> (String, Option
         env!("CARGO_PKG_VERSION")
     );
     std::fs::write(dir.join(name), format!("{TEST_VKEY:?}\n")).unwrap();
+}
+
+/// The relay binary started with a verifier on `node` and with `settings`, its
+/// output read until it serves (`None`) or stops (its exit code). The guest's
+/// fingerprint is laid in its cache (`lay_vkey_cache`).
+async fn start_relay(node: &str, settings: &[(&str, String)]) -> (String, Option<i32>) {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
+    let cache = support::temp_path("vkey-cache");
+    lay_vkey_cache(&cache);
 
     let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_sequencer"))
         .env_clear()
@@ -4387,4 +4473,125 @@ async fn a_relay_that_cannot_read_its_accounts_code_refuses_to_start() {
     assert_eq!(stopped, Some(2), "{wrote}");
     assert!(wrote.contains("refusing to start"), "{wrote}");
     assert!(wrote.contains("operator read failed"), "{wrote}");
+}
+
+/// A verifier that pins another guest or holds a root this relay has no state
+/// for, a kept state that is damaged, a rebuild with no verifier to read, a
+/// payment configured in part, a cap no settle fits: each is a refusal to
+/// start that says which.
+#[tokio::test]
+async fn a_relay_that_could_not_run_as_configured_refuses_to_start_and_says_why() {
+    let genesis = KernelState::default().compute_root();
+    let other = B256::repeat_byte(0x77);
+    let damaged = temp_state("damaged");
+    std::fs::write(&damaged, "not a state").unwrap();
+    let [dao, ..] = recipient_settings();
+    let none = Address::ZERO.to_string();
+    for (vkey, root, settings, why) in [
+        (other, genesis, vec![], "guest fingerprint is not the one"),
+        (TEST_VKEY, other, vec![], "does not hold the state behind"),
+        (
+            TEST_VKEY,
+            genesis,
+            vec![("STATE_PATH", damaged.display().to_string())],
+            "does not parse",
+        ),
+        (
+            TEST_VKEY,
+            genesis,
+            vec![
+                ("BATCH_VERIFIER_ADDRESS", none),
+                ("REBUILD_FROM_CHAIN", "1".to_string()),
+            ],
+            "REBUILD_FROM_CHAIN needs BATCH_VERIFIER_ADDRESS",
+        ),
+        (
+            TEST_VKEY,
+            genesis,
+            vec![dao],
+            r#"["FOUNDER_ADDRESS", "KEY_REGISTRY_ADDRESS"]"#,
+        ),
+        (
+            TEST_VKEY,
+            genesis,
+            vec![("SETTLE_GAS_CAP", (gas::MIN_SETTLE_GAS_CAP - 1).to_string())],
+            "SETTLE_GAS_CAP is below",
+        ),
+    ] {
+        let node =
+            startup_node_with_verifier(vkey, root, |_| rpc_double::unserved("eth_getCode")).await;
+        let (wrote, stopped) = start_relay(&node.url, &settings).await;
+        assert_eq!(stopped, Some(2), "{why}: {wrote}");
+        assert!(wrote.contains(why), "{why}: {wrote}");
+    }
+    let _ = std::fs::remove_file(&damaged);
+}
+
+/// The least cap a settle fits is one the relay runs under. Its fingerprint
+/// is read from the cache in the home directory when no cache directory is
+/// named, and is held to the verifier's.
+#[tokio::test]
+async fn a_relay_starts_under_the_least_cap_with_its_fingerprint_cached_in_the_home() {
+    let node = startup_node(vec![]).await;
+    let home = support::temp_path("home");
+    lay_vkey_cache(&home.join(".cache"));
+    let settings = [
+        ("SETTLE_GAS_CAP", gas::MIN_SETTLE_GAS_CAP.to_string()),
+        ("XDG_CACHE_HOME", String::new()),
+        ("HOME", home.display().to_string()),
+    ];
+    let (wrote, stopped) = start_relay(&node.url, &settings).await;
+    let _ = std::fs::remove_dir_all(&home);
+    assert_eq!(stopped, None, "{wrote}");
+    assert!(wrote.contains("Guest fingerprint matches"), "{wrote}");
+}
+
+/// With no verifier the relay lands nothing, so an order payment that is not
+/// configured is nothing to warn of.
+#[tokio::test]
+async fn a_relay_with_no_verifier_is_not_warned_that_no_payment_is_configured() {
+    let node = startup_node(vec![]).await;
+    let settings = [("BATCH_VERIFIER_ADDRESS", Address::ZERO.to_string())];
+    let (wrote, stopped) = start_relay(&node.url, &settings).await;
+    assert_eq!(stopped, None, "{wrote}");
+    assert!(!wrote.contains("No order payment configured"), "{wrote}");
+}
+
+/// The operator's log names each operation admitted by its kind.
+#[tokio::test]
+async fn an_admitted_operation_is_logged_by_its_kind() {
+    let (sink, _guard) = logged();
+    let app = api::router(test_app_state(), ApiConfig::default());
+    let (process_id, value, commitments, _) = canonical_resolve();
+    let mut ops = canonical_ops();
+    ops.push(wallet_code_resolve_from_the_wire(
+        process_id,
+        value,
+        &commitments,
+    ));
+    ops.push(wallet_code_attestation_of(
+        AttesterRole::Seller,
+        b"approval",
+    ));
+    for op in &ops {
+        let (status, body) = submit(&app, op).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let logs = sink.text();
+    let kinds: Vec<&str> = logs
+        .lines()
+        .filter(|line| line.contains("operation admitted"))
+        .filter_map(|line| line.split("kind=\"").nth(1)?.split('"').next())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "Commit",
+            "AttestAsSeller",
+            "AttestAsBuyer",
+            "Resolve",
+            "ResolveByWalletCode",
+            "AttestByWalletCode",
+        ]
+    );
 }

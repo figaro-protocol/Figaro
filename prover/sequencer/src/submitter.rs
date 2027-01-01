@@ -1378,6 +1378,13 @@ mod tests {
             "two within the window are the signal"
         );
         assert_eq!(log.record_at(other, now), 1, "addresses are counted apart");
+        assert_eq!(
+            log.record_at(other, now + window),
+            1,
+            "one window old is out of the window"
+        );
+        let third = Address::repeat_byte(0x0c);
+        assert_eq!([log.record(third), log.record(third)], [1, 2], "by now");
     }
 
     /// No key, no relay: unset and blank both refuse, and the refusal names
@@ -1847,6 +1854,32 @@ mod tests {
         .unwrap_err();
         assert!(err.deterministic, "{}", err.message);
         assert!(err.message.contains("REVERTED"), "{}", err.message);
+        assert_eq!(err.to_string(), err.message, "the log prints the reason");
+    }
+
+    // A paid relay's batch that commits nothing carries no payment: it goes
+    // straight to the verifier, and no base fee is read for it (this double
+    // serves no block).
+    #[tokio::test]
+    async fn a_paid_relays_batch_that_commits_nothing_is_sent_to_the_verifier_itself() {
+        use alloy::consensus::Transaction;
+        let double = submit_double(Chain::Lands).await;
+        let resolve = figaro_prove_test::build_canonical_batch_input()
+            .operations
+            .swap_remove(3);
+        submit_batch(
+            &submit_config(double.url.clone()),
+            &proved_canonical_batch(),
+            u64::MAX,
+            Some((
+                &paid_gate(double.url.clone()),
+                &[crate::test_support::pending(1, resolve)],
+            )),
+        )
+        .await
+        .expect("the batch lands");
+        let (_, tx) = sent_transaction(&double.calls_to("eth_sendRawTransaction")[0]);
+        assert_eq!(tx.to(), Some(VERIFIER));
     }
 
     // A revert at the send path is the chain's evaluated refusal:
@@ -2764,6 +2797,69 @@ mod tests {
         assert_eq!(relay.state_mirror.snapshot().await.processes.len(), 1);
     }
 
+    // A batch that fails to prove is dead-lettered whole, each operation under
+    // the id its sender was given.
+    #[tokio::test]
+    async fn a_batch_that_fails_to_prove_is_recorded_under_its_operations_ids() {
+        let double = tick_double(tick_chain(1_000, vec![], 0)).await;
+        let mempool = queued([]).await;
+        let mut ids = Vec::new();
+        for salt in 1..=2 {
+            let admitted = mempool.submit(signed_root_commit(salt)).await.unwrap();
+            ids.push(admitted.id);
+        }
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.prove = |_| Box::pin(async { Err("no proof".to_string()) });
+        one_tick(&relay).await;
+        for id in ids {
+            assert_eq!(reason_of(&relay, id).await, "prove failed: no proof");
+        }
+        assert_eq!(relay.failures.snapshot().await.0, 2);
+        assert_eq!(mempool.len().await, 0);
+    }
+
+    // The operator's log raises the adversarial signal at an address's second
+    // refusal within the window: two operations of one refused batch are one
+    // refusal.
+    #[tokio::test]
+    async fn the_log_signals_an_address_that_revokes_twice_and_not_one_that_revokes_once() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        let (sink, _guard) = crate::test_support::logged();
+        let revoked = std::sync::Arc::new(AtomicBool::new(false));
+        let seen = revoked.clone();
+        let double = tick_double_with(tick_chain(1_000, vec![], 0), move |method, params| {
+            if method == "eth_estimateGas" {
+                seen.store(true, SeqCst);
+                return Some(crate::rpc_double::reverted());
+            }
+            let held = if seen.load(SeqCst) {
+                U256::ZERO
+            } else {
+                U256::MAX
+            };
+            funding_read(method, params, |_| Some(held))
+        })
+        .await;
+        let mempool = queued([]).await;
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.funding = Some(gate(double.url.clone()));
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        for (salts, signals) in [(1..=2, 0), (3..=3, 1)] {
+            revoked.store(false, SeqCst);
+            for salt in salts {
+                mempool.submit(signed_root_commit(salt)).await.unwrap();
+            }
+            crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
+            let logs = sink.text();
+            assert_eq!(
+                logs.matches("ADVERSARIAL SIGNAL").count(),
+                signals,
+                "{logs}"
+            );
+        }
+        assert_eq!(relay.failures.snapshot().await.0, 3, "each is dropped");
+    }
+
     // The re-read after a refusal finds one commit's funding withdrawn and
     // cannot read the other's: the first is the revoker's and dead-lettered,
     // the second is queued again.
@@ -2969,20 +3065,18 @@ mod tests {
     #[tokio::test]
     async fn the_settles_headroom_stops_at_the_planned_ceiling() {
         let estimate = 1_000_000;
-        let (double, limit) = rising_cost_double(estimate, estimate).await;
-        submit_batch(
-            &submit_config(double.url.clone()),
-            &proved_canonical_batch(),
-            estimate + 1_000,
-            None,
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            *limit.lock().unwrap(),
-            estimate + 1_000,
-            "capped at the ceiling"
-        );
+        for ceiling in [estimate + 1_000, estimate] {
+            let (double, limit) = rising_cost_double(estimate, estimate).await;
+            submit_batch(
+                &submit_config(double.url.clone()),
+                &proved_canonical_batch(),
+                ceiling,
+                None,
+            )
+            .await
+            .unwrap();
+            assert_eq!(*limit.lock().unwrap(), ceiling, "capped at the ceiling");
+        }
     }
 
     // A party's wallet code can answer the relay's check cheaply and cost

@@ -1009,6 +1009,21 @@ mod tests {
         assert!(RateLimiter::new(0).admit_at(a, t0), "zero disables");
     }
 
+    /// The sweep takes a window that is exactly past its minute and leaves a
+    /// live one: an address that used its limit half a minute ago is still
+    /// refused.
+    #[test]
+    fn rate_limiter_sweep_keeps_a_live_window() {
+        let limiter = RateLimiter::new(1);
+        let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+        let b = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
+        let t0 = Instant::now();
+        assert!(limiter.admit_at(b, t0));
+        assert!(limiter.admit_at(a, t0 + Duration::from_secs(30)));
+        assert!(!limiter.admit_at(a, t0 + Duration::from_secs(60)));
+        assert_eq!(limiter.windows.lock().unwrap().len(), 1, "b's is swept");
+    }
+
     /// The map of windows holds only the addresses seen within the last
     /// window or two: a window past its minute is swept, so addresses that
     /// came once never accumulate.
