@@ -47,7 +47,8 @@ import { Card } from "@/components/ui/Card";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { awaitsOwnSellerSignature, chainStanding, pageReadsChain } from "@/lib/checkout/signState";
-import { counterpartyOf, ownBond, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, ownBond, partyRoleOf, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
+import { useWalletProcessRows } from "@/hooks/useWalletProcessRows";
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import {

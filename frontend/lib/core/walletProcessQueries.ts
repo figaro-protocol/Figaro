@@ -1,10 +1,8 @@
-"use client";
-
 /**
- * Role-aware process queries. The `/orders` page calls this for BOTH roles
- * (buyer and seller) and merges the rows into one actor-neutral list — every
- * order the wallet is on. One row per commitment the wallet holds in a given
- * role, plus that order's metadata (counterparty, payment, token, status).
+ * What a wallet's orders (`useOrdersOfWallet`, the one wallet-wide read) say
+ * by role, and by process. `/orders` shows both roles' rows merged into one
+ * actor-neutral list (`useWalletProcessRows`); the workspace opens the
+ * wallet's processes (`useWalletProcessIds`).
  *
  * Role asymmetry, straight from FigaroCore's star shape:
  *  - BUYER: the buyer is the buyer on EVERY order in its process
@@ -13,21 +11,10 @@
  *  - SELLER: a seller holds only its OWN order(s); nodes are co-equal,
  *    so a seller of a sub-order in someone else's process still sees its
  *    order — one row per committed order, no root filter.
- *
- * Diverges from `useWalletProcessIds` by carrying order metadata so the
- * row can render counterparty + payment without a second indexer call.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { useAccount, useChainId } from "wagmi";
-import { calculateBonds, isOrderOpen, isProcessRoot, orderStateOf, type Address, type Order, type OrderState } from "@figaro-protocol/sdk";
-import { projectProcessGraph, walletRecord } from "@figaro-protocol/sdk/derive";
-import { getCoreEvents } from "@/lib/core/indexer";
+import { calculateBonds, isOrderOpen, isProcessRoot, orderStateOf, type OrderState } from "@figaro-protocol/sdk";
 import type { Order as StoreOrder } from "@/lib/core/store";
-import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
-import { CONTRACTS } from "@/lib/core/contracts";
-import { FAILED, PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { hexEqual } from "@/lib/shared/evm";
 
 /** The two roles in a Figaro order commitment. */
@@ -113,73 +100,22 @@ export interface WalletCommitmentRow {
     isResolved: boolean;
 }
 
-/**
- * Reads the connected wallet's commitments filtered by role. For
- * `role: "buyer"` returns one row per process where the wallet is the
- * rootBuyer (the root commit). For `role: "seller"` returns one row per
- * committed order the wallet sells — root or sub-order alike. The rows are a
- * `NetworkRead`: `failed` when the order read failed, never `[]`.
- */
-export function useWalletProcessRows(role: PartyRole, subject?: `0x${string}`): {
-    read: NetworkRead<WalletCommitmentRow[]>;
-} {
-    // The rows of an address. The connected wallet's by default; any address
-    // when a reader names one — every order is public, and reading needs no wallet.
-    const { address: connected } = useAccount();
-    const address = subject ?? connected;
-    const chainId = useChainId();
-    const [read, setRead] = useState<NetworkRead<WalletCommitmentRow[]>>(PENDING);
-    const [tick, setTick] = useState(0);
-
-    // No subject yet reads as pending, set during render on the render the
-    // inputs change (`useDepsChanged`); the effect reads only.
-    const inputsChanged = useDepsChanged([address, chainId, role, tick]);
-    if (inputsChanged && (!address || !chainId)) setRead(PENDING);
-
-    useEffect(() => {
-        if (!address || !chainId) return;
-        return applyUntilCleanup(readNetwork("useWalletProcessRows", async () => {
-            // The SDK fold — the same one `/data/explore` answers wallet
-            // history with — fed from the cached logs; only the row
-            // mapping below is this hook's own.
-            const { events } = await getCoreEvents(chainId);
-            const graph = projectProcessGraph(events);
-            const record = walletRecord(graph, address as Address);
-
-            const toRow = (order: Order, counterpartyOf: (o: Order) => string): WalletCommitmentRow => ({
-                processId: order.processId,
-                rootOrderHash: order.orderHash,
-                counterparty: counterpartyOf(order),
-                payment: order.payment,
-                token: order.token,
-                blockNumber: order.blockNumber,
-                isResolved: !isOrderOpen(order),
-            });
-
-            // BUYER rows dedupe to the root commit — the buyer is buyer
-            // on every order in its process (star shape), so the
-            // fold's per-root-buyer processes give one row each. The root
-            // within the process is the chain's (`isProcessRoot`).
-            // SELLER rows are per-order: a seller holds only its own
-            // order(s), and a sub-order seller in someone else's process
-            // must still see what it is fulfilling — no root filter.
-            const built: WalletCommitmentRow[] = role === "buyer"
-                ? record.processesAsRootBuyer.flatMap((process) => {
-                    const root = [...process.orders.values()].find(isProcessRoot);
-                    return root ? [toRow(root, (o) => o.seller)] : [];
-                })
-                : record.ordersAsSeller.map((o) => toRow(o, (order) => order.buyer));
-            built.sort((a, b) => b.blockNumber - a.blockNumber);
-            return built;
-        }), setRead);
-    }, [address, chainId, role, tick]);
-
-    // Re-read on new commits and resolutions, from every order emitter. The
-    // watcher scans the same cache on each new head, so a commit performed on
-    // this page (accept on /orders) is read with the block that carries it.
-    // While the watcher cannot read, the rows read `failed`.
-    const bump = useCallback(() => setTick((t) => t + 1), []);
-    const watch = useWatchOrderEvents(bump, !!address && !!CONTRACTS.core);
-
-    return { read: watch.status === "failed" ? FAILED : read };
+/** The rows of one side of `address`'s orders, the newest first. A buyer's are
+ *  its processes, each by its root commit: the buyer is buyer on every order of
+ *  its process, and the root is the chain's (`isProcessRoot`). A seller's are
+ *  its orders: it holds only its own, and a sub-order in another's process is
+ *  still one it fulfills. */
+export function walletRowsOf(orders: readonly StoreOrder[], role: PartyRole, address: string | undefined): WalletCommitmentRow[] {
+    return orders
+        .filter((o) => (role === "buyer" ? hexEqual(o.buyer, address) && isProcessRoot(o) : hexEqual(o.seller, address)))
+        .map((o) => ({
+            processId: o.processId,
+            rootOrderHash: o.orderHash,
+            counterparty: counterpartyOf(role, o),
+            payment: o.payment,
+            token: o.token ?? "",
+            blockNumber: o.blockNumber ?? 0,
+            isResolved: !isOrderOpen(o),
+        }))
+        .sort((a, b) => b.blockNumber - a.blockNumber);
 }

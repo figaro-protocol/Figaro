@@ -46,7 +46,7 @@ import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { useProcessOrders, useWalletOrders } from "@/hooks/useProcessOrders";
-import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
+import { useWalletProcessRows } from "@/hooks/useWalletProcessRows";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const RPC_DOWN = new Error("fetch failed: RPC unreachable");
