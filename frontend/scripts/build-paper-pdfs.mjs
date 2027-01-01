@@ -25,11 +25,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, cpus } from "node:os";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { chromium } from "@playwright/test";
 import { commitEpoch } from "../../scripts/build-commit.mjs";
-import { paperExportDir, paperFigureFile, paperPageSlugs, paperSvgFigures, paperToLatex } from "./paper-latex.mjs";
+import { figureAsset, paperExportDir, paperFigureFile, paperPageSlugs, paperSvgFigures, paperToLatex } from "./paper-latex.mjs";
 
 const started = Date.now();
 
@@ -80,7 +80,6 @@ for (const slug of papers) {
 // ── 2. Each SVG figure → PDF, in headless Chromium ─────────────────────────
 // The page is served straight from the export with its scripts refused: the
 // prerendered SVG and the site's CSS are the figure, with no hydration.
-const MIME = { ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".jpg": "image/jpeg" };
 const ORIGIN = "http://paper-pdfs.invalid";
 const FIGURE_WIDTH_PX = 640;
 const withFigures = papers.filter((slug) => figureCounts.get(slug) > 0);
@@ -89,12 +88,7 @@ if (withFigures.length > 0) {
     try {
         const context = await browser.newContext({ colorScheme: "light" });
         await context.route(`${ORIGIN}/**`, async (route) => {
-            const url = new URL(route.request().url());
-            let path = join(exportDir, decodeURIComponent(url.pathname));
-            if (path.endsWith("/")) path = join(path, "index.html");
-            if (!path.startsWith(exportDir) || !existsSync(path) || statSync(path).isDirectory()) return route.fulfill({ status: 404, body: "" });
-            if (extname(path) === ".js") return route.fulfill({ status: 200, contentType: "text/javascript", body: "" });
-            return route.fulfill({ status: 200, contentType: MIME[extname(path)] ?? "application/octet-stream", body: readFileSync(path) });
+            await route.fulfill(figureAsset(exportDir, new URL(route.request().url()).pathname));
         });
         const page = await context.newPage();
         await page.emulateMedia({ media: "screen", colorScheme: "light" });

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { figureAsset } from "@/scripts/paper-latex.mjs";
 import { resolveFile } from "@/scripts/serve-export.mjs";
 
 // The static export's server reads only files under its root: every candidate
@@ -41,5 +42,35 @@ describe("resolveFile", () => {
         expect(resolveFile(root, "/../out-evil/")).toBeNull();
         expect(resolveFile(root, "/../out-evil")).toBeNull();
         expect(resolveFile(root, "/%E0%A4%A")).toBeNull();
+    });
+});
+
+// The paper PDF build answers its figure browser from the same export, with
+// the same confinement to the export's folder.
+describe("figureAsset", () => {
+    let parent: string;
+    let root: string;
+
+    beforeAll(() => {
+        parent = fs.mkdtempSync(path.join(os.tmpdir(), "paper-figures-"));
+        root = path.join(parent, "out");
+        fs.mkdirSync(path.join(root, "papers", "one"), { recursive: true });
+        fs.writeFileSync(path.join(root, "papers", "one", "index.html"), "paper");
+        fs.writeFileSync(path.join(root, "app.js"), "run()");
+        fs.mkdirSync(path.join(parent, "out-evil"));
+        fs.writeFileSync(path.join(parent, "out-evil", "index.html"), "evil");
+    });
+
+    afterAll(() => fs.rmSync(parent, { recursive: true, force: true }));
+
+    it("serves a page with its type, and a script as an empty one", () => {
+        const page = figureAsset(root, "/papers/one/");
+        expect([page.status, page.contentType, String(page.body)]).toEqual([200, "text/html; charset=utf-8", "paper"]);
+        expect(figureAsset(root, "/app.js")).toEqual({ status: 200, contentType: "text/javascript; charset=utf-8", body: "" });
+    });
+
+    it("answers 404 to a sibling folder that shares the export's name, and to a bad escape", () => {
+        expect(figureAsset(root, "/..%2fout-evil/").status).toBe(404);
+        expect(figureAsset(root, "/%E0%A4%A").status).toBe(404);
     });
 });

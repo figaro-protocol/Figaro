@@ -15,13 +15,24 @@
 // and by check-paper-pdfs.mjs.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
+import { contentTypeOf, resolveFile } from "./serve-export.mjs";
 
 /** The SVG figures of a paper body, in document order. The build renders
  *  exactly these, in this order, so index i here is file i there. Runs in
  *  jsdom and in the build's Chromium page alike. */
 export function paperSvgFigures(root) {
     return [...root.querySelectorAll(".paper-body figure")].filter((f) => f.querySelector(":scope > svg"));
+}
+
+/** What the PDF build's figure browser is answered for `pathname` under the
+ *  export root `exportDir`. */
+export function figureAsset(exportDir, pathname) {
+    const file = resolveFile(exportDir, pathname);
+    if (!file) return { status: 404, body: "" };
+    const contentType = contentTypeOf(file);
+    // A script is answered empty: the prerendered page is the figure, with no hydration.
+    return { status: 200, contentType, body: extname(file) === ".js" ? "" : readFileSync(file) };
 }
 
 /** The static export's root: the directory `next build` records in

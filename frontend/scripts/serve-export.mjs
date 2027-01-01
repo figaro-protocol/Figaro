@@ -82,10 +82,14 @@ export function resolveFile(root, pathname) {
     return null;
 }
 
+/** The Content-Type a file of the export is served with. */
+export function contentTypeOf(file) {
+    return MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
+}
+
 // Stream a file to the response, releasing the fd on any close/error.
 function sendFile(req, res, file, status) {
-    const type = MIME[path.extname(file).toLowerCase()] || "application/octet-stream";
-    res.writeHead(status, { "Content-Type": type });
+    res.writeHead(status, { "Content-Type": contentTypeOf(file) });
     const stream = fs.createReadStream(file);
     const cleanup = () => stream.destroy();
     // Client aborted / response finished → drop the fd immediately.
