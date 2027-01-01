@@ -321,8 +321,8 @@ with `BATCH_VERIFIER_ADDRESS` set, the sequencer reads the verifier's
 `programVKey()` and compares: a mismatch is a refusal to start with both
 values printed, because every proof such a binary made would be refused
 after minutes of proving. Deriving the fingerprint is SP1's key setup —
-minutes on a small host — so it is cached in the temp dir under the hash of
-the guest bytes: one setup per guest per machine. The fingerprint is a function of the guest's
+minutes on a small host — so it is cached, where `embedded_vkey`
+(`src/prover.rs`) says. The fingerprint is a function of the guest's
 source, the SP1 library version in `prover/Cargo.lock`, the SP1 toolchain
 (read from the same lock by the release workflow and the prover box), and
 the host — the reproducible build is the prover box's docker recipe.
