@@ -4,12 +4,28 @@
 # chain share: scripts/devup.sh, scripts/devdown.sh, scripts/deploy-local.sh,
 # scripts/anvil-fork.sh, scripts/prover-box/run-fork.sh and
 # .github/actions/devnet-chain. Sourced, never run. Sourcing defines functions
-# and two constants and runs nothing.
+# and three constants and runs nothing.
 
 DEVSTACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Where the local chain answers. The scripts that run on node read the same
 # address from scripts/devnet-rpc.mjs.
 DEVNET_RPC_URL="http://127.0.0.1:8545"
+# Where the local storage node's gateway answers.
+DEVNET_IPFS_GATEWAY_URL="http://127.0.0.1:8080"
+
+# populate_devnet_clauses <key registry> <token> <deployment record>: pins and
+# registers the clauses, the agreements and the reference process designs on
+# the devnet (frontend/scripts/populate-clauses.mjs, which skips what the
+# registry already binds), with <token> filled into the denomination pin a
+# written reference leaves unfilled. The one call scripts/deploy-local.sh and
+# scripts/devup.sh make.
+populate_devnet_clauses() {
+    (cd "$DEVSTACK_ROOT/frontend" && \
+        NEXT_PUBLIC_KEY_REGISTRY="$1" \
+        PROCESS_DESIGN_TOKEN_ADDRESS="$2" \
+        DEPLOYMENT_RECORD="$3" \
+        node scripts/populate-clauses.mjs)
+}
 
 # note <text>: prints a step's heading, in bold, after a blank line.
 note() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }

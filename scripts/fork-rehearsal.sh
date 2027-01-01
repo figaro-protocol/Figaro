@@ -85,7 +85,7 @@ export RELEASE_COMMIT
 CHAIN_ID=$(cast chain-id --rpc-url "$FORK_URL")
 FORK_PORT="${FORK_PORT:-8546}"
 FORK="http://127.0.0.1:$FORK_PORT"
-export IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-http://127.0.0.1:8080}"
+export IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-$DEVNET_IPFS_GATEWAY_URL}"
 REHEARSAL_DIR="${REHEARSAL_DIR:-${TMPDIR:-/tmp}/figaro-fork-rehearsal-$CHAIN_ID}"
 EXPECTED="$REPO_ROOT/deployments/$CHAIN_ID.expected.json"
 CURRENT="$REPO_ROOT/deployments/$CHAIN_ID.json"

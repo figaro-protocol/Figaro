@@ -241,3 +241,24 @@ test("the wiring read-back after a deploy reads every link between the release's
         assert.ok(read.trimEnd().endsWith(`"$${held}"`), `${from}.${getter}() is compared with ${to}`);
     }
 });
+
+test("deploy-local.sh refuses a chain that is not the devnet before it sends anything", () => {
+    // Stand-ins on PATH: a node that answers chain 1, and a forge that only says it ran.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-local-"));
+    fs.writeFileSync(path.join(dir, "cast"), '#!/bin/sh\n[ "$1" = chain-id ] && echo 1\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "forge"), "#!/bin/sh\necho forge ran\nexit 1\n", { mode: 0o755 });
+    const r = spawnSync("bash", [path.join(root, "scripts/deploy-local.sh")], {
+        encoding: "utf8",
+        env: {
+            PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+            HOME: process.env.HOME,
+            RPC_URL: "http://127.0.0.1:1",
+            PRIVATE_KEY: `0x${"1".repeat(64)}`,
+            SP1_PROGRAM_VKEY: `0x${"2".repeat(64)}`,
+        },
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.notEqual(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /deploy-local\.sh deploys to the devnet \(chain 31337\) alone/);
+    assert.doesNotMatch(r.stdout, /forge ran/);
+});
