@@ -6,12 +6,12 @@ import { fileURLToPath } from 'url';
 import { ENV_LOCAL_PATH, readEnvLocal } from '../../scripts/env-local.mjs';
 import { isAddressHex } from '../../scripts/same-hex.mjs';
 import { errorMessage } from '../../sdk/src/errorMessage.ts';
-import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
+import { rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
 import { noCode } from '../../scripts/no-code.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const rpcUrl = process.env.RPC_URL ?? DEVNET_RPC_URL;
+const rpcUrl = rpcUrlFromEnv();
 const expectedChainId = '0x7a69';
 
 const requiredContracts = [

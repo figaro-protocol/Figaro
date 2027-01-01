@@ -41,8 +41,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { policyCallsFromRecord, checkPolicyCalls } from "../dist/signer/operatedCalls.js";
-import { DEVNET_CHAIN_ID } from "../../test/fixtures/anvilAccounts.ts";
-import { DEVNET_RPC_URL } from "../../scripts/devnet-rpc.mjs";
+import { DEVNET_CHAIN_ID, rpcUrlFromEnv } from "../../scripts/devnet-rpc.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
@@ -79,7 +78,7 @@ if (calls.missing.length) { console.error(`cannot map: ${calls.missing.map((k) =
 if (record.chainId === undefined || record.chainId === null) { console.error(`${recordPath} names no chainId, so no policy is written for it`); process.exit(1); }
 const isDevnet = Number(record.chainId) === DEVNET_CHAIN_ID;
 const rpcUrl = process.env.POLICY_RPC_URL || previous?.rpcUrl
-    || (isDevnet ? process.env.RPC_URL || DEVNET_RPC_URL : undefined);
+    || (isDevnet ? rpcUrlFromEnv() : undefined);
 if (!rpcUrl) {
     console.error(`no endpoint for chain ${record.chainId}: set POLICY_RPC_URL to a keyless public endpoint (RPC_URL serves only the devnet, chain ${DEVNET_CHAIN_ID})`);
     process.exit(1);

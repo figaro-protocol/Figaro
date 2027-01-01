@@ -59,7 +59,8 @@ import {
 import { mnemonicToAccount } from "viem/accounts";
 import { FACTORY_ABI, SAFE_1_4_1, SAFE_ABI, SENTINEL, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
 import { safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
-import { ANVIL_MNEMONIC as MNEMONIC, DEVNET_CHAIN_ID as CHAIN_ID } from "../test/fixtures/anvilAccounts.ts";
+import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
+import { DEVNET_CHAIN_ID as CHAIN_ID } from "./devnet-rpc.mjs";
 import { mined } from "./mined.mjs";
 import { chainOf } from "./chain-of.mjs";
 import { proxyCreationCode } from "./fixtures/safe-proxy-creation-code.mjs";

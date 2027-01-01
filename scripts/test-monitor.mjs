@@ -46,11 +46,11 @@ import { KEY_REGISTRY_ABI, buildCommitment, buildDomain, computeDeadline, readCh
 import { CLAUSE_KIND } from "../sdk/dist/registries/abis.js";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
-import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
+import { rpcUrlFromEnv } from "./devnet-rpc.mjs";
 import { failed } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
+const RPC_URL = rpcUrlFromEnv();
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "figaro-monitor-test-"));
 const transport = http(RPC_URL);
 const pub = createPublicClient({ chain: foundry, transport });

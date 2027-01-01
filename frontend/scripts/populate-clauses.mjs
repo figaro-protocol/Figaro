@@ -163,7 +163,7 @@ import { isProgram } from '../../scripts/run-as-program.mjs';
 import { chainOf } from '../../scripts/chain-of.mjs';
 import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
 import { failed, withUrlHosts } from '../../scripts/url-host.mjs';
-import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
+import { DEVNET_CHAIN_ID, rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
 import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -179,9 +179,9 @@ export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
  *  the list of keys (agreement kind) and whose process designs anchor on the list of keys under the process design kind at
  *  populate time (affixed documents in `process-designs/documents/`). */
 export const PROCESS_DESIGNS_DIR = path.resolve(__dirname, '../../process-designs');
-const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
+const RPC_URL = rpcUrlFromEnv();
 
-export const LOCAL_ANVIL = defineChain(chainOf(31337, RPC_URL, 'Localhost'));
+export const LOCAL_ANVIL = defineChain(chainOf(DEVNET_CHAIN_ID, RPC_URL, 'Localhost'));
 
 /** Resolve the ACTUAL chain at RPC_URL (devnet 31337, Sepolia 11155111, …).
  *  The chain id is read from the node, never assumed — a hardcoded devnet

@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createPublicClient, createWalletClient, http } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { failed } from '../../scripts/url-host.mjs';
-import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
+import { rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
 // Protocol canonicals come from the SDK (@figaro-protocol/sdk, file:../sdk): the
 // registry + ERC-20 ABIs, the canonical-JSON convention, and the process design
 // identity (processDesignHash). Nothing is re-implemented here.
@@ -45,7 +45,7 @@ import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 const AUTHORED = loadAuthoredSpecs();
 const AUTHORED_AGREEMENTS = loadAuthoredAgreements(AUTHORED);
 
-const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
+const RPC_URL = rpcUrlFromEnv();
 
 // The test members, each with something to sell. addressIndex ∈ [5,19]; the buyers, anvil[0..4], are not registered.
 // Addresses derive from the anvil mnemonic below — nothing hardcoded.

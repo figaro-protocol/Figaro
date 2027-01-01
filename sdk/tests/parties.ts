@@ -11,7 +11,8 @@
  * not hold: a frozen vector's party, a second token, an address ordered
  * against another.
  */
-import { ANVIL_ACCOUNTS, DEVNET_CHAIN_ID } from "../../test/fixtures/anvilAccounts.js";
+import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { DEVNET_CHAIN_ID } from "../../scripts/devnet-rpc.mjs";
 
 export { PERMIT2 } from "../../test/fixtures/tradeAddresses.js";
 
