@@ -23,9 +23,10 @@
  *     transaction: nothing is broadcast; the file is the artifact.
  *
  * Canonical addresses (v1.3.0, CREATE2 — the SAME on Sepolia and mainnet, so
- * the testnet install rehearses mainnet literally), overridable by env:
- *   DELEGATOR_IMPL     0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B
- *   DELEGATION_MANAGER 0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3
+ * the testnet install rehearses mainnet literally), overridable by env; the
+ * first two are the SDK's `DELEGATION_FRAMEWORK`:
+ *   DELEGATOR_IMPL     its `accountCode`
+ *   DELEGATION_MANAGER its `delegationManager`
  *   ALLOWED_TARGETS_ENFORCER 0x7F20f61b1f09b08D970938F6fa563634d65c4EeB
  *
  * Env:
@@ -45,6 +46,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { DELEGATION_FRAMEWORK, DELEGATION_TYPES, ROOT_AUTHORITY } from '@figaro-protocol/sdk';
 import { mined } from '../../scripts/mined.mjs';
 import { noCode } from '../../scripts/no-code.mjs';
 import { same } from '../../scripts/same-hex.mjs';
@@ -54,12 +56,9 @@ import { commaList } from '../../scripts/env-lines.mjs';
 const RPC_URL = process.env.RPC_URL;
 if (!RPC_URL) throw new Error('RPC_URL is required');
 
-const DELEGATOR_IMPL = process.env.DELEGATOR_IMPL ?? '0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B';
-const DELEGATION_MANAGER = process.env.DELEGATION_MANAGER ?? '0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3';
+const DELEGATOR_IMPL = process.env.DELEGATOR_IMPL ?? DELEGATION_FRAMEWORK.accountCode;
+const DELEGATION_MANAGER = process.env.DELEGATION_MANAGER ?? DELEGATION_FRAMEWORK.delegationManager;
 const ALLOWED_TARGETS_ENFORCER = process.env.ALLOWED_TARGETS_ENFORCER ?? '0x7F20f61b1f09b08D970938F6fa563634d65c4EeB';
-/** DelegationManager.ROOT_AUTHORITY — the delegation is granted by the root
- *  authority (the operator itself), not re-delegated. */
-const ROOT_AUTHORITY = '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 
 async function main() {
     const cmd = process.argv[2];
@@ -111,14 +110,7 @@ async function main() {
     };
     const signature = await operator.signTypedData({
         domain: { name: 'DelegationManager', version: '1', chainId: chain.id, verifyingContract: DELEGATION_MANAGER },
-        types: {
-            Delegation: [
-                { name: 'delegate', type: 'address' }, { name: 'delegator', type: 'address' },
-                { name: 'authority', type: 'bytes32' }, { name: 'caveats', type: 'Caveat[]' },
-                { name: 'salt', type: 'uint256' },
-            ],
-            Caveat: [{ name: 'enforcer', type: 'address' }, { name: 'terms', type: 'bytes' }],
-        },
+        types: DELEGATION_TYPES,
         primaryType: 'Delegation',
         message: delegation,
     });

@@ -167,11 +167,11 @@ export const DELEGATION_FRAMEWORK = {
 
 /** The authority of a delegation from the account itself (`ROOT_AUTHORITY`,
  *  `src/DelegationManager.sol` of the framework). */
-const ROOT_AUTHORITY: Hex = `0x${"ff".repeat(32)}`;
+export const ROOT_AUTHORITY: Hex = `0x${"ff".repeat(32)}`;
 
 /** The typed data of a delegation (`DELEGATION_TYPEHASH`, `CAVEAT_TYPEHASH`,
  *  `src/utils/Constants.sol` of the framework). */
-const DELEGATION_TYPES = {
+export const DELEGATION_TYPES = {
     Delegation: [
         { name: "delegate", type: "address" },
         { name: "delegator", type: "address" },
