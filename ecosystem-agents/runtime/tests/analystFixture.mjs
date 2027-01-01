@@ -27,7 +27,8 @@ export const CLAUSE_KEY = `0x${"cc".repeat(32)}`;
 const SUBSTANCE = "0xdeadbeef";
 export const CONTENT_REF = keccak256(SUBSTANCE);
 
-export function fixtureCorpus({ recovered = true } = {}) {
+/** `resolutionsRead` false leaves each order's own `OrderResolved` out of the read. */
+export function fixtureCorpus({ recovered = true, resolutionsRead = true } = {}) {
     const committed = (orderHash, seller, payment, cumulative, blockNumber) => ({
         orderHash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN,
         payment, runningTotal: cumulative, checkoutHash: `0x${"ee".repeat(32)}`,
@@ -38,7 +39,7 @@ export function fixtureCorpus({ recovered = true } = {}) {
             committed(ORDER_A, SELLER_A, 100n, 100n, 10),
             committed(ORDER_B, SELLER_B, 50n, 150n, 11),
         ],
-        orderResolved: [
+        orderResolved: !resolutionsRead ? [] : [
             { orderHash: ORDER_A, processId: PROCESS, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 20 },
             { orderHash: ORDER_B, processId: PROCESS, sellerPayout: 350n, buyerPayout: 50n, blockNumber: 20 },
         ],

@@ -36,6 +36,7 @@ import {
     hexEqual,
     hydrateProcessDesign,
     isBytes32Hex,
+    orderStateOf,
     readProjectionHints,
     reconstructDiscovery,
     readUtilityTokenPins,
@@ -550,7 +551,7 @@ function orderRow(o) {
     return {
         orderHash: o.orderHash, processId: o.processId, buyer: o.buyer, seller: o.seller,
         token: o.token, payment: o.payment, runningTotal: o.runningTotal,
-        state: o.state, blockNumber: o.blockNumber,
+        state: orderStateOf(o), blockNumber: o.blockNumber,
         sellerPayout: o.sellerPayout ?? null, buyerPayout: o.buyerPayout ?? null,
     };
 }
@@ -621,7 +622,7 @@ export function tradeStory(corpus, processId) {
                 atResolutionSellerPayout: o.atResolution.sellerPayout,
                 atResolutionBuyerPayout: o.atResolution.buyerPayout,
                 atResolutionNetTransfer: o.atResolution.netTransfer,
-                state: o.state, blockNumber: o.blockNumber,
+                state: orderStateOf({ state: o.state, processResolved: chain.resolved }), blockNumber: o.blockNumber,
                 sellerPayout: o.sellerPayout, buyerPayout: o.buyerPayout,
             })),
         },

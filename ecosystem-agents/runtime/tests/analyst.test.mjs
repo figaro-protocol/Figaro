@@ -18,7 +18,7 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { keccak256 } from "viem";
-import { CORE_ABI, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
+import { CORE_ABI, OrderState, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import {
     projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
     discoverCommitFundingLegs, readCommitFundingLegs, witnessContentCid,
@@ -434,6 +434,16 @@ test("wallet-record separates the two sides of the same chain", () => {
     assert.equal(seller.processesAsRootBuyer.length, 0);
     assert.equal(seller.ordersAsSeller.length, 1);
     assert.equal(seller.ordersAsSeller[0].payment, "50");
+});
+
+test("an order of a resolved process is named resolved, though its own OrderResolved was not read", () => {
+    const stateOf = (corpus) => [
+        ...walletRecordAnswer(corpus, BUYER).ordersAsBuyer,
+        ...tradeStory(corpus, PROCESS).resolution.orders,
+    ].map((o) => o.state);
+    const resolved = Array(4).fill(OrderState.Resolved);
+    assert.deepEqual(stateOf(fixtureCorpus()), resolved);
+    assert.deepEqual(stateOf(fixtureCorpus({ resolutionsRead: false })), resolved);
 });
 
 test("amounts leave the wire as decimal STRINGS — a payment never survives a double", () => {
