@@ -18,6 +18,7 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync, rmSync
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isProgram } from "./run-as-program.mjs";
+import { selfTestCases } from "./self-test-cases.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = "pkg:github/figaro-protocol/Figaro";
@@ -126,7 +127,8 @@ function selfTest() {
     const deny = `ignore = [\n  { id = "RUSTSEC-1", reason = "r3" },\n]\n`;
     const audit = `[advisories]\nignore = [\n    # c\n    "RUSTSEC-9",\n]\n`;
     const byId = collect([["osv-scanner.toml", "sdk", osv], ["prover/deny.toml", "prover", deny], ["prover/.cargo/audit.toml", "prover", audit]]);
-    const ok = (c, m) => { if (!c) { console.error("self-test FAIL:", m); process.exit(1); } };
+    const cases = selfTestCases("check-openvex");
+    const ok = (holds, label) => cases.check(label, holds);
     ok([...byId.keys()].sort().join() === "GHSA-aaaa,RUSTSEC-1,RUSTSEC-9", "ids");
     const docs = new Map([...byId].map(([id, e]) => [id, documentFor(id, e, "t")]));
     ok(problems(byId, docs).length === 0, "clean set passes");
@@ -136,12 +138,12 @@ function selfTest() {
     ok(problems(byId, extra).length >= 1, "a file with no entry fails");
     const changed = new Map(docs); const d = structuredClone(docs.get("GHSA-aaaa")); d.statements[0].status = "affected"; changed.set("GHSA-aaaa", d);
     ok(problems(byId, changed).length === 1, "a changed status fails");
-    console.log("check-openvex self-test: all cases pass");
+    return cases.finish();
 }
 
 const arg = process.argv[2];
 if (isProgram(import.meta.url)) {
-    if (arg === "--self-test") selfTest();
+    if (arg === "--self-test") process.exitCode = selfTest();
     else {
         const byId = load(ROOT);
         const dir = join(ROOT, "vex");

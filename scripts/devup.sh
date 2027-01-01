@@ -84,11 +84,8 @@ fi
 if [[ "${DEPLOY_SKIPPED:-0}" == "1" ]]; then
     note "Clauses, agreements, reference process designs (pin → IPFS, anchor → the registries)"
     env_local() { sed -n "s/^$1=//p" "$REPO_ROOT/frontend/.env.local" | tail -n 1; }
-    (cd frontend && \
-        NEXT_PUBLIC_KEY_REGISTRY="$(env_local NEXT_PUBLIC_KEY_REGISTRY)" \
-        PROCESS_DESIGN_TOKEN_ADDRESS="$(env_local NEXT_PUBLIC_TOKEN_ADDRESS)" \
-        DEPLOYMENT_RECORD="$REPO_ROOT/.deployments/local.json" \
-        node scripts/populate-clauses.mjs)
+    populate_devnet_clauses "$(env_local NEXT_PUBLIC_KEY_REGISTRY)" "$(env_local NEXT_PUBLIC_TOKEN_ADDRESS)" \
+        "$REPO_ROOT/.deployments/local.json"
 fi
 
 note "devnet ready"

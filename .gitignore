@@ -72,10 +72,6 @@ frontend/.env.test.local
 frontend/.env.production.local
 .venv/
 
-# Husky internals — auto-generated on `npm install`; only `.husky/pre-commit`
-# (and similar hook scripts) should be tracked.
-.husky/_/
-
 # IDEs and OS
 .DS_Store
 .idea/

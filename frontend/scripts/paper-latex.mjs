@@ -15,13 +15,24 @@
 // and by check-paper-pdfs.mjs.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
+import { contentTypeOf, resolveFile } from "./serve-export.mjs";
 
 /** The SVG figures of a paper body, in document order. The build renders
  *  exactly these, in this order, so index i here is file i there. Runs in
  *  jsdom and in the build's Chromium page alike. */
 export function paperSvgFigures(root) {
     return [...root.querySelectorAll(".paper-body figure")].filter((f) => f.querySelector(":scope > svg"));
+}
+
+/** What the PDF build's figure browser is answered for `pathname` under the
+ *  export root `exportDir`. */
+export function figureAsset(exportDir, pathname) {
+    const file = resolveFile(exportDir, pathname);
+    if (!file) return { status: 404, body: "" };
+    const contentType = contentTypeOf(file);
+    // A script is answered empty: the prerendered page is the figure, with no hydration.
+    return { status: 200, contentType, body: extname(file) === ".js" ? "" : readFileSync(file) };
 }
 
 /** The static export's root: the directory `next build` records in
@@ -203,7 +214,7 @@ function inlineNode(node, ctx) {
             return `\\href{${escapeUrl(abs)}}{${text}}`;
         }
         default: {
-            if (hasClass(el, "font-semibold", "font-bold")) {
+            if (isBold(el)) {
                 const body = `\\textbf{${inner()}}`;
                 return hasClass(el, "not-italic") ? `\\textup{${body}}` : body;
             }
@@ -212,6 +223,11 @@ function inlineNode(node, ctx) {
             return inner();
         }
     }
+}
+
+/** Whether the page sets `el` bold. */
+function isBold(el) {
+    return hasClass(el, "font-semibold", "font-bold");
 }
 
 // ── Block ───────────────────────────────────────────────────────────────────
@@ -240,8 +256,7 @@ function blockChildren(el, ctx) {
 
 function heading(cmd, el, ctx) {
     const title = inlineChildren(el, ctx).trim();
-    const level = cmd === "section" ? "section" : cmd === "subsection" ? "subsection" : "subsubsection";
-    return `\\${cmd}*{${title}}\n\\phantomsection\\addcontentsline{toc}{${level}}{${title.replace(/\\\\/g, " ")}}\n\n`;
+    return `\\${cmd}*{${title}}\n\\phantomsection\\addcontentsline{toc}{${cmd}}{${title.replace(/\\\\/g, " ")}}\n\n`;
 }
 
 function listMarker(el) {
@@ -319,6 +334,11 @@ function figure(el, ctx) {
     return `\\begin{center}\n${body.trim()}${captionTex}\n\\end{center}\n\n`;
 }
 
+/** The page's set-off block, as a LaTeX quote. */
+function quote(el, ctx) {
+    return `\\begin{quote}\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
+}
+
 function blockNode(el, ctx) {
     if (el.nodeType !== 1 || isSkipped(el)) return "";
     if (hasClass(el, "katex-display")) return `\\[ ${katexSource(el)} \\]\n\n`;
@@ -334,7 +354,7 @@ function blockNode(el, ctx) {
             return heading("subsubsection", el, ctx);
         case "P": {
             // A paragraph the page sets bold (a formal block's label) stays bold.
-            const strong = hasClass(el, "font-semibold", "font-bold");
+            const strong = isBold(el);
             let out = "";
             let run = "";
             const flush = () => {
@@ -366,13 +386,13 @@ function blockNode(el, ctx) {
         case "HR":
             return "\\medskip\\noindent\\rule{\\linewidth}{0.4pt}\\medskip\n\n";
         case "BLOCKQUOTE":
-            return `\\begin{quote}\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
+            return quote(el, ctx);
         case "ASIDE":
             // PaperRemark: a set-off italic aside with an upright bold title.
             return `\\begin{quote}\\small\\itshape\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
         default:
             // A ruled block on the page (FormalBlock and its kin) is set off.
-            if (hasClass(el, "border-l-2")) return `\\begin{quote}\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
+            if (hasClass(el, "border-l-2")) return quote(el, ctx);
             return blockChildren(el, ctx);
     }
 }

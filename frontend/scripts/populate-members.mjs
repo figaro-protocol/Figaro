@@ -52,19 +52,18 @@ import path from 'node:path';
 import { createPublicClient, http } from 'viem';
 import { same } from '../../scripts/same-hex.mjs';
 import { failed } from '../../scripts/url-host.mjs';
+import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
     loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, registrarSetup, resolveAuthoredProcessDesigns,
     resolveChain, sendCall,
 } from './populate-clauses.mjs';
-import { readEnvLocal } from './env-local.mjs';
+import { readSeedSettings } from './env-local.mjs';
 
-const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
+const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
 
 async function main() {
-    const env = readEnvLocal();
-    const registry = process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? env.NEXT_PUBLIC_MEMBERS_REGISTRY;
-    const ipfsApiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    const { NEXT_PUBLIC_MEMBERS_REGISTRY: registry, NEXT_PUBLIC_IPFS_API_URL: ipfsApiUrl } = readSeedSettings();
     if (!registry) throw new Error('NEXT_PUBLIC_MEMBERS_REGISTRY missing — deploy the contracts first.');
     const profilePath = process.env.MEMBER_PROFILE;
     if (!profilePath) throw new Error('MEMBER_PROFILE (path to the profile JSON) is required');

@@ -238,3 +238,40 @@ test("the wiring read-back after a deploy reads every link between the release's
         assert.ok(read.trimEnd().endsWith(`"$${held}"`), `${from}.${getter}() is compared with ${to}`);
     }
 });
+
+test("deploy-local.sh refuses a chain that is not the devnet before it sends anything", () => {
+    // Stand-ins on PATH: a node that answers chain 1, and a forge that only says it ran.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-local-"));
+    fs.writeFileSync(path.join(dir, "cast"), '#!/bin/sh\n[ "$1" = chain-id ] && echo 1\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "forge"), "#!/bin/sh\necho forge ran\nexit 1\n", { mode: 0o755 });
+    const r = spawnSync("bash", [path.join(root, "scripts/deploy-local.sh")], {
+        encoding: "utf8",
+        env: {
+            PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+            HOME: process.env.HOME,
+            RPC_URL: "http://127.0.0.1:1",
+            PRIVATE_KEY: `0x${"1".repeat(64)}`,
+            SP1_PROGRAM_VKEY: `0x${"2".repeat(64)}`,
+        },
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    assert.notEqual(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /deploy-local\.sh deploys to the devnet \(chain 31337\) alone/);
+    assert.doesNotMatch(r.stdout, /forge ran/);
+});
+
+test("each full-stack wrapper refuses a swap venue that holds no code before its first transaction", () => {
+    for (const file of ["scripts/deploy-mainnet.sh", "scripts/deploy-sepolia.sh"]) {
+        const text = fs.readFileSync(path.join(root, file), "utf8");
+        const call = text.search(/^[^#\n]*\bguard_swap_venue_code\b/m);
+        assert.ok(call >= 0, `${file} runs guard_swap_venue_code`);
+        assert.ok(text.indexOf("\nensure_treasury_safe\n") > call, `${file} runs it before the treasury's Safe is created`);
+    }
+    // A stand-in node that holds code at the router and none at Permit2.
+    const r = spawnSync("bash", ["-c", `set -euo pipefail; source scripts/deploy-common.sh; cast() { [ "\${!#}" = "$SWAP_ROUTER" ] && echo 0x60 || echo 0x; }; guard_swap_venue_code; echo passed`], {
+        cwd: root, encoding: "utf8",
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, SWAP_ROUTER: ROUTER, PERMIT2, RPC_URL: "http://127.0.0.1:1", ACTUAL_CHAIN_ID: "1", CHAIN_NAME: "Ethereum mainnet" },
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /PERMIT2=0x[0-9a-fA-F]{40} holds no code on chain 1/);
+});

@@ -46,8 +46,10 @@ import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { mined } from '../../scripts/mined.mjs';
+import { noCode } from '../../scripts/no-code.mjs';
 import { same } from '../../scripts/same-hex.mjs';
 import { resolveChain } from './populate-clauses.mjs';
+import { commaList } from './env-lines.mjs';
 
 const RPC_URL = process.env.RPC_URL;
 if (!RPC_URL) throw new Error('RPC_URL is required');
@@ -72,7 +74,7 @@ async function main() {
         // authorization is meaningless pointed at empty code.
         for (const [label, addr] of [['DeleGator impl', DELEGATOR_IMPL], ['DelegationManager', DELEGATION_MANAGER]]) {
             const code = await publicClient.getCode({ address: addr });
-            if (!code || code === '0x') throw new Error(`${label} has no code at ${addr} on this chain`);
+            if (noCode(code)) throw new Error(`${label} has no code at ${addr} on this chain`);
         }
         if (!process.env.RELAYER_KEY) throw new Error('RELAYER_KEY is required for install (pays the type-4 tx)');
         const relayer = privateKeyToAccount(process.env.RELAYER_KEY);
@@ -96,7 +98,7 @@ async function main() {
     // grant — sign the delegation to the vault, bounded by allowed targets.
     const delegate = process.env.DELEGATE;
     if (!delegate) throw new Error('DELEGATE (the vault address) is required for grant');
-    const targets = (process.env.ALLOWED_TARGETS ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+    const targets = commaList(process.env.ALLOWED_TARGETS);
     if (!targets.length && !process.env.ALLOW_UNBOUNDED) {
         throw new Error('ALLOWED_TARGETS is empty — an unbounded delegation lets the delegate make ANY call from the operator; set ALLOW_UNBOUNDED=1 only if that is really intended');
     }

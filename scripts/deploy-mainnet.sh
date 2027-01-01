@@ -38,6 +38,8 @@ set -e
 #     Anvil, such as the fork rehearsal) signs otherwise: with PRIVATE_KEY,
 #     or as DEPLOYER_ADDRESS through the node (`--unlocked --sender`)
 #     (choose_signer, select_signer, confirm_signer: scripts/deploy-common.sh)
+#   - refuses, before any transaction, when SWAP_ROUTER or PERMIT2 holds no
+#     code on the chain (guard_swap_venue_code, scripts/deploy-common.sh)
 #   - refuses, before any transaction, a SWAP_ROUTER or PERMIT2 that differs
 #     from the router and the Permit2 the expectations file states for the swap
 #     coordinator, and a file that leaves either undecided (guard_swap_venue,
@@ -81,6 +83,7 @@ RESUME=
 if [ "${1:-}" = "--resume" ]; then RESUME=1; fi
 DEPLOY_DIR="$REPO_ROOT/deployments"
 MAINNET_CHAIN_ID=1
+CHAIN_NAME="Ethereum mainnet"
 # Every step this wrapper shares with scripts/deploy-sepolia.sh.
 source "$SCRIPT_DIR/deploy-common.sh"
 
@@ -136,6 +139,9 @@ guard_chain_id "$MAINNET_CHAIN_ID" "Ethereum mainnet" \
 # ── The signer: the Ledger, or PRIVATE_KEY on an Anvil fork alone ───────────
 choose_signer "Ethereum mainnet"
 
+# ── The swap venue stands on the chain ──────────────────────────────────────
+guard_swap_venue_code
+
 # ── Guard 4: the SP1 verifier gateway routes the proof form we will produce ──
 resolve_sp1_verifier
 
@@ -155,6 +161,9 @@ echo ""
 echo "🚀 Deploying Figaro Protocol stack to MAINNET (chain id $ACTUAL_CHAIN_ID)..."
 echo "   deployer ($SIGNER_MODE)        = $DEPLOYER_ADDR"
 echo "   dao wallet                  = $DAO_WALLET"
+if [ "${SKIP_VERIFY:-}" = "1" ]; then
+  echo "   verification                = SKIPPED (fork rehearsal)"
+fi
 echo ""
 
 read_deployment_block

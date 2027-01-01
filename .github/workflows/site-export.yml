@@ -34,6 +34,7 @@ on:
       - "deployments/**"
       - "scripts/check-export-no-personal-info.mjs"
       - "scripts/pdf-text.mjs"
+      - "scripts/self-test-cases.mjs"
       - "scripts/site-export-digest.mjs"
       - "scripts/public-rpc.mjs"
       - "scripts/static-export.mjs"

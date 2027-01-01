@@ -39,16 +39,17 @@ function connectStatus(proxyPort, host, port) {
     });
 }
 
-/** The answer to a GET of the absolute URI `target` through the proxy at `proxyPort`. */
-function forward(proxyPort, target) {
+/** The answer of the proxy at `proxyPort` to a request for `target`, an
+ *  absolute URI or a path: a GET unless `method` says otherwise. */
+function forward(proxyPort, target, { method = "GET", headers, body } = {}) {
     return new Promise((resolve, reject) => {
-        const req = http.request({ host: "127.0.0.1", port: proxyPort, method: "GET", path: target }, (res) => {
-            let body = "";
-            res.on("data", (c) => (body += c));
-            res.on("end", () => resolve({ status: res.statusCode, body }));
+        const req = http.request({ host: "127.0.0.1", port: proxyPort, method, path: target, headers }, (res) => {
+            let answer = "";
+            res.on("data", (c) => (answer += c));
+            res.on("end", () => resolve({ status: res.statusCode, body: answer }));
         });
         req.on("error", reject);
-        req.end();
+        req.end(body);
     });
 }
 
@@ -143,16 +144,10 @@ test("the proxy relays JSON-RPC to the keyed endpoint it holds; the client never
     const proxy = await startEgressProxy({
         policy: { egress: [stub.origin], rpcUrl: "https://ipfs.io" }, port: 0, rpcUpstreams: [stub.keyedUrl],
     });
-    const send = (path, method = "POST") => new Promise((resolve, reject) => {
-        const req = http.request({
-            host: "127.0.0.1", port: proxy.port, method, path, headers: { "content-type": "application/json" },
-        }, (res) => {
-            let body = "";
-            res.on("data", (c) => (body += c));
-            res.on("end", () => resolve({ status: res.statusCode, body }));
-        });
-        req.on("error", reject);
-        req.end(method === "POST" ? JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }) : undefined);
+    const send = (path, method = "POST") => forward(proxy.port, path, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: method === "POST" ? JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }) : undefined,
     });
     try {
         // Origin-form, and the absolute form a proxied fetch sends for loopback.
@@ -174,12 +169,8 @@ test("the proxy relays JSON-RPC to the keyed endpoint it holds; the client never
     // No endpoint given: the relay path is absent, never a stub.
     const bare = await startEgressProxy({ policy: { egress: [stub.origin], rpcUrl: "https://ipfs.io" }, port: 0 });
     try {
-        const res = await new Promise((resolve, reject) => {
-            const req = http.request({ host: "127.0.0.1", port: bare.port, method: "POST", path: "/rpc/0" }, resolve);
-            req.on("error", reject);
-            req.end("{}");
-        });
-        assert.equal(res.statusCode, 404);
+        const res = await forward(bare.port, "/rpc/0", { method: "POST", body: "{}" });
+        assert.equal(res.status, 404);
         assert.equal(await connectStatus(bare.port, "127.0.0.1", bare.port), 403, "no relay, no tunnel to itself");
     } finally {
         await bare.close();

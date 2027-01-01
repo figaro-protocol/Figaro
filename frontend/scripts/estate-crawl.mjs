@@ -37,6 +37,7 @@ import {
     MEMBERS_REGISTRY_ABI,
     DEFAULT_LOG_CHUNK_SIZE,
     fetchLogsChunked,
+    parseIpfsUri,
 } from "@figaro-protocol/sdk";
 import { contentUrl } from "../../scripts/check-deployment-held-values.mjs";
 import { PUBLIC_SEPOLIA_RPC_URL } from "../../scripts/public-rpc.mjs";
@@ -163,7 +164,9 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
             process.exit(2);
         }
         for (const uri of uris) {
-            const cid = uri.replace(/^ipfs:\/\//, "");
+            const named = parseIpfsUri(uri);
+            // The CID and any path below it: the label, and the allow-list's key.
+            const cid = named ? `${named.cid}${named.path}` : uri;
             const body =
                 (await fetchUri(uri, GATEWAY)) ??
                 (await fetchUri(uri, FALLBACK_GATEWAY));

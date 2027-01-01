@@ -15,7 +15,7 @@
  * Production members onboard themselves through the wizard; this script exists for
  * TESTING ONLY. For production clause population use populate-clauses.mjs.
  *
- * Env (frontend/.env.local): NEXT_PUBLIC_KEY_REGISTRY, NEXT_PUBLIC_MEMBERS_REGISTRY,
+ * Env (the environment, else frontend/.env.local): NEXT_PUBLIC_KEY_REGISTRY, NEXT_PUBLIC_MEMBERS_REGISTRY,
  *   NEXT_PUBLIC_TOKEN_ADDRESS, NEXT_PUBLIC_IPFS_API_URL, RPC_URL.
  */
 import fs from 'node:fs';
@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createPublicClient, createWalletClient, http } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { failed } from '../../scripts/url-host.mjs';
+import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
 // Protocol canonicals come from the SDK (@figaro-protocol/sdk, file:../sdk): the
 // registry + ERC-20 ABIs, the canonical-JSON convention, and the process design
 // identity (processDesignHash). Nothing is re-implemented here.
@@ -33,7 +34,7 @@ import {
     deployedProcessDesignHash, loadAuthoredAgreements,
     populateClauses, populateReferenceProcessDesigns, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
-import { readEnvLocal } from './env-local.mjs';
+import { readSeedSettings } from './env-local.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 
@@ -43,7 +44,7 @@ import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 const AUTHORED = loadAuthoredSpecs();
 const AUTHORED_AGREEMENTS = loadAuthoredAgreements(AUTHORED);
 
-const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
+const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
 
 // The test members, each with something to sell. addressIndex ∈ [5,19]; the buyers, anvil[0..4], are not registered.
 // Addresses derive from the anvil mnemonic below — nothing hardcoded.
@@ -144,11 +145,11 @@ function seedChain() {
 }
 
 async function main() {
-    const env = readEnvLocal();
+    const env = readSeedSettings();
     const keyRegistry = env.NEXT_PUBLIC_KEY_REGISTRY;
     const membersRegistry = env.NEXT_PUBLIC_MEMBERS_REGISTRY;
     const mockErc20 = env.NEXT_PUBLIC_TOKEN_ADDRESS;
-    const ipfsApiUrl = env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    const ipfsApiUrl = env.NEXT_PUBLIC_IPFS_API_URL;
     if (!keyRegistry || !membersRegistry || !mockErc20) {
         throw new Error('NEXT_PUBLIC_KEY_REGISTRY / NEXT_PUBLIC_MEMBERS_REGISTRY / NEXT_PUBLIC_TOKEN_ADDRESS missing — deploy first.');
     }

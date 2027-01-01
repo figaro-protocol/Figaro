@@ -66,9 +66,8 @@ fund_on_fork() {
 rehearsal_settings() {
   local dir="$1" stated
   export SP1_VERIFIER_GATEWAY="${SP1_VERIFIER_GATEWAY:-$(exp '.batchVerifier.gateway')}"
-  export RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
-  [ -x "$RELAY_BIN" ] || { echo "❌ no release relay at $RELAY_BIN: build it by the release recipe (scripts/prover-box/build-guest.sh, then build-sequencer.sh)"; exit 1; }
-  RELAY_KEY=$(relay_vkey "$RELAY_BIN") || { echo "❌ $RELAY_BIN --vkey printed no key"; exit 1; }
+  read_relay_key
+  export RELAY_BIN
   export SP1_PROGRAM_VKEY="${SP1_PROGRAM_VKEY:-$RELAY_KEY}"
   stated=$(exp '.batchVerifier.programVKey')
   if ! same_hex "$stated" "$RELAY_KEY"; then

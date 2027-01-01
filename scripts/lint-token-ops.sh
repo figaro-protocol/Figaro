@@ -22,8 +22,8 @@
 #
 # Usage: lint-token-ops.sh [--root <dir>] [ignored file args...]
 #   --root <dir>  scan <dir>/src against <dir>/certora/token-ops.inventory
-#                 (default: the repository root). Other arguments — the staged
-#                 paths lint-staged appends — are ignored: the scan is whole-tree.
+#                 (default: the repository root). Other arguments, such as the
+#                 paths a caller appends, are ignored: the scan is whole-tree.
 #
 # Exit codes:
 #   0 — inventory matches source exactly
