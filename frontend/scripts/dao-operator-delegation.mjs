@@ -46,6 +46,7 @@ import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { mined } from '../../scripts/mined.mjs';
+import { noCode } from '../../scripts/no-code.mjs';
 import { same } from '../../scripts/same-hex.mjs';
 import { resolveChain } from './populate-clauses.mjs';
 
@@ -72,7 +73,7 @@ async function main() {
         // authorization is meaningless pointed at empty code.
         for (const [label, addr] of [['DeleGator impl', DELEGATOR_IMPL], ['DelegationManager', DELEGATION_MANAGER]]) {
             const code = await publicClient.getCode({ address: addr });
-            if (!code || code === '0x') throw new Error(`${label} has no code at ${addr} on this chain`);
+            if (noCode(code)) throw new Error(`${label} has no code at ${addr} on this chain`);
         }
         if (!process.env.RELAYER_KEY) throw new Error('RELAYER_KEY is required for install (pays the type-4 tx)');
         const relayer = privateKeyToAccount(process.env.RELAYER_KEY);

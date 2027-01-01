@@ -52,6 +52,7 @@ import path from 'node:path';
 import { createPublicClient, http } from 'viem';
 import { same } from '../../scripts/same-hex.mjs';
 import { failed } from '../../scripts/url-host.mjs';
+import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
     loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, registrarSetup, resolveAuthoredProcessDesigns,
@@ -59,7 +60,7 @@ import {
 } from './populate-clauses.mjs';
 import { readSeedSettings } from './env-local.mjs';
 
-const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
+const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
 
 async function main() {
     const { NEXT_PUBLIC_MEMBERS_REGISTRY: registry, NEXT_PUBLIC_IPFS_API_URL: ipfsApiUrl } = readSeedSettings();
