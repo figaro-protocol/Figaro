@@ -7,7 +7,8 @@
 # host build would silently replace the reproducible ELF with a native one, and
 # the release gate has already caught host/docker vkey divergence once.
 set -euxo pipefail
-export PATH="$HOME/.sp1/bin:$HOME/.cargo/bin:$PATH"
+# shellcheck source=sp1-env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sp1-env.sh"
 
 # The repository root is this script's own checkout, two levels up, so a box
 # reproduces the key from any checkout path. The host path does not enter the
@@ -38,7 +39,6 @@ SP1_TAG=$(bash "$REPO_ROOT/scripts/prover-box/sp1-version.sh" "$REPO_ROOT/prover
 # refuses until its digest is read from the registry and written in. The
 # pinned image is pulled by digest and the tag is pointed at it on this
 # machine, so `cargo prove build --docker --tag` runs that image.
-SP1_IMAGE="ghcr.io/succinctlabs/sp1"
 case "$SP1_TAG" in
   v6.8.1) SP1_IMAGE_DIGEST="sha256:e672d7160039916f40a6a4c2ea4cb0c8cd3dab120fdb24d08560d386ad8f59c2" ;;
   *) echo "no pinned digest for the SP1 build image $SP1_TAG: read it from the registry and add it here"; exit 1 ;;

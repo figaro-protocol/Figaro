@@ -15,11 +15,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$HERE/run-sequencer.sh"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-pass() { echo "  ✓ $1"; }
-fail() { echo "  ✗ $1"; FAILED=1; }
+# shellcheck source=checks.sh
+source "$HERE/checks.sh"
 
 CHAIN=424242
 BIN="$WORK/bin"

@@ -4,7 +4,8 @@
 # ELF. SP1_SKIP_PROGRAM_BUILD on every cargo invocation keeps sp1_build from
 # replacing the reproducible ELF with a host build.
 set -euxo pipefail
-export PATH="$HOME/.sp1/bin:$HOME/.cargo/bin:$PATH"
+# shellcheck source=sp1-env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sp1-env.sh"
 
 # The repository root is this script's own checkout, two levels up, the same
 # read build-guest.sh makes.
