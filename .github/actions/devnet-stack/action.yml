@@ -13,11 +13,8 @@ runs:
         - name: Setup Node.js
           uses: ./.github/actions/node
 
-        # The agreement and branding pin target. Pinned to v0.42.0
-        # (docs/LOCAL_DEV.md: 0.40.1 segfaulted in its DHT reprovider). The
-        # CORS allowlist for the e2e origins is set before the daemon serves
-        # pins, then the daemon restarts, as the `figaro-ipfs` container devup
-        # expects.
+        # The agreement and branding pin target, as the `figaro-ipfs` container
+        # devup expects.
         - name: Start Kubo (IPFS)
           uses: ./.github/actions/kubo
 
@@ -25,8 +22,7 @@ runs:
           uses: ./.github/actions/sdk-frontend-install
 
         - name: Install Playwright (chromium)
-          shell: bash
-          run: cd frontend && npx playwright install --with-deps chromium
+          uses: ./.github/actions/playwright-chromium
 
         # Every account of test/fixtures/anvilAccounts.ts, as the local stack
         # starts it (devup). The unlocked+funded range must cover every index

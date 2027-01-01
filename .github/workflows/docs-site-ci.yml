@@ -19,6 +19,9 @@ on:
       # docs-site/scripts/verification-counts.mjs imports these.
       - "scripts/run-as-program.mjs"
       - "scripts/files-under.mjs"
+      # docs-site/next.config.mjs takes its export settings and build id from these.
+      - "scripts/static-export.mjs"
+      - "scripts/build-commit.mjs"
       - ".nvmrc"
       # Every local action: a change to one starts the workflow, whichever
       # of them its jobs call.

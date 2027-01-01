@@ -25,6 +25,8 @@ on:
             - "scripts/fetch-tlc.sh"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            - "scripts/slither-gate.py"
+            - "scripts/public-rpc.mjs"
             # Every local action: a change to one starts the workflow, whichever
             # of them its jobs call.
             - ".github/actions/**"
@@ -188,9 +190,10 @@ jobs:
             - name: Run the fork tests, none skipped
               env:
                   MAINNET_RPC_URL: https://ethereum-rpc.publicnode.com
-                  SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com
               run: |
                   set -o pipefail
+                  SEPOLIA_RPC_URL=$(node scripts/public-rpc.mjs)
+                  export SEPOLIA_RPC_URL
                   forge test --via-ir --match-path "$FORK_TEST" | tee fork.log
                   if grep -q '\[SKIP\]' fork.log; then
                       echo "a fork test skipped: its RPC variable did not reach it"
@@ -326,37 +329,14 @@ jobs:
 
             - name: Gate Slither on the triaged High and Medium results
               run: |
-                  python3 - <<'PY'
-                  import collections, json, sys
-                  results = json.load(open("slither.json"))["results"].get("detectors", [])
-
-                  def identity(r):
-                      # The detector, the function it names, and the source text of each
-                      # statement it points at, never a line number: an edit that moves a line
-                      # keeps a finding's identity, and a new finding of a triaged detector is a
-                      # new identity.
-                      head, *rest = r["elements"]
-                      parent = head.get("type_specific_fields", {}).get("parent", {}).get("name")
-                      where = head["source_mapping"]["filename_relative"] + ":" + (parent + "." if parent else "") + head["name"]
-                      nodes = " ; ".join(e["name"] for e in rest if e["type"] == "node")
-                      return f'{r["impact"]} {r["check"]} {where} :: {nodes}'
-
-                  found = collections.Counter(identity(r) for r in results if r["impact"] in ("High", "Medium"))
-                  triaged = collections.Counter([
-                      "High arbitrary-send-erc20 src/core/kernel/ExactPull.sol:ExactPull._pullExact :: token.safeTransferFrom(from,address(this),amount)",
-                      "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.withdraw :: unlockAt == 0",
-                      "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.requestWithdrawal :: liveSince[msg.sender] == 0",
-                      "Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.updateProfile :: liveSince[msg.sender] == 0",
-                  ])
-                  if found != triaged:
-                      print("Slither High/Medium results differ from docs/AUDITOR_HANDOVER.md § Static analysis:")
-                      for key in sorted((found - triaged).elements()):
-                          print(f"  new:     {key}")
-                      for key in sorted((triaged - found).elements()):
-                          print(f"  missing: {key}")
-                      sys.exit(1)
-                  print(f"Slither: {len(results)} results; the {sum(triaged.values())} High/Medium results are the triaged set")
-                  PY
+                  # The set docs/AUDITOR_HANDOVER.md § Static analysis records.
+                  cat > "$RUNNER_TEMP/slither-triaged.txt" <<'TRIAGED'
+                  High arbitrary-send-erc20 src/core/kernel/ExactPull.sol:ExactPull._pullExact :: token.safeTransferFrom(from,address(this),amount)
+                  Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.withdraw :: unlockAt == 0
+                  Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.requestWithdrawal :: liveSince[msg.sender] == 0
+                  Medium incorrect-equality src/registries/MembersRegistry.sol:MembersRegistry.updateProfile :: liveSince[msg.sender] == 0
+                  TRIAGED
+                  python3 scripts/slither-gate.py slither.json "$RUNNER_TEMP/slither-triaged.txt"
 
             # p/smart-contracts returns only INFO gas-style rules on this tree;
             # any WARNING or ERROR fails the job (--error).
@@ -388,18 +368,7 @@ jobs:
                   slither-args: --filter-paths "src/|test/|lib/" --exclude-dependencies --json slither-script.json
 
             - name: Gate Slither on High and Medium results in script
-              run: |
-                  python3 - <<'PY'
-                  import json, sys
-                  results = json.load(open("slither-script.json"))["results"].get("detectors", [])
-                  bad = [r for r in results if r["impact"] in ("High", "Medium")]
-                  for r in bad:
-                      print(f'{r["impact"]} {r["check"]}: {r["elements"][0]["source_mapping"]["filename_relative"]}')
-                  if bad:
-                      print(f"Slither: {len(bad)} High/Medium results in script/")
-                      sys.exit(1)
-                  print(f"Slither over script/: {len(results)} results, none High or Medium")
-                  PY
+              run: python3 scripts/slither-gate.py slither-script.json
 
             - name: Run Semgrep over script
               run: semgrep --config p/smart-contracts --error --severity ERROR --severity WARNING --json-output semgrep-script.json script
