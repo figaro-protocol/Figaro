@@ -265,6 +265,15 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         const { agreements } = designWith({});
         for (const words of [WORDS, {}]) expect(agreementOf(words)).toStrictEqual({ ...words, clauses: base.clauses });
         for (const words of [PICTURED, {}]) expect(designWith(words)).toStrictEqual({ ...words, agreements });
+        // A null is not given: each field written as null is left out, and the others stay.
+        for (const field of Object.keys(WORDS)) {
+            const { [field]: _left, ...others } = WORDS as Record<string, unknown>;
+            expect(agreementOf({ ...WORDS, [field]: null }), field).toStrictEqual({ ...others, clauses: base.clauses });
+        }
+        for (const field of [...Object.keys(PICTURED), "processDesignClauses"]) {
+            const { [field]: _left, ...others } = PICTURED as Record<string, unknown>;
+            expect(designWith({ ...PICTURED, [field]: null }), field).toStrictEqual({ ...others, agreements });
+        }
     });
 
     it("composes a set of authored agreements by name", () => {
@@ -317,7 +326,6 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         const compose = (processDesignClauses: Record<string, unknown>) =>
             composeAuthoredProcessDesign({ processDesignClauses, agreements }, { bare: base }, specs).processDesign.processDesignClauses;
         expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process-design"/);
-        expect(() => compose(null as never)).toThrow();
         // A value the spec does not give the designer to fill is the order's, and is not kept.
         expect(compose({ "figaro-applicable-law": { applicableLaw: "ch" } })).toEqual({ [keyOf("figaro-applicable-law")]: {} });
     });

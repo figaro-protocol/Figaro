@@ -25,6 +25,7 @@ import {
     specCheckoutDerivations,
     specDenominationPinField,
     specDesignFills,
+    isGiven,
     markedArrays,
     specEndpoints,
     specMarkedFields,
@@ -589,7 +590,7 @@ function withAuthored(
     declared: readonly string[],
 ): ClauseFields {
     const authored = Object.fromEntries(
-        Object.entries(stored).filter(([k, v]) => declared.includes(k) && v !== undefined && v !== ""),
+        Object.entries(stored).filter(([k, v]) => declared.includes(k) && isGiven(v) && v !== ""),
     );
     if (Object.keys(authored).length === 0) return clauses;
     return { ...clauses, [clauseKey]: mergeUnderProcessDesign(clauses[clauseKey], authored) };
@@ -597,14 +598,14 @@ function withAuthored(
 
 /** Merge authored master data UNDER the process design's committed values: a field
  *  the process design already carries (a designer's `design.fills` pin) is a term and
- *  WINS; authored values fill the gaps. Empty-string/undefined process design
- *  entries do not count as pins — they cannot shadow authored data. */
+ *  WINS; authored values fill the gaps. A process design entry that is empty text or
+ *  not given (`isGiven`) does not count as a pin: it cannot shadow authored data. */
 function mergeUnderProcessDesign(
     processDesign: Record<string, unknown> | undefined,
     authored: Record<string, unknown>,
 ): Record<string, unknown> {
     const pins = Object.fromEntries(
-        Object.entries(processDesign ?? {}).filter(([, v]) => v !== undefined && v !== ""),
+        Object.entries(processDesign ?? {}).filter(([, v]) => isGiven(v) && v !== ""),
     );
     return { ...authored, ...pins };
 }
@@ -905,17 +906,18 @@ export function resolveSubOrderPricing(args: {
     /** The buyer's entered units for this node (the "checkout-quantity"
      *  source's input), when the surface collected one. */
     checkoutQuantity?: number;
-    /** The item the binding names for this seller in its own catalog. */
-    itemId?: string;
+    /** The item the binding names for this seller in its own catalog; absent
+     *  or null when it names none. */
+    itemId?: string | null;
 }): SubOrderPricing {
     const catalog = args.sellerCatalogs.find(
         (c) => hexEqual(c.address, args.seller),
     );
     const item = catalog?.items.find((i) =>
-        i.available !== false && (args.itemId === undefined || i.id === args.itemId)) ?? null;
+        i.available !== false && (!isGiven(args.itemId) || i.id === args.itemId)) ?? null;
     // A named item the catalog that was read no longer offers is a refusal,
     // never the first available item in its place.
-    if (!item && catalog && args.itemId !== undefined) {
+    if (!item && catalog && isGiven(args.itemId)) {
         return { item: null, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "named-item-not-offered" };
     }
     if (!item) {

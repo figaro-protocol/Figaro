@@ -29,6 +29,21 @@ entry may have undone it. What holds now is in the documents and the code.
 - **The briefing is a function of the agent's part.** `Topology.buildAgentContext(processId)` is
   now `buildAgentContext(topology, processId)`, exported from `@figaro-protocol/sdk/agent`. It
   returns the same briefing, and `FigaroContext.getProcessBriefing` is unchanged.
+### A null means "not given" in the checkout plan and in an authored document
+
+- **The checkout plan.** A null in the values a seller's catalog or profile stores for a clause is no
+  longer written into the order. A field the order already holds as null no longer keeps the
+  seller's value out. `resolveSubOrderPricing` takes an `itemId` of null, which is what
+  `planSubOrderSellers` answers when the binding names no item, and prices the seller's first
+  available item, as it does when `itemId` is absent. Before, it refused the order as
+  `named-item-not-offered`.
+- **An authored document.** `composeAuthoredAgreement` and `composeAuthoredProcessDesign` leave out a
+  name, a summary, a description, an image, its alternative text or a list of questions written as
+  null. Before, they copied the null into the document. `composeAuthoredProcessDesign` also reads
+  `processDesignClauses` written as null as no such clauses. Before, it threw a TypeError.
+- The rule is stated once, on `isGiven` in `sdk/src/projection.ts`. No authored document in the
+  repository holds a null in these fields, so no recorded hash changes. The 13 planted bugs that
+  waited for this rule each have a test that fails with the bug planted.
 
 ### Jobs written twice in different words; the relay's duplicates; tests for planted bugs no test caught
 

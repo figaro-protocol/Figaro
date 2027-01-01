@@ -546,6 +546,20 @@ describe("the catalog's and the profile's values: every clause, as stored, under
         expect(out[key]).toStrictEqual(held);
     });
 
+    it("writes no stored null, as it writes no missing value", () => {
+        const key = STRANGER_VALUES.clauseKey;
+        const stored = { flag: null, count: undefined, remark: "kept" };
+        const specsOfStranger = specSourceOf([STRANGER_VALUES]);
+        expect(fillClassClauses({ [key]: {} }, [line({ clauseValues: { [key]: stored } })], specsOfStranger)[key]).toStrictEqual({ remark: "kept" });
+    });
+
+    it("fills a field held as null, or as undefined, from the catalog", () => {
+        const key = STRANGER_VALUES.clauseKey;
+        const stored = { count: 5, remark: "stored" };
+        const out = fillClassClauses({ [key]: { count: null, remark: undefined } }, [line({ clauseValues: { [key]: stored } })], specSourceOf([STRANGER_VALUES]));
+        expect(out[key]).toStrictEqual(stored);
+    });
+
     it("leaves a held empty text alone when the line stores nothing the spec declares", () => {
         const clauses: ClauseFields = { [FREIGHT_KEY]: { nmfcClass: "" } };
         expect(fillClassClauses(clauses, [classLine({ rate: "0.01" })], specs)).toEqual(clauses);
