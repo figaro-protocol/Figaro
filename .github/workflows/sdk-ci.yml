@@ -24,6 +24,8 @@ on:
             - "deployments/**"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            # The ESLint config of the tests imports this.
+            - "scripts/vitest-rules.mjs"
             # Every local action: a change to one starts the workflow, whichever
             # of them its jobs call.
             - ".github/actions/**"

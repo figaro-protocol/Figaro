@@ -27,6 +27,11 @@ on:
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
       - "scripts/chain-of.mjs"
+      - "scripts/rpc-retry.mjs"
+      # The ESLint config of the tests imports this.
+      - "scripts/vitest-rules.mjs"
+      # A unit test runs the devnet seller's publish.
+      - "sdk/scripts/devnet-seller.mjs"
       # Every local action: a change to one starts the workflow, whichever
       # of them its jobs call.
       - ".github/actions/**"
