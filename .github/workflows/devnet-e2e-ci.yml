@@ -114,6 +114,8 @@ jobs:
                           scripts/reclaim-stakes.mjs | scripts/run-as-program.mjs | scripts/mined.mjs) ;;
                           scripts/chain-of.mjs | scripts/cli-args.mjs | scripts/devnet-rpc.mjs) ;;
                           scripts/no-code.mjs | scripts/same-hex.mjs) ;;
+                          # What frontend/next.config.mjs imports.
+                          scripts/static-export.mjs | scripts/build-commit.mjs) ;;
                           scripts/fork-rehearsal.sh | scripts/test-*.mjs | scripts/safe-treasury.mjs) ;;
                           scripts/fixtures/* | scripts/seed/*) ;;
                           scripts/deploy-common.sh | scripts/anvil-fork.sh | scripts/devstack-common.sh) ;;
