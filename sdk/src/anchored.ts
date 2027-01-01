@@ -86,18 +86,22 @@ export function anchorRegisteredAgreement(
     const clauses = (doc as { clauses?: unknown }).clauses;
     if (!isPlainRecord(clauses)) return null;
     if (!isBytes32Hex(agreementHash)) return null;
-    try {
+    return anchorBy(doc as unknown as RegisteredAgreement, agreementHash, (agreement) => {
         assertNotReservedKey(agreementHash);
-    } catch {
-        return null;
-    }
+        return agreementHashOf(agreement);
+    });
+}
+
+/** `doc` when the hash `hashOf` recomputes from it is `expected`; null when it
+ *  is another, or when the document does not hash. */
+function anchorBy<T>(doc: T, expected: Hex | string, hashOf: (doc: T) => Hex): Anchored<T> | null {
     let recomputed: Hex;
     try {
-        recomputed = agreementHashOf(doc as unknown as RegisteredAgreement);
+        recomputed = hashOf(doc);
     } catch {
         return null;
     }
-    return hexEqual(recomputed, agreementHash) ? (doc as unknown as Anchored<RegisteredAgreement>) : null;
+    return hexEqual(recomputed, expected) ? (doc as Anchored<T>) : null;
 }
 
 /** Fetched bytes (which must be UTF-8) or text, parsed as JSON with
@@ -157,13 +161,7 @@ export async function hydrateProcessDesign(
  *  malformed or reserved does not hash. */
 export function anchorProcessDesign(raw: unknown, processDesignHash: Hex | string): Anchored<ProcessDesign> | null {
     if (raw === null || typeof raw !== "object" || !Array.isArray((raw as { agreements?: unknown }).agreements)) return null;
-    let recomputed: Hex;
-    try {
-        recomputed = processDesignHashOf(raw as ProcessDesign);
-    } catch {
-        return null;
-    }
-    return hexEqual(recomputed, processDesignHash) ? (raw as Anchored<ProcessDesign>) : null;
+    return anchorBy(raw as ProcessDesign, processDesignHash, processDesignHashOf);
 }
 
 /** An agreement, verified against the commitment's `checkoutHash`: the
@@ -178,19 +176,7 @@ export function anchorProcessDesign(raw: unknown, processDesignHash: Hex | strin
  *  here — check them against the commitment. */
 export function anchorAgreement(raw: unknown, checkoutHash: Hex | string): Anchored<Agreement> | null {
     if (raw === null || typeof raw !== "object" || !Array.isArray((raw as { clauses?: unknown }).clauses)) return null;
-    const provenance = (raw as { provenance?: unknown }).provenance;
-    if (provenance !== undefined) {
-        if (!isPlainRecord(provenance)) return null;
-        const { agreementHash, processDesignHash } = provenance as { agreementHash?: unknown; processDesignHash?: unknown };
-        if (!isBytes32Hex(agreementHash) || !isBytes32Hex(processDesignHash)) return null;
-    }
-    let recomputed: Hex;
-    try {
-        recomputed = computeCheckoutHash(raw as Agreement);
-    } catch {
-        return null;
-    }
-    return hexEqual(recomputed, checkoutHash) ? (raw as Anchored<Agreement>) : null;
+    return anchorBy(raw as Agreement, checkoutHash, computeCheckoutHash);
 }
 
 /** Attestation content, verified against the `contentRef` its event carries:

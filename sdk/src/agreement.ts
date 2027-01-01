@@ -153,7 +153,7 @@ export function provenanceLeafBytes(agreementHash: Hex, processDesignHash: Hex):
 
 /** The provenance leaf: the clause-leaf convention over the reserved key. */
 export function computeProvenanceLeaf(agreementHash: Hex, processDesignHash: Hex): Hex {
-    return keccak256(keccak256(concat([PROVENANCE_LEAF_KEY, provenanceContentRef(agreementHash, processDesignHash)])));
+    return leafOf(PROVENANCE_LEAF_KEY, provenanceContentRef(agreementHash, processDesignHash));
 }
 
 /** The provenance leaf's fingerprint — `keccak256(provenanceLeafBytes(…))`:
@@ -477,19 +477,6 @@ function treeNames(data: Record<string, unknown>, blindingField: string): string
         .map((x) => x.name);
 }
 
-/** The levels of the ordered tree, leaves first: a pair is hashed left then
- *  right, never sorted, so a node fixes its children's places; an unpaired
- *  last node is carried up unchanged. */
-function orderedLevels(leaves: readonly Hex[]): Hex[][] {
-    const levels: Hex[][] = [[...leaves]];
-    for (let layer = levels[0]!; layer.length > 1; layer = levels[levels.length - 1]!) {
-        const next: Hex[] = [];
-        for (let i = 0; i < layer.length; i += 2) next.push(i + 1 < layer.length ? keccak256(concat([layer[i]!, layer[i + 1]!])) : layer[i]!);
-        levels.push(next);
-    }
-    return levels;
-}
-
 /** The data hash of a field tree: `keccak256(FIELD_TREE_DOMAIN ‖
  *  keccak256(h(name_0) ‖ … ‖ h(name_{n-1})) ‖ root)`. */
 function fieldTreeDataHash(names: readonly string[], fieldRoot: Hex): { namesHash: Hex; dataHash: Hex } {
@@ -505,7 +492,7 @@ export function clauseFieldTree(data: Record<string, unknown>, blindingField: st
     const names = treeNames(data, blindingField);
     const seed = data[blindingField];
     const leaves = names.map((name) => clauseFieldLeaf(name, data[name], clauseFieldBlinding(seed, name)));
-    const fieldRoot = orderedLevels(leaves).at(-1)![0]!;
+    const fieldRoot = treeLevels(leaves, orderedPair).at(-1)![0]!;
     return { names, leaves, fieldRoot, ...fieldTreeDataHash(names, fieldRoot) };
 }
 
@@ -546,13 +533,7 @@ export function discloseClauseField(agreement: Agreement, clauseKey: Hex, field:
     const tree = clauseFieldTree(clauseEntry.data, clauseEntry.blindingField);
     const index = tree.names.indexOf(field);
     if (index < 0) throw new Error(`Clause ${clauseKey} carries no field ${field}`);
-    const fieldProof: Hex[] = [];
-    let i = index;
-    for (const level of orderedLevels(tree.leaves).slice(0, -1)) {
-        const sibling = i % 2 === 0 ? i + 1 : i - 1;
-        if (sibling < level.length) fieldProof.push(level[sibling]!);
-        i = Math.floor(i / 2);
-    }
+    const fieldProof = siblingsOf(treeLevels(tree.leaves, orderedPair), index);
     const { proof: clauseProof } = buildSignedClauseInclusionProof(agreement, clauseEntry.clause);
     return {
         clause: clauseEntry.clause,
@@ -654,6 +635,11 @@ export function withholdClauseContent(clauseEntry: AgreementClause): AgreementCl
     return { clause: clauseEntry.clause, dataHash: hashClauseData(clauseEntry) };
 }
 
+/** A leaf's format, for a clause's key and for the reserved provenance key. */
+function leafOf(key: Hex, dataHash: Hex): Hex {
+    return keccak256(keccak256(concat([key, dataHash])));
+}
+
 /**
  * Compute one merkle leaf:
  * `keccak256(keccak256(clauseId || hashClauseData))` — the inner hash binds the
@@ -668,13 +654,17 @@ export function computeClauseLeaf(clauseEntry: AgreementClause): Hex {
     if (!isBytes32Hex(clauseEntry.clause)) {
         throw new Error(`Clause key is not 32 bytes: ${clauseEntry.clause}`);
     }
-    return keccak256(keccak256(concat([clauseEntry.clause, hashClauseData(clauseEntry)])));
+    return leafOf(clauseEntry.clause, hashClauseData(clauseEntry));
 }
 
+/** Two sibling nodes hashed left then right. */
+function orderedPair(left: Hex, right: Hex): Hex {
+    return keccak256(concat([left, right]));
+}
+
+/** Two sibling nodes hashed lower value first, whichever side each stands on. */
 function hashPair(a: Hex, b: Hex): Hex {
-    return a.toLowerCase() < b.toLowerCase()
-        ? keccak256(concat([a, b]))
-        : keccak256(concat([b, a]));
+    return a.toLowerCase() < b.toLowerCase() ? orderedPair(a, b) : orderedPair(b, a);
 }
 
 /** The leaves of a tree in the order it is built: ascending by value, never by
@@ -683,13 +673,32 @@ export function sortLeaves(leaves: readonly Hex[]): Hex[] {
     return [...leaves].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0));
 }
 
-/** The layer above `layer`: each pair hashed, an odd last node carried up. */
-function layerAbove(layer: readonly Hex[]): Hex[] {
-    const next: Hex[] = [];
-    for (let i = 0; i < layer.length; i += 2) {
-        next.push(i + 1 < layer.length ? hashPair(layer[i], layer[i + 1]) : layer[i]);
+/** The levels of a tree, leaves first and the root's own level last: each pair
+ *  is hashed by `pairHash`, and an odd last node is carried up unchanged. An
+ *  agreement's tree hashes the sorted pair (`hashPair`); a clause's field tree
+ *  hashes left then right (`orderedPair`), so a node fixes its children's places. */
+function treeLevels(leaves: readonly Hex[], pairHash: (left: Hex, right: Hex) => Hex): Hex[][] {
+    const levels: Hex[][] = [[...leaves]];
+    for (let layer = levels[0]!; layer.length > 1; layer = levels[levels.length - 1]!) {
+        const next: Hex[] = [];
+        for (let i = 0; i < layer.length; i += 2) {
+            next.push(i + 1 < layer.length ? pairHash(layer[i]!, layer[i + 1]!) : layer[i]!);
+        }
+        levels.push(next);
     }
-    return next;
+    return levels;
+}
+
+/** The sibling hashes from the leaf at `index` up to the root, leaf level first. */
+function siblingsOf(levels: readonly Hex[][], index: number): Hex[] {
+    const proof: Hex[] = [];
+    let i = index;
+    for (const level of levels.slice(0, -1)) {
+        const sibling = i % 2 === 0 ? i + 1 : i - 1;
+        if (sibling < level.length) proof.push(level[sibling]!);
+        i = Math.floor(i / 2);
+    }
+    return proof;
 }
 
 /** The sorted-pair merkle root over leaves already in `sortLeaves` order —
@@ -698,11 +707,7 @@ function layerAbove(layer: readonly Hex[]): Hex[] {
  *  tree's root is its leaf; an empty tree's is bytes32(0). */
 export function buildMerkleRoot(leaves: readonly Hex[]): Hex {
     if (leaves.length === 0) return ZERO_BYTES32;
-    let layer: Hex[] = [...leaves];
-    while (layer.length > 1) {
-        layer = layerAbove(layer);
-    }
-    return layer[0];
+    return treeLevels(leaves, hashPair).at(-1)![0]!;
 }
 
 // ── Public API ──────────────────────────────────────────────────────────────
@@ -807,19 +812,9 @@ export function provenanceLeafAttestation(agreement: Agreement): {
 /** The sorted-pair inclusion proof of `targetLeaf` among leaves already in
  *  `sortLeaves` order — the one proof builder, beside `buildMerkleRoot`. */
 export function buildLeafInclusionProof(sortedLeaves: readonly Hex[], targetLeaf: Hex): { leaf: Hex; proof: Hex[] } {
-    let idx = sortedLeaves.findIndex((l) => hexEqual(l, targetLeaf));
-    if (idx < 0) throw new Error("Internal error: leaf not in sorted tree");
-    const proof: Hex[] = [];
-    let layer: Hex[] = [...sortedLeaves];
-    while (layer.length > 1) {
-        const siblingIdx = idx % 2 === 0 ? idx + 1 : idx - 1;
-        if (siblingIdx < layer.length) {
-            proof.push(layer[siblingIdx]);
-        }
-        layer = layerAbove(layer);
-        idx = Math.floor(idx / 2);
-    }
-    return { leaf: targetLeaf, proof };
+    const index = sortedLeaves.findIndex((l) => hexEqual(l, targetLeaf));
+    if (index < 0) throw new Error("Internal error: leaf not in sorted tree");
+    return { leaf: targetLeaf, proof: siblingsOf(treeLevels(sortedLeaves, hashPair), index) };
 }
 
 /**
