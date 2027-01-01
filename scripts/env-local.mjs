@@ -15,7 +15,8 @@ export function readEnvLocal(envPath = ENV_LOCAL_PATH) {
 }
 
 /** The settings a seeding script reads: each from the environment, then from
- *  `.env.local`, then, for the local storage node's address, the default. */
+ *  `.env.local`, then, for the local storage node's address, the default.
+ *  @returns {Record<string, string | undefined>} */
 export function readSeedSettings(environment = process.env, envPath = ENV_LOCAL_PATH) {
     return {
         NEXT_PUBLIC_IPFS_API_URL: 'http://127.0.0.1:5001',
