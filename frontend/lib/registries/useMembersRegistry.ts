@@ -19,6 +19,7 @@ import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicCl
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sdk";
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
+import { useStakeWait } from "@/lib/registries/useStakeWait";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
 import { useCurrentMemberProfile } from "@/lib/registries/useMemberProfileDocument";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
@@ -279,29 +280,11 @@ export function useWithdrawalStatus(address: `0x${string}` | undefined) {
         args: address ? [address] : undefined,
         query: { enabled: Boolean(registry && address) },
     });
-    const releaseAt = useReadContract({
-        address: registry ?? undefined,
-        abi: MEMBERS_REGISTRY_ABI,
-        functionName: "releaseAt",
-        args: address ? [address] : undefined,
-        query: { enabled: Boolean(registry && address) },
-    });
-    // Whether the claim is DUE is the chain's answer, not a clock comparison:
-    // `releaseAt` is a block timestamp, and comparing it against `Date.now()`
-    // breaks whenever block time and wall time drift — which disabled a
-    // legitimate claim outright.
-    const withdrawable = useReadContract({
-        address: registry ?? undefined,
-        abi: MEMBERS_REGISTRY_ABI,
-        functionName: "withdrawable",
-        args: address ? [address] : undefined,
-        query: { enabled: Boolean(registry && address), refetchInterval: 5_000 },
-    });
+    const { refetch: refetchWait, ...wait } = useStakeWait(registry, MEMBERS_REGISTRY_ABI as Abi, address ? [address] : undefined);
     return {
         pending: queryRead<bigint>(pending),
-        releaseAt: queryRead<bigint>(releaseAt),
-        withdrawable: queryRead<boolean>(withdrawable),
-        refetch: () => { void pending.refetch(); void releaseAt.refetch(); void withdrawable.refetch(); },
+        ...wait,
+        refetch: () => { void pending.refetch(); refetchWait(); },
     };
 }
 

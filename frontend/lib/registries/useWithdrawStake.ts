@@ -10,7 +10,7 @@
  * getter, ABI, not-configured message and revert-message table, so its own
  * errors keep surfacing as its own copy. The request withdraws the entry at
  * once and starts the wait. The second, `useStakeClaim`, reads whether the
- * wait is over and sends `withdraw`, which pays the stake to the connected
+ * wait is over (`useStakeWait`, which a member's own claim reads too) and sends `withdraw`, which pays the stake to the connected
  * wallet, or to another address the registrant names after its own wallet
  * refused the transfer.
  *
@@ -20,11 +20,12 @@
  * page with no wallet provider reads through.
  */
 
-import { useAccount, usePublicClient, useReadContract, useWriteContract } from "wagmi";
+import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import type { Abi } from "viem";
 import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
-import { ABSENT, queryRead, unreadOf, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, present, presentValue, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { useStakeWait } from "@/lib/registries/useStakeWait";
 import type { WithdrawClauseOrProcessDesign } from "@/lib/registries/withdrawGate";
 import { withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
 import { clauseWithdrawRevertMessage } from "@/lib/registries/useClauseRegistry";
@@ -133,14 +134,21 @@ function registrationOf(target: WithdrawClauseOrProcessDesign): { kind: `0x${str
     }
 }
 
-/** A requested stake the list of keys still holds: when its wait ends, and
- *  whether the chain says it can be claimed now. */
-export interface StakeRelease {
-    /** The block time the wait ends at; `0n` when no stake is held for the
-     *  entry, either never requested or already paid. */
-    releaseAt: bigint;
-    /** The chain's own answer (`withdrawable`), never a clock comparison. */
-    due: boolean;
+/** A requested stake the list of keys still holds. `due` is the chain's own
+ *  answer (`withdrawable`), never a clock comparison; `releaseAt` is the block
+ *  time the wait ends at, `0n` when no stake is held for the entry (never
+ *  requested, or already paid), and null when it could not be read beside a
+ *  claim the chain says is due. */
+export type StakeRelease =
+    | { due: true; releaseAt: bigint | null }
+    | { due: false; releaseAt: bigint };
+
+/** `releaseAt` and `withdrawable` as one read: due on the chain's word alone,
+ *  else known only when both are. */
+function releaseRead(releaseAt: NetworkRead<bigint>, due: NetworkRead<boolean>): NetworkRead<StakeRelease> {
+    if (due.status === "present" && due.value) return present({ due: true, releaseAt: presentValue(releaseAt) });
+    if (due.status === "present" && releaseAt.status === "present") return present({ due: false, releaseAt: releaseAt.value });
+    return unreadOf([releaseAt, due]);
 }
 
 /**
@@ -155,18 +163,9 @@ export function useStakeClaim(target: WithdrawClauseOrProcessDesign | null, enab
     const { address } = useAccount();
     const { writeContractAsync } = useWriteContract();
     const entry = target ? registrationOf(target) : null;
-    const reads = { address: registry ?? undefined, abi: KEY_REGISTRY_ABI, args: entry ? [entry.kind, entry.key] as const : undefined };
     const on = Boolean(registry && entry && enabled);
-    const releaseAt = useReadContract({ ...reads, functionName: "releaseAt", query: { enabled: on } });
-    const due = useReadContract({ ...reads, functionName: "withdrawable", query: { enabled: on, refetchInterval: 5_000 } });
-
-    const held = queryRead<bigint>(releaseAt);
-    const claimable = queryRead<boolean>(due);
-    const release: NetworkRead<StakeRelease> = !on
-        ? ABSENT
-        : held.status === "present" && claimable.status === "present"
-            ? present({ releaseAt: held.value, due: claimable.value })
-            : unreadOf([held, claimable]);
+    const { releaseAt, withdrawable, refetch } = useStakeWait(registry, KEY_REGISTRY_ABI as Abi, on && entry ? [entry.kind, entry.key] : undefined);
+    const release = on ? releaseRead(releaseAt, withdrawable) : ABSENT;
 
     /** Claims the stake to the connected wallet, or to `recipient` when the registrant names one. */
     async function claim(recipient?: `0x${string}`): Promise<`0x${string}`> {
@@ -186,5 +185,5 @@ export function useStakeClaim(target: WithdrawClauseOrProcessDesign | null, enab
         });
     }
 
-    return { release, claim, refetch: () => { void releaseAt.refetch(); void due.refetch(); } };
+    return { release, claim, refetch };
 }
