@@ -45,7 +45,7 @@ export async function readRegisteredDesign(
     const binding = await readNetworkDocument("readRegisteredDesign",
         () => readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, processDesignHash, client));
     if (binding.status !== "present") return binding;
-    const [registeredBy, , stakeWithdrawn, contentURI] = binding.value;
+    const { registeredBy, stakeWithdrawn, contentURI } = binding.value;
     let hydrated: HydratedProcessDesign | null;
     try {
         hydrated = await fetchHydratedProcessDesign(contentURI, processDesignHash);

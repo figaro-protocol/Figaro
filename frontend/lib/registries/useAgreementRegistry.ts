@@ -37,7 +37,7 @@ import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
 import { createKeyRegistryScan, useDesurfaced } from "@/lib/registries/registryEventScan";
-import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
+import { fetchPinnedDocument, readRegistryBinding, type RegistryBinding } from "@/lib/registries/registryDocument";
 
 
 /** One registered agreement, reconstructed from the list of keys under the agreement kind's
@@ -84,13 +84,10 @@ export function usePublishedAgreements(
 export async function readAgreementBinding(
     agreementHash: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,
-): Promise<{ registeredBy: `0x${string}`; registeredAt: bigint; stakeWithdrawn: boolean; contentURI: string } | null> {
+): Promise<RegistryBinding | null> {
     const registry = getKeyRegistry();
     if (!registry) return null;
-    const binding = await readRegistryBinding(registry, KEY_REGISTRY_ABI, AGREEMENT_KIND, agreementHash, client);
-    if (!binding) return null;
-    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = binding;
-    return { registeredBy, registeredAt, stakeWithdrawn, contentURI };
+    return readRegistryBinding(registry, KEY_REGISTRY_ABI, AGREEMENT_KIND, agreementHash, client);
 }
 
 // ── The verified documents this tab has read (session cache) ──────────────

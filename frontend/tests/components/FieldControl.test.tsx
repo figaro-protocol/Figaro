@@ -112,7 +112,7 @@ describe("FieldControl format dispatch", () => {
 // and the geohash grain cap is keyed on the field's disposition.
 describe("FieldControl shown name", () => {
     it("a yes-or-no field is named by its spec's label, as every other field is", () => {
-        render(<FieldControl field={{ name: "coldChain", type: "boolean", label: "Kept cold" }} value={undefined} onChange={() => {}} testId="f" />);
+        render(<FieldControl field={{ name: "coldChain", type: "boolean", required: false, label: "Kept cold" }} value={undefined} onChange={() => {}} testId="f" />);
         expect(screen.getByLabelText("Kept cold")).toBe(screen.getByTestId("f"));
     });
 });

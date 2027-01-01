@@ -38,8 +38,10 @@ const BINDING = ["0x0000000000000000000000000000000000005e11", 7n, false, "ipfs:
 describe("readRegistryBinding", () => {
     const clientFor = (result: unknown) => ({ readContract: async () => { if (result instanceof Error) throw result; return result; } }) as never;
 
-    it("returns the bindings tuple of a bound key", async () => {
-        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(BINDING))).toEqual(BINDING);
+    it("names each field of a bound key's row", async () => {
+        expect(await readRegistryBinding(REGISTRY, [] as never, KIND, KEY, clientFor(BINDING))).toEqual({
+            registeredBy: BINDING[0], registeredAt: 7n, stakeWithdrawn: false, contentURI: "ipfs://x",
+        });
     });
 
     it("is null for an unbound key and a binding with no contentURI, and rejects on a read the chain did not answer", async () => {

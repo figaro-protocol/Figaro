@@ -222,7 +222,7 @@ async function fetchProcessDesignByHash(
     const registry = getKeyRegistry();
     if (!registry) return null;
     const binding = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, processDesignHash);
-    return binding ? fetchProcessDesign(binding[3], processDesignHash) : null;
+    return binding ? fetchProcessDesign(binding.contentURI, processDesignHash) : null;
 }
 
 /**
