@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAccount, useChainId } from "wagmi";
-import { OrderState, calculateBonds, isProcessRoot, type Address, type Order } from "@figaro-protocol/sdk";
+import { calculateBonds, isOrderOpen, isProcessRoot, orderStateOf, type Address, type Order, type OrderState } from "@figaro-protocol/sdk";
 import { projectProcessGraph, walletRecord } from "@figaro-protocol/sdk/derive";
 import { getCoreEvents } from "@/lib/core/indexer";
 import type { Order as StoreOrder } from "@/lib/core/store";
@@ -95,9 +95,9 @@ export function summarizeProcesses(orders: StoreOrder[]): ProcessSummary[] {
         summaries.push({
             processId,
             orderCount: ords.length,
-            hasActive: ords.some((o) => o.state === OrderState.Active),
+            hasActive: ords.some(isOrderOpen),
             createdAt: Math.min(...ords.map((o) => o.blockNumber ?? Number.MAX_SAFE_INTEGER)),
-            orders: sorted.map((o) => ({ id: o.orderHash, state: o.state })),
+            orders: sorted.map((o) => ({ id: o.orderHash, state: orderStateOf(o) })),
         });
     });
     return summaries.sort((a, b) => b.createdAt - a.createdAt);
@@ -153,7 +153,7 @@ export function useWalletProcessRows(role: PartyRole, subject?: `0x${string}`): 
                 payment: order.payment,
                 token: order.token,
                 blockNumber: order.blockNumber,
-                isResolved: order.state === OrderState.Resolved,
+                isResolved: !isOrderOpen(order),
             });
 
             // BUYER rows dedupe to the root commit — the buyer is buyer

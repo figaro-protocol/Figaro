@@ -10,7 +10,7 @@ import "../support/partyContracts";
 import "../support/clauseSpecsLoaded";
 import "../support/noProcessDesigns";
 import { renderHook, waitFor } from "@testing-library/react";
-import type { CoreEvents, OrderCommittedEvent } from "@figaro-protocol/sdk";
+import { OrderState, type CoreEvents, type OrderCommittedEvent } from "@figaro-protocol/sdk";
 import { word } from "./__fixtures__/coreLogs";
 
 const { BUYER, SELLER, PROCESS, CLIENT, getCoreEventsMock } = vi.hoisted(() => ({
@@ -91,6 +91,15 @@ describe("the order consumers read through getCoreEvents", () => {
         const { result } = renderHook(() => useWalletProcessRows("buyer"));
         await waitFor(() => expect(mapRead(result.current.read, (rows) => rows.map((r) => r.processId))).toEqual(present([PROCESS])));
         expect(getCoreEventsMock).toHaveBeenCalled();
+    });
+
+    it("a process read as resolved is active in neither wallet reader, though its order's own OrderResolved was not read", async () => {
+        const closed: CoreEvents = { ...EVENTS, processResolved: [{ processId: PROCESS, buyer: BUYER, orderCount: 1n, blockNumber: 9 }] };
+        getCoreEventsMock.mockResolvedValue({ events: closed, committedLogs: [], byPath: [{ path: "direct", events: closed }] });
+        const { result } = renderHook(() => ({ rows: useWalletProcessRows("buyer").read, processes: useWalletProcessIds(BUYER) }));
+        await waitFor(() => expect(mapRead(result.current.rows, (rows) => rows.map((r) => r.isResolved))).toEqual(present([true])));
+        await waitFor(() => expect(mapRead(result.current.processes, (all) => all.map((p) => [p.hasActive, p.orders.map((o) => o.state)])))
+            .toEqual(present([[false, [OrderState.Resolved]]])));
     });
 
     it("useGraphCorpus", async () => {

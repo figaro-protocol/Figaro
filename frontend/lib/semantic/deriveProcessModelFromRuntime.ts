@@ -1,6 +1,6 @@
 import { Order, OrderState } from "@/lib/core/store";
 import type { Agreement } from "@figaro-protocol/sdk";
-import { calculateResolution, hashClauseData, isProcessRoot, provenanceContentRef } from "@figaro-protocol/sdk";
+import { calculateResolution, hashClauseData, isOrderOpen, isProcessRoot, orderStateOf, provenanceContentRef } from "@figaro-protocol/sdk";
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
@@ -89,7 +89,7 @@ function roleCapabilities(
     _address?: string,
 ): CapabilityModel[] {
     const order = _order;
-    if (order.state !== OrderState.Active || !order.token) return [];
+    if (!isOrderOpen(order) || !order.token) return [];
     // Every capability here is an attestation, the same act on either path:
     // the coordinator takes it on the direct path, a relay on the batch path
     // (`useAttestationCoordinatorActions`). Whether a page can send it is the
@@ -363,7 +363,7 @@ function deriveProcessCapabilities(
     const normalized = address?.toLowerCase();
     const capabilities: CapabilityModel[] = [];
     const canResolve = orders.some(
-        (order) => order.state === OrderState.Active && hexEqual(order.buyer, normalized),
+        (order) => isOrderOpen(order) && hexEqual(order.buyer, normalized),
     );
 
     if (canResolve) {
@@ -497,7 +497,7 @@ function deriveOrderNodeModelFromOrder(
         seller: order.seller as `0x${string}`,
         token: order.token as `0x${string}` | undefined,
         payment: order.payment,
-        state: OrderState[order.state],
+        state: OrderState[orderStateOf(order)],
         follows,
         checkoutHash: (order.checkoutHash ?? ZERO_BYTES32) as `0x${string}`,
         ...(order.path ? { path: order.path } : {}),

@@ -18,11 +18,10 @@
  * regardless: no layout carries clause-specific knowledge.
  */
 
-import { readPricedLines } from "@figaro-protocol/sdk";
+import { isOrderOpen, readPricedLines } from "@figaro-protocol/sdk";
 import type { FinancialStatements, StatementScope } from "@figaro-protocol/sdk/derive";
 import type { Agreement } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
-import { OrderState } from "@/lib/core/store";
 import { clauseDocumentPart, clauseEndpoints, specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import { committedFollows } from "@/lib/semantic/processTopology";
@@ -151,7 +150,7 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
     if ("payment" in ref) return order.payment.toString();
     if ("token" in ref) return order.token ?? "";
     if ("resolvedDate" in ref) {
-        return order.state === OrderState.Resolved && order.resolvedAt !== undefined
+        return !isOrderOpen(order) && order.resolvedAt !== undefined
             ? isoBlockTimestamp(order.resolvedAt).slice(0, 10)
             : "—";
     }

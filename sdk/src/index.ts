@@ -93,6 +93,8 @@ export type {
 } from "./registries/types.js";
 export {
     OrderState,
+    isOrderOpen,
+    orderStateOf,
     hexEqual,
     isBytes32Hex,
     isAddressHex,

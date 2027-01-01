@@ -134,6 +134,13 @@ export function isOrderOpen(order: { state: OrderState; processResolved?: boolea
     return order.state === OrderState.Active && order.processResolved !== true;
 }
 
+/** The state to name an order by: Active while it is open (`isOrderOpen`), and
+ *  Resolved otherwise. `Order.state` alone says only whether the order's own
+ *  `OrderResolved` was read. */
+export function orderStateOf(order: Parameters<typeof isOrderOpen>[0]): OrderState {
+    return isOrderOpen(order) ? OrderState.Active : OrderState.Resolved;
+}
+
 // ── On-chain order (reconstructed from events) ──────────────────────────────
 
 export interface Order {

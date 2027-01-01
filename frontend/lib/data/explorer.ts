@@ -38,7 +38,7 @@ import type {
     WalletRecord,
 } from "@figaro-protocol/sdk/derive";
 import { MARKET_GROUPINGS, TRUTH_BOUNDARY_GLOSS, marketShape, participation, participationByMarket } from "@figaro-protocol/sdk/derive";
-import { OrderState, type MemberBrandingMetadata, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import { isOrderOpen, type MemberBrandingMetadata, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
@@ -720,7 +720,7 @@ export function walletOrderRows(record: WalletRecord): WalletOrderRow[] {
                 token: o.token,
                 payment: o.payment,
                 runningTotal: o.runningTotal,
-                resolved: o.state === OrderState.Resolved,
+                resolved: !isOrderOpen(o),
                 blockNumber: o.blockNumber,
                 text: [o.orderHash, o.processId, o.buyer, o.seller, o.token].join(" "),
             });

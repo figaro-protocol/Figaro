@@ -1,6 +1,7 @@
 "use client";
 
 import { Handle, Position } from "@xyflow/react";
+import { orderStateOf } from "@figaro-protocol/sdk";
 import { Order, OrderState } from "@/lib/core/store";
 import { tokenFigure } from "@/lib/shared/utils";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -72,6 +73,7 @@ export type OrderNodeData = Order & {
 // ── Node renderer ───────────────────────────────────────────────────────────
 
 export const OrderNode = ({ data }: { data: OrderNodeData }) => {
+    const state = orderStateOf(data);
     const buyerShort = data.buyer ? truncateHex(data.buyer) : "—";
     const sellerShort = data.seller ? truncateHex(data.seller) : "—";
 
@@ -95,7 +97,7 @@ export const OrderNode = ({ data }: { data: OrderNodeData }) => {
 
     const nodeClassName = data.designerMode
         ? `px-1.5 py-1 rounded min-w-[112px] border border-default bg-paper cursor-pointer hover:border-default-strong`
-        : `px-3 py-2 rounded-lg border-2 shadow-md transition-shadow ${STATE_COLORS[data.state]} min-w-[180px] ${
+        : `px-3 py-2 rounded-lg border-2 shadow-md transition-shadow ${STATE_COLORS[state]} min-w-[180px] ${
             data.isBuyer
                 ? "ring-2 ring-offset-1 ring-accent"
                 : data.isSeller
@@ -107,7 +109,7 @@ export const OrderNode = ({ data }: { data: OrderNodeData }) => {
         <div
             data-testid={`order-node-${data.orderHash}`}
             data-order-id={data.orderHash.toString()}
-            data-order-state={STATE_LABELS[data.state].toLowerCase()}
+            data-order-state={STATE_LABELS[state].toLowerCase()}
             title={data.designerMode ? "Click to edit this order's clauses" : undefined}
             className={nodeClassName}
         >
@@ -135,9 +137,9 @@ export const OrderNode = ({ data }: { data: OrderNodeData }) => {
                 <span className="flex items-center gap-1.5">
                     {!data.designerMode && (
                         <span
-                            className={`w-2.5 h-2.5 rounded-full ${STATE_DOT[data.state]}`}
+                            className={`w-2.5 h-2.5 rounded-full ${STATE_DOT[state]}`}
                             role="img"
-                            aria-label={STATE_LABELS[data.state]}
+                            aria-label={STATE_LABELS[state]}
                         />
                     )}
                     {data.designerMode && data.onAddSubOrderClick && (

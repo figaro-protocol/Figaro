@@ -209,8 +209,11 @@ describe("TopologyCanvas, the layout and the edges", () => {
         expect(at(B)).toBe("236,40");
     });
 
-    it("animates the edge into an active order in the success color, and stills the edge into a resolved one in ink", () => {
-        render(<TopologyCanvas orders={[order(A, []), order(B, [A]), order(C, [A], { state: OrderState.Resolved })]} />);
+    it.each<[string, Partial<Order>]>([
+        ["a resolved one", { state: OrderState.Resolved }],
+        ["one of a resolved process whose own event was not read", { processResolved: true }],
+    ])("animates the edge into an active order in the success color, and stills the edge into %s in ink", (_name, resolved) => {
+        render(<TopologyCanvas orders={[order(A, []), order(B, [A]), order(C, [A], resolved)]} />);
         const [toActive, toResolved] = screen.getAllByTestId("edge");
         expect(toActive).toHaveAttribute("data-animated", "true");
         expect(toActive).toHaveAttribute("data-stroke", colorVar.success);
@@ -277,10 +280,11 @@ describe("a live order's node", () => {
     });
 
     it.each([
-        [OrderState.Active, "Active", "active"],
-        [OrderState.Resolved, "Resolved", "resolved"],
-    ])("names its state: %s is %s", (state, label, attribute) => {
-        render(<TopologyCanvas orders={[order(A, [], { state })]} />);
+        [{ state: OrderState.Active }, "Active", "active"],
+        [{ state: OrderState.Resolved }, "Resolved", "resolved"],
+        [{ state: OrderState.Active, processResolved: true }, "Resolved", "resolved"],
+    ])("names its state: %o is %s", (read, label, attribute) => {
+        render(<TopologyCanvas orders={[order(A, [], read)]} />);
         expect(node(A).getByRole("img", { name: label })).toBeInTheDocument();
         expect(screen.getByTestId(`order-node-${A}`)).toHaveAttribute("data-order-state", attribute);
     });
