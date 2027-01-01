@@ -10,10 +10,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { SCRIPT_TEST_ADDRESS } from "@/tests/support/seedScripts";
 import { readSeedSettings } from "@/scripts/env-local.mjs";
 
 const SCRIPTS = path.resolve(__dirname, "../../scripts");
-const ADDRESS = "0x00000000000000000000000000000000000000a1";
 
 describe("the seeding scripts' settings", () => {
     it("takes the test-data seed's registry and token addresses from the environment", () => {
@@ -22,9 +22,9 @@ describe("the seeding scripts' settings", () => {
             env: {
                 ...process.env,
                 RPC_URL: "http://127.0.0.1:1",
-                NEXT_PUBLIC_KEY_REGISTRY: ADDRESS,
-                NEXT_PUBLIC_MEMBERS_REGISTRY: ADDRESS,
-                NEXT_PUBLIC_TOKEN_ADDRESS: ADDRESS,
+                NEXT_PUBLIC_KEY_REGISTRY: SCRIPT_TEST_ADDRESS,
+                NEXT_PUBLIC_MEMBERS_REGISTRY: SCRIPT_TEST_ADDRESS,
+                NEXT_PUBLIC_TOKEN_ADDRESS: SCRIPT_TEST_ADDRESS,
             },
         });
         expect(run.stderr).toContain("Cannot reach the chain at http://127.0.0.1:1");

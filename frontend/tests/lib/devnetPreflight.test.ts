@@ -12,9 +12,9 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { SCRIPT_TEST_ADDRESS } from "@/tests/support/seedScripts";
 
 const REPO = path.resolve(__dirname, "../../..");
-const ADDRESS = "0x00000000000000000000000000000000000000a1";
 
 describe("the devnet preflight", () => {
     it("asks the node RPC_URL names", async () => {
@@ -37,7 +37,7 @@ describe("the devnet preflight", () => {
             fs.writeFileSync(
                 path.join(tree, "frontend/.env.local"),
                 ["FIGARO_CORE", "TOKEN_ADDRESS", "PERMIT_TOKEN_ADDRESS", "ATTESTATION_COORDINATOR"]
-                    .map((name) => `NEXT_PUBLIC_${name}=${ADDRESS}`)
+                    .map((name) => `NEXT_PUBLIC_${name}=${SCRIPT_TEST_ADDRESS}`)
                     .join("\n"),
             );
             const child = spawn(process.execPath, [path.join(tree, "frontend/scripts/verify-devnet-deployment.mjs")], {
