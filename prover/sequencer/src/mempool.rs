@@ -83,6 +83,20 @@ impl<'a> Named<'a> {
             | KernelOp::AttestByWalletCode { target, .. } => Self::Attest(target),
         }
     }
+
+    /// The orders named: a commit's own, a resolve's listed orders under its
+    /// process, an attestation's target order. Each hash binds its process.
+    pub(crate) fn orders(&self, domain: &B256) -> Vec<B256> {
+        match self {
+            Self::Commit(commitment) | Self::Attest(commitment) => {
+                vec![derive_commitment_ids(domain, commitment).0]
+            }
+            Self::Resolve(process_id, commitments) => commitments
+                .iter()
+                .map(|c| order_hash_in(process_id, c))
+                .collect(),
+        }
+    }
 }
 
 /// What [`Mempool::refilter_behind_deferred`] returns.
@@ -217,6 +231,13 @@ impl MempoolInner {
             self.pending.retain(|queued| queued.key != op.key);
         }
         self.index.insert(op.key, op.id);
+    }
+
+    /// Make `op` ready to be tried afresh: it is behind nothing, and it holds
+    /// its key again. The caller puts it where it waits.
+    fn rewait(&mut self, op: &mut PendingOp) {
+        op.behind.clear();
+        self.hold_key(op);
     }
 
     fn deferred_len(&self) -> usize {
@@ -464,10 +485,7 @@ impl Mempool {
                 } else {
                     b"attest-buyer".as_slice()
                 });
-                buf.extend_from_slice(order_hash.as_slice());
-                buf.extend_from_slice(clause_id.as_slice());
-                buf.push(*stage);
-                buf.extend_from_slice(content_ref.as_slice());
+                attested_key(&mut buf, &order_hash, clause_id, *stage, content_ref);
                 witness_key(&mut buf, proof);
             }
             KernelOp::AttestByWalletCode {
@@ -485,10 +503,7 @@ impl Mempool {
                 let (order_hash, _) = derive_commitment_ids(&domain, target);
                 buf.extend_from_slice(b"attest-by-wallet-code");
                 buf.push(role.code());
-                buf.extend_from_slice(order_hash.as_slice());
-                buf.extend_from_slice(clause_id.as_slice());
-                buf.push(*stage);
-                buf.extend_from_slice(content_ref.as_slice());
+                attested_key(&mut buf, &order_hash, clause_id, *stage, content_ref);
                 buf.extend_from_slice(keccak256(authorization).as_slice());
                 witness_key(&mut buf, proof);
             }
@@ -554,27 +569,25 @@ impl Mempool {
         // goes with it.
         let drained_keys: HashSet<B256> = drained.iter().map(|op| op.key).collect();
         let MempoolInner {
-            requeues,
             index,
+            requeues,
             queued_roots,
-            ..
-        } = &mut *inner;
-        requeues.retain(|key, _| index.contains_key(key) || drained_keys.contains(key));
-        queued_roots.retain(|_, (key, _)| index.contains_key(key) || drained_keys.contains(key));
-        inner.in_flight = drained_keys.clone();
-        // A budget is kept while a set of its batch waits or is in flight.
-        let MempoolInner {
-            split_budgets,
+            in_flight,
             isolating,
+            split_budgets,
             isolating_in_flight,
             isolation_rounds,
-            index,
             ..
         } = &mut *inner;
+        let still_here = |key: &B256| index.contains_key(key) || drained_keys.contains(key);
+        requeues.retain(|key, _| still_here(key));
+        queued_roots.retain(|_, (key, _)| still_here(key));
+        isolation_rounds.retain(|key, _| still_here(key));
+        // A budget is kept while a set of its batch waits or is in flight.
         split_budgets.retain(|origin, _| {
             *isolating_in_flight == Some(*origin) || isolating.iter().any(|s| s.origin == *origin)
         });
-        isolation_rounds.retain(|key, _| index.contains_key(key) || drained_keys.contains(key));
+        *in_flight = drained_keys;
         drained
     }
 
@@ -677,20 +690,10 @@ impl Mempool {
         (kept, expired)
     }
 
-    /// The orders an operation names: a commit's own, a resolve's listed
-    /// orders under its process, an attestation's target order. Each hash
-    /// binds its process.
+    /// The orders an operation names ([`Named::orders`]).
     fn touched_orders(&self, op: &KernelOp) -> Vec<B256> {
         let domain = domain_separator(self.chain_id, self.verifying_contract);
-        let order = |c: &Commitment| derive_commitment_ids(&domain, c).0;
-        match Named::by(op) {
-            Named::Commit(commitment) => vec![order(commitment)],
-            Named::Resolve(process_id, commitments) => commitments
-                .iter()
-                .map(|c| order_hash_in(process_id, c))
-                .collect(),
-            Named::Attest(target) => vec![order(target)],
-        }
+        Named::by(op).orders(&domain)
     }
 
     /// The slice of `state` a group of operations reads: the processes they
@@ -919,8 +922,7 @@ impl Mempool {
     pub async fn give_back(&self, ops: Vec<PendingOp>) {
         let mut inner = self.inner.lock().await;
         for mut op in ops.into_iter().rev() {
-            op.behind.clear();
-            inner.hold_key(&op);
+            inner.rewait(&mut op);
             inner.pending.push_front(op);
         }
     }
@@ -936,12 +938,12 @@ impl Mempool {
         let mut inner = self.inner.lock().await;
         let mut dropped = Vec::new();
         for mut op in ops.into_iter().rev() {
-            op.behind.clear();
             let attempts = inner.requeues.entry(op.key).or_insert(0);
             *attempts += 1;
             if *attempts > self.max_requeues {
                 let attempts = *attempts - 1;
                 inner.requeues.remove(&op.key);
+                op.behind.clear();
                 dropped.push((
                     op,
                     format!(
@@ -950,7 +952,7 @@ impl Mempool {
                 ));
                 continue;
             }
-            inner.hold_key(&op);
+            inner.rewait(&mut op);
             inner.pending.push_front(op);
         }
         dropped.reverse();
@@ -1043,17 +1045,10 @@ impl Mempool {
         }
         inner.split_budgets.insert(origin, left - 1);
         let second = ops.split_off(ops.len().div_ceil(2));
-        for half in [second, ops] {
-            for op in &half {
-                inner.hold_key(op);
+        for mut half in [second, ops] {
+            for op in &mut half {
+                inner.rewait(op);
             }
-            let half = half
-                .into_iter()
-                .map(|mut op| {
-                    op.behind.clear();
-                    op
-                })
-                .collect();
             inner.isolating.push_front(Suspect { ops: half, origin });
         }
         Vec::new()
@@ -1241,9 +1236,7 @@ impl Mempool {
                 // length this relay plans for, and the witness gate the
                 // guest runs, as for the signed form.
                 refuse_a_long_authorization(authorization, "an attestation")?;
-                validate_attestation_witness(proof, clause_id, &target.checkout_hash)
-                    .map_err(|e| format!("attestation witness gate rejected: {e}"))?;
-                Ok(())
+                attestation_witness_gate(proof, clause_id, target)
             }
         }
     }
@@ -1312,8 +1305,34 @@ fn signed_attestation_gates(
     verify_attestation_signer(&digest, party, signature).map_err(|e| {
         format!("attestation signer gate rejected: {e}: the signature does not recover the target's {role:?}, {party}")
     })?;
+    attestation_witness_gate(proof, clause_id, target)
+}
+
+/// An attestation's witness gate, the same however the attestation is
+/// authorized: the leaf opens under the target's signed agreement, by the
+/// guest's own `validate_attestation_witness`.
+fn attestation_witness_gate(
+    proof: &AttestationWitness,
+    clause_id: &B256,
+    target: &Commitment,
+) -> Result<(), String> {
     validate_attestation_witness(proof, clause_id, &target.checkout_hash)
         .map_err(|e| format!("attestation witness gate rejected: {e}"))
+}
+
+/// What an attestation says of which order, as its dedup key holds it,
+/// however the attestation is authorized.
+fn attested_key(
+    buf: &mut Vec<u8>,
+    order_hash: &B256,
+    clause_id: &B256,
+    stage: u8,
+    content_ref: &B256,
+) {
+    buf.extend_from_slice(order_hash.as_slice());
+    buf.extend_from_slice(clause_id.as_slice());
+    buf.push(stage);
+    buf.extend_from_slice(content_ref.as_slice());
 }
 
 /// A commit's dedup key: its order hash ([`Mempool::op_key`]).
