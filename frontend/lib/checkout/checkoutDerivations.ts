@@ -27,6 +27,7 @@ import {
     specSource,
 } from "@/lib/shared/clauseSpecSource";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
@@ -382,6 +383,16 @@ export function withFieldValue(values: Readonly<Record<string, unknown>> | undef
     if (isFilledValue(value)) next[field] = value;
     else delete next[field];
     return next;
+}
+
+/** Clause values with every empty field and every clause left holding nothing
+ *  taken out (`isFilledValue`): what a form of a member's own values holds from
+ *  the moment it loads them, so what it saves needs no second pass. */
+export function filledClauseValues(values: ClauseFields): ClauseFields {
+    return Object.fromEntries(Object.entries(values).flatMap(([clauseKey, data]) => {
+        const kept = Object.entries(data).filter(([, value]) => isFilledValue(value));
+        return kept.length > 0 ? [[clauseKey, Object.fromEntries(kept)]] : [];
+    }));
 }
 
 /** Whether the buyer must fill this field before the order can be signed:

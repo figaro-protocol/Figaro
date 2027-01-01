@@ -25,7 +25,7 @@ import { safeRegexTest, capGeohashGrain, geohashCapturePrecision } from "@figaro
 import type { FieldFormatInputProps } from "@/components/runtime/fieldFormatInputs";
 
 export function GeohashFieldInput({ value, onChange, testId, pattern, disposition, presets }: FieldFormatInputProps) {
-    const { busy: locating, error, setError, run } = useBusyAction();
+    const { busy: locating, error, run } = useBusyAction();
     // Grain cap by disposition: a PUBLIC geohash is coarsened to neighborhood
     // grain (it lands in a plaintext, pinned agreement); a PRIVATE one keeps
     // fine grain (factory/machine — it lives encrypted / content-withheld).
@@ -33,12 +33,7 @@ export function GeohashFieldInput({ value, onChange, testId, pattern, dispositio
     const maxChars = geohashCapturePrecision(disposition);
 
     const fillFromDevice = () => run(DEVICE_LOCATION_UNREAD, async () => {
-        const hash = await readDeviceGeohash(geohashCapturePrecision(disposition));
-        if (!hash) {
-            setError(DEVICE_LOCATION_UNREAD);
-            return;
-        }
-        onChange(hash);
+        onChange(await readDeviceGeohash(geohashCapturePrecision(disposition)));
     });
 
     const trimmed = value.trim();

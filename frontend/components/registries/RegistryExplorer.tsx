@@ -27,14 +27,15 @@ import {
     getRegisteredAgreement,
     useRegisteredAgreementsVersion,
     usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
+import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { useRegisteredMembers, type RegisteredMemberRow } from "@/lib/registries/useRegisteredMembers";
 import { ProcessDesignShapeLine } from "@/components/process-designs/ProcessDesignShapeLine";
 import { ProcessDesignImageView } from "@/components/process-designs/ProcessDesignImageView";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { FacetSelect } from "@/components/shared/FacetSelect";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
 import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
@@ -45,7 +46,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";
 import {
     FAMILY_CONCEPT_ROUTE, REGISTRY_FAMILIES, REGISTRY_SORTS, STAKE_VIEWS,
-    anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery, stakeViewTotal,
+    anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, registrationCount, selectRows, serializeExplorerQuery,
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
 
@@ -96,6 +97,8 @@ export function RegistryExplorer() {
     const clauseEvents = presentValue(clausesRead);
     const processDesigns = presentValue(processDesignsRead);
     const members = presentValue(membersRead);
+    const { read: designEventsRead } = usePublishedProcessDesigns(undefined, { includeWithdrawn: true });
+    const designEvents = presentValue(designEventsRead);
     const agreements = presentValue(agreementsRead);
     // Each registered agreement's pinned document, read by its binding and
     // verified against its key; the rows re-derive as documents verify.
@@ -171,7 +174,14 @@ export function RegistryExplorer() {
     const familyStatus = (state.family === "clauses" ? clausesRead
         : state.family === "agreements" ? agreementsRead
         : state.family === "process-designs" ? processDesignsRead : membersRead).status;
-    const familyTotal = stakeViewTotal(rows, state.family, state.stake);
+    // The total is the chain's: every registration of the family in the stake
+    // view, as a concept page counts it. One whose document was not read, or
+    // does not match its hash, has no row, and the line under the count says so.
+    const registrations = state.family === "clauses" ? clauseEvents
+        : state.family === "agreements" ? agreements
+        : state.family === "process-designs" ? designEvents : members;
+    const familyTotal = registrationCount(registrations ?? [], state.stake);
+    const withoutRow = familyTotal - registrationCount(rows.filter((r) => r.family === state.family), state.stake);
 
     return (
         <div className="space-y-8">
@@ -204,43 +214,28 @@ export function RegistryExplorer() {
                         data-testid="registry-search"
                         className="flex-1 w-auto min-w-48"
                     />
-                    <label className="text-sm text-ink-muted flex items-center gap-2">
-                        Sort
-                        <Select
-                            value={state.sort}
-                            onChange={(e) => setState({ sort: e.target.value as ExplorerQuery["sort"] })}
-                            data-testid="registry-sort"
-                            className="w-auto"
-                        >
-                            {REGISTRY_SORTS.filter((s) => s !== "article" || state.family === "clauses").map((s) => (
-                                <option key={s} value={s}>{SORT_LABEL[s]}</option>
-                            ))}
-                        </Select>
-                    </label>
-                    <label className="text-sm text-ink-muted flex items-center gap-2">
-                        Stake
-                        <Select
-                            value={state.stake}
-                            onChange={(e) => setState({ stake: e.target.value as ExplorerQuery["stake"] })}
-                            data-testid="registry-stake"
-                            className="w-auto"
-                        >
-                            {STAKE_VIEWS.map((s) => <option key={s} value={s}>{STAKE_LABEL[s]}</option>)}
-                        </Select>
-                    </label>
+                    <FacetSelect
+                        label="Sort"
+                        value={state.sort}
+                        options={REGISTRY_SORTS.filter((s) => s !== "article" || state.family === "clauses").map((s) => ({ value: s, label: SORT_LABEL[s] }))}
+                        onChange={(sort) => setState({ sort })}
+                        testId="registry-sort"
+                    />
+                    <FacetSelect
+                        label="Stake"
+                        value={state.stake}
+                        options={STAKE_VIEWS.map((s) => ({ value: s, label: STAKE_LABEL[s] }))}
+                        onChange={(stake) => setState({ stake })}
+                        testId="registry-stake"
+                    />
                     {state.family === "clauses" && articles.length > 0 ? (
-                        <label className="text-sm text-ink-muted flex items-center gap-2">
-                            Article
-                            <Select
-                                value={state.article}
-                                onChange={(e) => setState({ article: e.target.value })}
-                                data-testid="registry-article"
-                                className="w-auto"
-                            >
-                                <option value="">All</option>
-                                {articles.map((a) => <option key={a} value={a}>{a}</option>)}
-                            </Select>
-                        </label>
+                        <FacetSelect
+                            label="Article"
+                            value={state.article}
+                            options={[{ value: "", label: "All" }, ...articles.map((a) => ({ value: a, label: a }))]}
+                            onChange={(article) => setState({ article })}
+                            testId="registry-article"
+                        />
                     ) : null}
                 </div>
 
@@ -264,6 +259,11 @@ export function RegistryExplorer() {
                             {state.stake === "live" ? " with a live stake" : state.stake === "withdrawn" ? " whose stake was withdrawn" : ""}
                             {state.q || state.article || state.registeredBy || state.clause ? " match" : ""}.
                         </p>
+                        {withoutRow > 0 ? (
+                            <p className="text-xs text-ink-muted" data-testid="registry-without-document">
+                                {withoutRow} of them {withoutRow === 1 ? "has" : "have"} no row: this page has read no document that matches the registration.
+                            </p>
+                        ) : null}
                         {state.family === "clauses" ? <ClauseRows rows={selected} state={state} onFacet={setState} /> : null}
                         {state.family === "agreements" ? <AgreementRows rows={selected} onFacet={setState} /> : null}
                         {state.family === "process-designs" && processDesigns ? <ProcessDesignRows rows={selected} processDesigns={processDesigns} onFacet={setState} /> : null}

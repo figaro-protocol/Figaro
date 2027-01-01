@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { WALLET } from "../support/parties";
 import { DRAFT_TOKEN, wizardDraft } from "../support/onboardingDraft";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { zeroAddress } from "viem";
 
 // The failed read: wagmi's query errored. Its error is whatever the transport
@@ -86,5 +86,25 @@ describe("OnboardingProfileForm — the default pricing token is offered among t
         STATE.profile.acceptedTokens = [{ address: DRAFT_TOKEN, symbol: "TKN" }, row];
         const { container } = render(<OnboardingProfileForm />);
         expect(offered(container)).toEqual([DRAFT_TOKEN]);
+    });
+
+    it("two rows of one token whose symbol is not read yet: the first is read and saved, and only the second is flagged", () => {
+        const other = "0x00000000000000000000000000000000000000c7";
+        read.error = null;
+        read.symbol = "TKN";
+        STATE.profile.acceptedTokens = [{ address: other, symbol: "TKN" }, { address: DRAFT_TOKEN, symbol: "" }, { address: DRAFT_TOKEN, symbol: "" }];
+        const { container } = render(<OnboardingProfileForm />);
+        expect(offered(container)).toEqual([other, DRAFT_TOKEN]);
+        expect(container.textContent!.match(/You already added this token/g)).toHaveLength(1);
+    });
+});
+
+describe("OnboardingProfileForm: a location read that throws", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    it("says so beside the field, as the field of a clause does", async () => {
+        vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: () => { throw new Error("geolocation is blocked by policy"); } } });
+        render(<OnboardingProfileForm />);
+        fireEvent.click(screen.getByRole("button", { name: "Use device location" }));
+        expect((await screen.findByRole("alert")).textContent).toContain("geolocation is blocked by policy");
     });
 });

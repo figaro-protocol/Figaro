@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { TokenAddressInput } from "@/components/members/TokenAddressInput";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { addressIntegrity, firstOfEachAddress, isValidAddress } from "@/lib/shared/evm";
+import { addressIntegrity, isValidAddress } from "@/lib/shared/evm";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
 import type { ProfileClauseValuesMap } from "@/components/members/ProfileClauseValues";
 import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
@@ -23,6 +23,7 @@ import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
 import { clampPublicGeohash, PUBLIC_GEOHASH_MAX_PRECISION } from "@figaro-protocol/sdk/clauses";
 import { geocodeAddress, type GeocodeFailureReason } from "@/lib/registries/geocode";
+import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 import { DEVICE_LOCATION_UNREAD, readDeviceGeohash } from "@/lib/shared/deviceLocation";
 import { getCommonTokens, type CommonToken } from "@/components/members/commonTokens";
 import { hexEqual } from "@/lib/shared/evm";
@@ -133,28 +134,47 @@ export function fromDraft(draft: OnboardingProfileDraft | undefined): FormState 
     };
 }
 
-/** Whether a row's address can stand in the profile: all lower case, or mixed
- *  case with a valid EIP-55 checksum. The zero address and a bad checksum cannot. */
-function isSavableTokenAddress(address: string): boolean {
-    const integrity = addressIntegrity(address);
-    return integrity === "lowercase" || integrity === "checksum-valid";
-}
+/** What is wrong with a row of the accepted-token list: nothing typed, an
+ *  address that is none, the zero address, a bad EIP-55 checksum, an address a
+ *  row above already has, or a symbol the chain has not given. */
+type TokenRowFault = "empty" | "not-address" | "zero" | "checksum-invalid" | "duplicate" | "no-symbol";
 
 /**
- * The rows of the accepted-token list that count, as the profile carries them:
- * a savable address (`isSavableTokenAddress`), a symbol the chain gave, and the
- * first row of each address. The ONE rule: what is saved, what the default
- * pricing token is chosen among, and whether the list holds a token at all.
+ * Each row's fault, in row order; null for a row the profile carries. The ONE
+ * rule: what is saved, what the default pricing token is chosen among, what
+ * holds the step back and what each row says of itself.
  */
+function tokenRowFaults(rows: FormState["acceptedTokens"]): (TokenRowFault | null)[] {
+    const seen = new Set<string>();
+    return rows.map((row) => {
+        const integrity = addressIntegrity(row.address);
+        if (integrity !== "lowercase" && integrity !== "checksum-valid") return integrity;
+        const address = row.address.toLowerCase();
+        if (seen.has(address)) return "duplicate";
+        seen.add(address);
+        return row.symbol.trim() ? null : "no-symbol";
+    });
+}
+
+/** The step's refusal for each fault that holds it back. An empty row is
+ *  dropped, and a symbol not read is no verdict on the address. */
+const TOKEN_FAULT_REFUSAL: Partial<Record<TokenRowFault, string>> = {
+    "not-address": "Fix or remove the entry that is not an address (marked below).",
+    zero: "Remove the zero address from the accepted-token list.",
+    "checksum-invalid": "Fix the address with the invalid EIP-55 checksum (highlighted below).",
+    duplicate: "Remove the duplicate token (highlighted below).",
+};
+
+/** The rows of the accepted-token list as the profile carries them: the ones
+ *  with no fault (`tokenRowFaults`). */
 export function validAcceptedTokens(rows: FormState["acceptedTokens"]): AcceptedTokenMetadata[] {
-    const savable = rows.filter((t) => isSavableTokenAddress(t.address) && t.symbol.trim());
-    const valid: AcceptedTokenMetadata[] = firstOfEachAddress(savable, (t) => t.address).map((t) => ({
+    const faults = tokenRowFaults(rows);
+    return rows.filter((_, i) => faults[i] === null).map((t) => ({
         address: t.address as `0x${string}`,
         symbol: t.symbol.trim(),
         ...(t.name ? { name: t.name } : {}),
         ...(t.logoURI ? { logoURI: t.logoURI } : {}),
     }));
-    return valid;
 }
 
 export function toDraft(form: FormState): OnboardingProfileDraft {
@@ -216,8 +236,7 @@ export function OnboardingProfileForm({
 
     const [form, setForm] = useState<FormState>(EMPTY_FORM);
     const [errors, setErrors] = useState<Record<string, string>>({});
-    const [locating, setLocating] = useState<"device" | "address" | null>(null);
-    const [locateError, setLocateError] = useState<string | null>(null);
+    const { busyKey: locating, error: locateError, run: runLocate } = useKeyedBusyAction<"device" | "address">();
 
     const commonTokens = useMemo(
         () => getCommonTokens(chainId).filter(
@@ -247,6 +266,7 @@ export function OnboardingProfileForm({
     }, [form, hydrated, update]);
 
     const validTokens = useMemo(() => validAcceptedTokens(form.acceptedTokens), [form.acceptedTokens]);
+    const tokenFaults = tokenRowFaults(form.acceptedTokens);
 
     // Auto-select the first valid token as the default pricing token
     // when (a) nothing is selected yet, or (b) the previously-selected
@@ -269,40 +289,15 @@ export function OnboardingProfileForm({
         setField("name", value);
     }
 
-    async function locateFromDevice() {
-        setLocating("device");
-        setLocateError(null);
-        try {
-            const hash = await readDeviceGeohash(form.geohashPrecision);
-            if (!hash) {
-                setLocateError(DEVICE_LOCATION_UNREAD);
-                return;
-            }
-            setField("geohash", hash);
-        } finally {
-            setLocating(null);
-        }
-    }
+    const locateFromDevice = () => runLocate("device", DEVICE_LOCATION_UNREAD, async () => {
+        setField("geohash", await readDeviceGeohash(form.geohashPrecision));
+    });
 
-    async function locateFromAddress() {
-        if (!form.addressText.trim()) {
-            setLocateError(geocodeErrorMessage("empty-query"));
-            return;
-        }
-        setLocating("address");
-        setLocateError(null);
-        try {
-            const outcome = await geocodeAddress(form.addressText);
-            if (!outcome.ok) {
-                setLocateError(geocodeErrorMessage(outcome.reason));
-                return;
-            }
-            const hash = encodeGeohash(outcome.result.lat, outcome.result.lon, form.geohashPrecision);
-            setField("geohash", hash);
-        } finally {
-            setLocating(null);
-        }
-    }
+    const locateFromAddress = () => runLocate("address", geocodeErrorMessage("network-error"), async () => {
+        const outcome = await geocodeAddress(form.addressText);
+        if (!outcome.ok) throw new Error(geocodeErrorMessage(outcome.reason));
+        setField("geohash", encodeGeohash(outcome.result.lat, outcome.result.lon, form.geohashPrecision));
+    });
 
     function setTokenField(index: number, key: "address" | "symbol", value: string) {
         setForm((prev) => ({
@@ -356,28 +351,7 @@ export function OnboardingProfileForm({
         if (validTokens.length === 0) {
             next.acceptedTokens = "Add at least one accepted token. Catalog prices are denominated in your default token.";
         } else {
-            // Reject zero-address, EIP-55 checksum mismatches, and
-            // duplicate entries before letting the form pass — these
-            // would either fail downstream or pin a corrupted profile.
-            const seen = new Set<string>();
-            let rowError: string | null = null;
-            for (const t of form.acceptedTokens) {
-                const integrity = addressIntegrity(t.address);
-                if (integrity === "zero") {
-                    rowError = "Remove the zero address from the accepted-token list.";
-                    break;
-                }
-                if (integrity === "checksum-invalid") {
-                    rowError = "Fix the address with the invalid EIP-55 checksum (highlighted below).";
-                    break;
-                }
-                const lc = t.address.trim().toLowerCase();
-                if (lc && seen.has(lc)) {
-                    rowError = "Remove the duplicate token (highlighted below).";
-                    break;
-                }
-                if (lc) seen.add(lc);
-            }
+            const rowError = tokenFaults.map((fault) => fault && TOKEN_FAULT_REFUSAL[fault]).find(Boolean);
             if (rowError) {
                 next.acceptedTokens = rowError;
             } else if (!form.defaultTokenAddress) {
@@ -548,7 +522,7 @@ export function OnboardingProfileForm({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={locateFromAddress}
+                                onClick={() => void locateFromAddress()}
                                 disabled={locating !== null || !form.addressText.trim()}
                             >
                                 {locating === "address" ? "Geocoding…" : "From address above"}
@@ -557,7 +531,7 @@ export function OnboardingProfileForm({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={locateFromDevice}
+                                onClick={() => void locateFromDevice()}
                                 disabled={locating !== null}
                             >
                                 {locating === "device" ? "Locating…" : "Use device location"}
@@ -668,27 +642,19 @@ export function OnboardingProfileForm({
                 )}
 
                 <div className="space-y-3">
-                    {form.acceptedTokens.map((token, index) => {
-                        const lc = token.address.trim().toLowerCase();
-                        const isDuplicate =
-                            lc.length > 0 &&
-                            form.acceptedTokens.some(
-                                (other, i) => i !== index && hexEqual(other.address.trim(), lc),
-                            );
-                        return (
-                            <AcceptedTokenRow
-                                key={index}
-                                value={token}
-                                onChange={(next) => setForm((prev) => ({
-                                    ...prev,
-                                    acceptedTokens: prev.acceptedTokens.map((t, i) => (i === index ? next : t)),
-                                }))}
-                                onRemove={form.acceptedTokens.length > 1 ? () => removeTokenRow(index) : undefined}
-                                hasError={Boolean(errors.acceptedTokens) && !isValidAddress(token.address)}
-                                isDuplicate={isDuplicate}
-                            />
-                        );
-                    })}
+                    {form.acceptedTokens.map((token, index) => (
+                        <AcceptedTokenRow
+                            key={index}
+                            value={token}
+                            fault={tokenFaults[index]}
+                            onChange={(next) => setForm((prev) => ({
+                                ...prev,
+                                acceptedTokens: prev.acceptedTokens.map((t, i) => (i === index ? next : t)),
+                            }))}
+                            onRemove={form.acceptedTokens.length > 1 ? () => removeTokenRow(index) : undefined}
+                            hasError={Boolean(errors.acceptedTokens) && !isValidAddress(token.address)}
+                        />
+                    ))}
                     <Button
                         type="button"
                         variant="quiet"
@@ -759,10 +725,11 @@ export function OnboardingProfileForm({
 
 interface AcceptedTokenRowProps {
     value: { address: string; symbol: string };
+    /** What is wrong with the row (`tokenRowFaults`), or null. */
+    fault: TokenRowFault | null;
     onChange: (next: { address: string; symbol: string }) => void;
     onRemove?: () => void;
     hasError?: boolean;
-    isDuplicate?: boolean;
 }
 
 /**
@@ -784,13 +751,12 @@ interface AcceptedTokenRowProps {
  * No central token registry — the chain is the registry. The
  * `symbol()` read is the registry lookup.
  */
-function AcceptedTokenRow({ value, onChange, onRemove, hasError = false, isDuplicate = false }: AcceptedTokenRowProps) {
-    const integrity = addressIntegrity(value.address);
-    const formatOk = isSavableTokenAddress(value.address);
+function AcceptedTokenRow({ value, fault, onChange, onRemove, hasError = false }: AcceptedTokenRowProps) {
+    const addressOk = fault === null || fault === "no-symbol";
     // Only fetch symbol() once the address passes local checks AND
     // isn't a flagged duplicate — saves an RPC call per bad row. The row's
     // is the one read: the input below shows what it gives and reads nothing.
-    const { data: resolvedSymbol, isLoading } = useTokenSymbol(formatOk && !isDuplicate ? value.address : "");
+    const { data: resolvedSymbol, isLoading } = useTokenSymbol(addressOk ? value.address : "");
 
     // When the on-chain symbol resolves, persist it. Guard avoids loops.
     useEffect(() => {
@@ -800,15 +766,15 @@ function AcceptedTokenRow({ value, onChange, onRemove, hasError = false, isDupli
     }, [resolvedSymbol, value, onChange]);
 
     let symbolHint: React.ReactNode = null;
-    if (integrity === "not-address" && value.address.length > 0) {
+    if (fault === "not-address") {
         symbolHint = <span className="text-error-fg">Not a valid 20-byte hex address.</span>;
-    } else if (integrity === "zero") {
+    } else if (fault === "zero") {
         symbolHint = <span className="text-error-fg">Zero address can&apos;t be a token. Use a real ERC-20 contract address.</span>;
-    } else if (integrity === "checksum-invalid") {
+    } else if (fault === "checksum-invalid") {
         symbolHint = <span className="text-error-fg">Mixed-case address with invalid EIP-55 checksum — likely a typo. Re-paste from the source, or use the all-lowercase form.</span>;
-    } else if (isDuplicate) {
+    } else if (fault === "duplicate") {
         symbolHint = <span className="text-error-fg">You already added this token. Remove one of the duplicate rows.</span>;
-    } else if (formatOk) {
+    } else if (addressOk) {
         if (isLoading) {
             symbolHint = "Reading symbol from contract…";
         } else if (resolvedSymbol) {
@@ -820,9 +786,9 @@ function AcceptedTokenRow({ value, onChange, onRemove, hasError = false, isDupli
 
     const rowHasError =
         hasError ||
-        integrity === "zero" ||
-        integrity === "checksum-invalid" ||
-        isDuplicate;
+        fault === "zero" ||
+        fault === "checksum-invalid" ||
+        fault === "duplicate";
 
     return (
         <div className="space-y-1">

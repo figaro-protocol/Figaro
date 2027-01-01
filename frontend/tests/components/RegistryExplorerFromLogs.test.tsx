@@ -106,4 +106,21 @@ describe("RegistryExplorer over the list of keys' own logs", () => {
         // Three clauses were registered and one stake was withdrawn.
         await waitFor(() => expect(screen.getByTestId("registry-count-clauses").textContent).toContain("2 clauses are registered"));
     });
+
+    it("a clause whose document no gateway serves is counted on both pages, and the explorer says it has no row", async () => {
+        const unserved = `0x${"ee".repeat(32)}` as const;
+        const scan = mocks.cachedGetContractEvents.getMockImplementation()!;
+        mocks.cachedGetContractEvents.mockImplementation(async (chainId: number, q: { eventName: string }) => [
+            ...await scan(chainId, q),
+            ...(q.eventName === "Registered"
+                ? [keyRegistryLog("Registered", { kind: CLAUSE_KIND, key: unserved, registeredBy: REGISTRANT, contentURI: `ipfs://${unserved}` }, 9n)]
+                : []),
+        ]);
+        mocks.searchParams = "family=clauses";
+        render(<><RegistryCountLink family="clauses" /><RegistryExplorer /></>);
+        await waitFor(() => expect(screen.getByText(STANDING.clauseKey)).toBeInTheDocument());
+        expect(screen.getByTestId("registry-count-clauses").textContent).toContain("3 clauses are registered");
+        expect(screen.getByTestId("registry-count").textContent).toBe("2 of 3 clauses with a live stake.");
+        expect(screen.getByTestId("registry-without-document").textContent).toContain("1 of them has no row");
+    });
 });

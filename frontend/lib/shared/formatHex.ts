@@ -30,6 +30,12 @@ export function truncateHex(value: string | undefined | null, options: TruncateH
     return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
+/** What a list calls a token, a process design or a clause: its name where one
+ *  was read, else its address or hash, shortened. */
+export function nameOrShortHex(name: string | null | undefined, hex: string): string {
+    return name ?? truncateHex(hex);
+}
+
 /** The short form of a 32-byte hash or key where no name stands for it: its
  *  first ten characters. */
 export function shortHash(value: string | undefined | null): string {

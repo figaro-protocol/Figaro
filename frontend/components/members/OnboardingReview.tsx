@@ -29,7 +29,7 @@ import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useDraftAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
-import { profileLocationOf } from "@/components/members/profileLocation";
+import { profileFieldsOf } from "@/components/members/profileLocation";
 
 /**
  * Final step — review and publish.
@@ -70,16 +70,8 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
 
     const profileMetadata: Omit<MemberProfileMetadata, "catalogURI"> = {
         subjectAddress: wallet,
+        ...profileFieldsOf(state.profile),
         name: state.profile.name,
-        description: state.profile.description,
-        specialty: state.profile.specialty,
-        taxNumber: state.profile.taxNumber,
-        location: profileLocationOf(state.profile.location),
-        branding: state.profile.branding,
-        assets: state.profile.assets,
-        acceptedTokens: state.profile.acceptedTokens,
-        defaultTokenAddress: state.profile.defaultTokenAddress,
-        profileClauseValues: state.profile.profileClauseValues,
         // A draft made before the wallet connected carries a placeholder
         // subject; the wallet that signs is the subject of every binding.
         processDesignBindings: state.processDesignBindings?.map((b) => ({

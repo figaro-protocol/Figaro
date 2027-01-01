@@ -26,8 +26,7 @@ import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignReg
 import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
-import type { RegistryFamily } from "@/lib/registries/explorer";
-import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
+import { registrationCount, type RegistryFamily } from "@/lib/registries/explorer";
 import { mapRead, type NetworkRead } from "@/lib/shared/networkRead";
 import { repositoryBlob, repositoryTree } from "@/lib/shared/repository";
 
@@ -56,10 +55,11 @@ function useFamilyCount(family: RegistryFamily): NetworkRead<number> {
     const agreements = usePublishedAgreements(undefined);
     const members = useRegisteredMembers();
     return useMemo(() => {
-        if (family === "clauses") return mapRead(clauses.read, (rows) => rows.filter(isLiveRegistration).length);
-        if (family === "agreements") return mapRead(agreements.read, (rows) => rows.length);
-        if (family === "process-designs") return mapRead(processDesigns.read, (rows) => rows.length);
-        return mapRead(members.read, (rows) => rows.filter(isLiveRegistration).length);
+        const live = (rows: readonly { stakeWithdrawn: boolean }[]) => registrationCount(rows, "live");
+        if (family === "clauses") return mapRead(clauses.read, live);
+        if (family === "agreements") return mapRead(agreements.read, live);
+        if (family === "process-designs") return mapRead(processDesigns.read, live);
+        return mapRead(members.read, live);
     }, [family, clauses.read, processDesigns.read, agreements.read, members.read]);
 }
 

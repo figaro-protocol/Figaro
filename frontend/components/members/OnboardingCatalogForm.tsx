@@ -41,7 +41,8 @@ import { plural } from "@/lib/shared/utils";
 import { ClauseValuesEditor } from "@/components/members/ClauseValuesEditor";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import type { KnownClause } from "@/lib/shared/clauseSpecSource";
-import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
+import { filledClauseValues } from "@/lib/checkout/checkoutDerivations";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
 import {
     catalogClausesForBindings,
     catalogFieldsOfClause,
@@ -86,8 +87,8 @@ interface FormItem {
     height: string;
     /** Catalog-sourced clause values (freight class, hazmat, cold-chain, …),
      *  keyed by clause key → field values. Filled through spec-driven controls;
-     *  empty entries stripped at save. */
-    clauseValues: Record<string, Record<string, unknown>>;
+     *  an empty entry is never kept (`filledClauseValues`). */
+    clauseValues: ClauseFields;
     /** "fixed" (price = the item's price) or "rate" (price = a rate per
      *  `rateUnit`; payment resolves at checkout via `rateQuantitySource`). */
     pricingPolicy: "fixed" | "rate";
@@ -132,30 +133,14 @@ function fromItem(item: CatalogItemMetadata, unitSystem: UnitSystem): FormItem {
         length: mmToInput(item.lengthMm, unitSystem),
         width: mmToInput(item.widthMm, unitSystem),
         height: mmToInput(item.heightMm, unitSystem),
-        clauseValues: item.clauseValues ?? {},
+        clauseValues: filledClauseValues(item.clauseValues ?? {}),
         pricingPolicy: item.pricingPolicy ?? "fixed",
         rateUnit: item.rateUnit ?? "",
         rateQuantitySource: item.rateQuantitySource ?? "checkout-quantity",
     };
 }
 
-/** Strip empty field-values and empty clauses; return undefined when nothing
- *  is filled (so the item omits the key rather than storing `{}`). */
-function clauseValuesForSave(
-    values: Record<string, Record<string, unknown>>,
-): Record<string, Record<string, unknown>> | undefined {
-    const out: Record<string, Record<string, unknown>> = {};
-    for (const [clauseKey, data] of Object.entries(values)) {
-        const kept = Object.fromEntries(
-            Object.entries(data).filter(([, v]) => isFilledValue(v)),
-        );
-        if (Object.keys(kept).length) out[clauseKey] = kept;
-    }
-    return Object.keys(out).length ? out : undefined;
-}
-
 function toItem(form: FormItem, unitSystem: UnitSystem): CatalogItemMetadata {
-    const clauseValues = clauseValuesForSave(form.clauseValues);
     return {
         id: form.id,
         name: form.name.trim(),
@@ -169,7 +154,7 @@ function toItem(form: FormItem, unitSystem: UnitSystem): CatalogItemMetadata {
         lengthMm: parseInputToMm(form.length, unitSystem),
         widthMm: parseInputToMm(form.width, unitSystem),
         heightMm: parseInputToMm(form.height, unitSystem),
-        ...(clauseValues && { clauseValues }),
+        ...(Object.keys(form.clauseValues).length > 0 && { clauseValues: form.clauseValues }),
         ...(form.pricingPolicy === "rate"
             ? {
                 pricingPolicy: "rate" as const,
