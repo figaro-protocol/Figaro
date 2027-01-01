@@ -26,7 +26,8 @@ type StoredMockMessage = (
     | StoredSealedOrderMessage
 );
 
-const MOCK_STORAGE_KEY = "__FIGARO_COORDINATION_MOCK_MESSAGES__";
+/** Where the mock coordination bus keeps every message it carries. */
+export const MOCK_BUS_STORAGE_KEY = "__FIGARO_COORDINATION_MOCK_MESSAGES__";
 const MOCK_BROADCAST_KEY = "__FIGARO_COORDINATION_MOCK_LAST_MESSAGE__";
 const MAX_STORED_MESSAGES = 200;
 
@@ -74,13 +75,13 @@ function isStoredSealedOrderMessage(message: StoredMockMessage): message is Stor
 }
 
 function readPersistedMessages(): StoredMockMessage[] {
-    return parseStoredMessages(readStorage(MOCK_STORAGE_KEY));
+    return parseStoredMessages(readStorage(MOCK_BUS_STORAGE_KEY));
 }
 
 function persistMessage(message: StoredMockMessage) {
     // Storage can fail in restricted contexts. Tests can still use same-page delivery.
     const next = [...readPersistedMessages(), message].slice(-MAX_STORED_MESSAGES);
-    if (!writeJsonStorage(MOCK_STORAGE_KEY, next)) return;
+    if (!writeJsonStorage(MOCK_BUS_STORAGE_KEY, next)) return;
     writeJsonStorage(MOCK_BROADCAST_KEY, message);
 }
 

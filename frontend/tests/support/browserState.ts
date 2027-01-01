@@ -1,5 +1,7 @@
 /** What a test puts in, reads from, or clears of the browser's own state: the clipboard, the device's position, localStorage, the session's ECDH keys and the page's agreement stores. */
 import { vi } from "vitest";
+import { ECDH_KEYS_STORAGE_KEY } from "@/lib/data/handoff/ecdh";
+import { USER_ENDPOINTS_STORAGE_KEY } from "@/lib/shared/userEndpoints";
 
 type WriteText = (text: string) => Promise<void>;
 const recordingWrite = () => vi.fn(async (_t: string) => {});
@@ -47,21 +49,15 @@ export function designerStorage(): Record<string, string | null> {
     return Object.fromEntries(storageEntries("figaro:designer:"));
 }
 
-/** The key the visitor's own endpoint settings are stored under. */
-export const USER_ENDPOINTS_KEY = "figaro.user-endpoints";
-
 /** The visitor's own endpoint settings, as `/endpoints` stores them. */
 export function setUserEndpoints(settings: Record<string, unknown>): void {
-    window.localStorage.setItem(USER_ENDPOINTS_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(USER_ENDPOINTS_STORAGE_KEY, JSON.stringify(settings));
 }
 
 /** Takes the visitor's endpoint settings away. */
 export function clearUserEndpoints(): void {
-    window.localStorage.removeItem(USER_ENDPOINTS_KEY);
+    window.localStorage.removeItem(USER_ENDPOINTS_STORAGE_KEY);
 }
-
-/** The session's key for the ECDH keys of a ceremony. */
-export const ECDH_KEYS_STORAGE_KEY = "figaro-ecdh-keys";
 
 /** Writes a keypair of `wallet` for `orderId`, stamped `createdAt`, straight
  *  into the session's store of ECDH keys beside what it holds: a key an

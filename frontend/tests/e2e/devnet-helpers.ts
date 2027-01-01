@@ -32,6 +32,8 @@ import {
 } from '@figaro-protocol/sdk';
 import { MEMBERS_REGISTRY_ABI, parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { KEPT_WITNESS_STORAGE_KEY } from '@/lib/core/witnessContent';
+import { MOCK_BUS_STORAGE_KEY } from '@/lib/data/handoff/mockChannel';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
 import type { MemberSealingKey } from '@figaro-protocol/sdk';
@@ -126,14 +128,9 @@ export async function seedAgreementLocator(page: Page, wallets: readonly string[
     }, [wallets.map((w) => agreementUriKey(w, checkoutHash)), uri] as const);
 }
 
-/** The prefix of the keys under which a browser keeps witness content, the
- *  attester's own and what it received (`KEPT_WITNESS_STORAGE_KEY`,
- *  `lib/core/witnessContent.ts`): the chain, the holder and the place follow. */
-export const KEPT_WITNESS_PREFIX = 'figaro-kept-witness-content';
-
 /** Every kept witness in the page's browser whose storage key starts with
  *  `prefix` (all of them by default), by storage key. */
-export async function keptWitnessEntries(page: Page, prefix: string = KEPT_WITNESS_PREFIX): Promise<Record<string, string>> {
+export async function keptWitnessEntries(page: Page, prefix: string = KEPT_WITNESS_STORAGE_KEY): Promise<Record<string, string>> {
     return page.evaluate((keyPrefix) => {
         const out: Record<string, string> = {};
         for (let i = 0; i < window.localStorage.length; i++) {
@@ -872,9 +869,6 @@ export async function publishSealingKeys(
         }).not.toBeNull();
     }
 }
-
-/** Where the mock coordination bus keeps every message it carries. */
-const MOCK_BUS_STORAGE_KEY = '__FIGARO_COORDINATION_MOCK_MESSAGES__';
 
 /** The public halves of the sealing keys this browser context keeps, found
  *  by the shape of the stored value (a public and a private half), so the

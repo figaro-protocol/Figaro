@@ -13,7 +13,8 @@
 import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { activeChain } from "@/lib/shared/chains";
 
-const STORAGE_KEY = "figaro.user-endpoints";
+/** The local storage key of the reader's own endpoints. */
+export const USER_ENDPOINTS_STORAGE_KEY = "figaro.user-endpoints";
 
 /** The route where any visitor enters its own endpoints. */
 export const OWN_ENDPOINTS_HREF = "/endpoints";
@@ -116,7 +117,7 @@ type StoredEndpoints = Omit<UserEndpointOverrides, "rpcUrl" | "crossCheckRpcUrl"
 };
 
 function readStored(): StoredEndpoints {
-    return readJsonStorage<StoredEndpoints>(STORAGE_KEY, {});
+    return readJsonStorage<StoredEndpoints>(USER_ENDPOINTS_STORAGE_KEY, {});
 }
 
 /** The reader's endpoints, the RPC one being `chainId`'s (the page's chain by default). */
@@ -154,7 +155,7 @@ function withChainEntry(stored: Record<string, unknown> | undefined, chainId: nu
  *  entry is kept as it was. */
 export function writeUserEndpoints(next: UserEndpointOverrides, chainId: number = activeChain.id): void {
     const stored = readStored();
-    writeJsonStorage(STORAGE_KEY, {
+    writeJsonStorage(USER_ENDPOINTS_STORAGE_KEY, {
         rpcUrls: withChainEntry(stored.rpcUrls, chainId, next.rpcUrl),
         crossCheckRpcUrls: withChainEntry(stored.crossCheckRpcUrls, chainId, next.crossCheckRpcUrl),
         ipfsApiUrl: sanitizeEndpointUrl(next.ipfsApiUrl),

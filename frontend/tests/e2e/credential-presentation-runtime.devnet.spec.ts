@@ -54,9 +54,10 @@ import {
     type PresentationRequestV1,
 } from '@figaro-protocol/sdk/clauses';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
+import { KEPT_WITNESS_STORAGE_KEY } from '@/lib/core/witnessContent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import {
-    LOCAL_ANVIL, advanceChainClock, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator, KEPT_WITNESS_PREFIX,
+    LOCAL_ANVIL, advanceChainClock, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator,
     keptWitnessEntries, moveKeptWitnessesAside, credentialProofClause,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -161,7 +162,7 @@ test.describe('A credential presentation, checked before signing and again on th
         const attachedPresentation = otherStandardPresentation(built.commitment, core);
         await pasteOnSign(page, SELLER.address, { commitment: built.commitment, agreement: built.agreement, buyerSig });
         await page.getByTestId(`sign-own-presentations-input-${CLAUSE.key.toLowerCase()}`).fill(attachedPresentation, { timeout: 60000 });
-        const presentationPrefix = `${KEPT_WITNESS_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:held-presentation:`;
+        const presentationPrefix = `${KEPT_WITNESS_STORAGE_KEY}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:held-presentation:`;
         const keptPresentations = async () => Object.keys(await keptWitnessEntries(page, presentationPrefix)).map((key) => key.slice(presentationPrefix.length));
         await expect.poll(keptPresentations, { timeout: 60000, message: 'the attach panel keeps the seller\'s presentation for its wallet' })
             .toHaveLength(1);
@@ -189,7 +190,7 @@ test.describe('A credential presentation, checked before signing and again on th
         // the filing, and they decode to exactly the presentation attached.
         const contentRef = (landed.args.contentRef as Hex).toLowerCase();
         const keptWitness = (await keptWitnessEntries(page))[
-            `${KEPT_WITNESS_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:${[orderHash, CLAUSE.key, CLAUSE.stage, contentRef].join(':').toLowerCase()}`];
+            `${KEPT_WITNESS_STORAGE_KEY}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:${[orderHash, CLAUSE.key, CLAUSE.stage, contentRef].join(':').toLowerCase()}`];
         expect(keptWitness, 'the filing\'s bytes are kept under the attestation\'s place').toBeTruthy();
         const keptBytes = (JSON.parse(keptWitness!) as { content: Hex }).content;
         expect(keccak256(keptBytes), 'the Attestation event\'s contentRef is the fingerprint of the kept bytes').toBe(contentRef);
