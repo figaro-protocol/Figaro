@@ -187,7 +187,9 @@ Local chain: `./scripts/devup.sh` starts it, `./scripts/devdown.sh` stops it.
 ## Changes that reach other folders
 
 - **Contract interface:** run `./scripts/emit-abi-bundle.sh` to rewrite `abi/`, then update
-  `sdk/src/abis.ts`, which is written by hand. An SDK test compares the two. Each new error also
+  the SDK's file that holds the contract's interface, which is written by hand: `sdk/src/abis.ts`
+  for the Core, `sdk/src/registries/abis.ts`, or `sdk/src/composability/abis.ts`. An SDK test
+  compares them with `abi/`. Each new error also
   needs its text in `frontend/lib/shared/errors.ts`; a frontend test compares that.
 - **Hashes, EIP-712 types, commit, resolve or attestation rules:** implemented in Solidity, Rust and,
   for hashes, TypeScript. Change every side together, then run `./scripts/test-cross-impl-fuzz.sh`.
