@@ -306,6 +306,9 @@ test("the launcher grants what the runtime itself reads: its own directory, its 
     assert.ok(roots.includes(canonical(path.join(runtimeDir, "node_modules", "@figaro-protocol", "sdk"))), "the SDK, linked by file:");
     const nodePrefix = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
     assert.ok(roots.includes(nodePrefix), "node's install prefix");
+    const scripts = path.join(runtimeDir, "..", "..", "scripts");
+    assert.ok(roots.includes(canonical(path.join(scripts, "run-as-program.mjs"))), "the script module the runtime imports");
+    assert.ok(!roots.includes(canonical(scripts)), "never the folder of scripts");
     for (const r of roots) {
         assert.notEqual(r, "/", "never the root");
         assert.ok(!canonical(os.homedir()).startsWith(r + path.sep) && r !== canonical(os.homedir()), `${r} contains the home directory`);

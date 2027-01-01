@@ -8,6 +8,8 @@ on:
             - "sdk/**"
             # The agent runtime consumes the SDK's build; either moving re-runs it.
             - "ecosystem-agents/runtime/**"
+            - "scripts/url-host.mjs"
+            - "scripts/run-as-program.mjs"
             # The ABI parity test reads the compiled ABIs: a contract that
             # re-emits abi/ re-runs it against the SDK's.
             - "abi/**"
