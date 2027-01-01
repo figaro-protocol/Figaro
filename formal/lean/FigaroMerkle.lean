@@ -10,7 +10,7 @@ names the colliding inputs among a finite list the lemma's statement gives.
 THE MODEL, and the code each definition stands for:
 
 * `hashPair`: the sorted-pair node, `keccak256(min(a,b) ‖ max(a,b))`, 64
-  bytes — `sdk/src/agreement.ts:669` (`hashPair`), OpenZeppelin
+  bytes — `sdk/src/agreement.ts:666` (`hashPair`), OpenZeppelin
   `Hashes.commutativeKeccak256` (`lib/openzeppelin-contracts/contracts/
   utils/cryptography/Hashes.sol:17`), `prover/lib/src/merkle.rs:24`
   (`hash_pair_sorted`). Its input is `pairInput`. The comparator is a
@@ -18,8 +18,8 @@ THE MODEL, and the code each definition stands for:
   uint256 order on-chain and the lowercase-hex order in the SDK alike.
 * `buildMerkleRoot`: layer by layer, adjacent pairs hashed, an odd last
   node carried up, the empty tree's root the zero word —
-  `sdk/src/agreement.ts:694`. The SDK sorts leaves first
-  (`sortLeaves`, `:677`); binding holds for any order, so the sort is not
+  `sdk/src/agreement.ts:708`. The SDK sorts leaves first
+  (`sortLeaves`, `:672`); binding holds for any order, so the sort is not
   modeled. `buildTree` is the same recursion keeping the tree, and
   `rootInputs` lists the input of every `hashPair` the build computes.
 * `verify`: fold the proof into the leaf, compare with the root —
@@ -29,7 +29,7 @@ THE MODEL, and the code each definition stands for:
   `prover/lib/src/merkle.rs:14` (`verify_inclusion`). `foldInputs` lists
   the input of every `hashPair` the check computes.
 * `clauseLeaf`: `keccak256(keccak256(key ‖ dataHash))` —
-  `src/core/kernel/CommitmentTypes.sol:48`, `sdk/src/agreement.ts:662`
+  `src/core/kernel/CommitmentTypes.sol:48`, `sdk/src/agreement.ts:653`
   (`computeClauseLeaf`). The agreement format's provenance leaf has the same
   shape, its key `PROVENANCE_LEAF_KEY` (`sdk/src/agreement.ts:134`). The
   topology leaf, `keccak256(keccak256(domain ‖ n ‖ dataHash))`, hashes a
@@ -87,7 +87,7 @@ theorem pairUp_length_lt {α : Type} (f : α → α → α) (a b : α) (t : List
 /-- One layer up: adjacent pairs hashed, an odd last node carried up. -/
 def nextLayer : List Word → List Word := pairUp (hashPair keccak lt)
 
-/-- `buildMerkleRoot` (`sdk/src/agreement.ts:694`). -/
+/-- `buildMerkleRoot` (`sdk/src/agreement.ts:708`). -/
 def buildMerkleRoot : List Word → Word
   | [] => Word.zero
   | [r] => r

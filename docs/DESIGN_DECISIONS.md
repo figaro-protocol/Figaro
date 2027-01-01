@@ -1487,7 +1487,7 @@ is exactly the unchecked transport the check closes.
 
 A lying gateway makes the clause unreadable for the session, even when
 another gateway in the chain would serve the pinned bytes: the frontend's
-gateway chain (`walkGatewayChain` in `frontend/lib/shared/ipfsService.ts`)
+gateway chain (`walkDocumentAddresses` in `sdk/src/cappedRead.ts`)
 falls through on a failed read only, and the check runs after it.
 
 **Tests**: `sdk/tests/contentAddress.test.ts` checks each form
