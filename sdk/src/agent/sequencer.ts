@@ -688,13 +688,7 @@ export class SequencerClient {
             method: "GET",
             headers: { "Accept": "application/json" },
         });
-        if (!res.ok) {
-            await res.body?.cancel().catch(() => {});
-            throw new SequencerError(
-                `Status request failed: ${res.statusText}`,
-                res.status,
-            );
-        }
+        if (!res.ok) throw await sequencerRefusal(res);
         return parseSequencerStatus(await readSequencerJson<unknown>(res), res.status);
     }
 
