@@ -214,7 +214,7 @@ export const sellerKeyOf = (address) => SELLERS.find((s) => s.key.address.toLowe
 // register.mjs — each seller publishes a profile and a catalog, and binds the process design.
 import {
     agreementClauses, canonicalize, planSubOrderSellers, parseMemberCatalogDocument, parseMemberProfileDocument,
-    MEMBERS_REGISTRY_ABI,
+    specCatalogFills, specProfileFills, MEMBERS_REGISTRY_ABI,
 } from "@figaro-protocol/sdk";
 import { addresses, pub, walletOf, pin, specs, TOKEN, findProcessDesign, readProfile } from "./figaro.mjs";
 import { PROCESS_DESIGN_NAME, DESIGNATE_BY, SELLERS } from "./sellers.mjs";
@@ -241,17 +241,18 @@ for (const [i, s] of SELLERS.entries()) {
     // Catalog-sourced values go on the item, profile-sourced ones on the profile,
     // each keyed by the clause whose spec lists the field in
     // block.checkout.catalogueFills or block.checkout.profileFills.
-    const valuesFor = (given, hint) => {
+    const valuesFor = (given, fillsOf) => {
         const out = {};
         for (const key of Object.keys(clausesOf(s.agreement))) {
-            const fills = specs.get(key)?.hints?.[hint] ?? [];
+            const spec = specs.get(key);
+            const fills = spec ? fillsOf(spec) : [];
             const values = Object.fromEntries(Object.entries(given ?? {}).filter(([f]) => fills.includes(f)));
             if (Object.keys(values).length) out[key] = values;
         }
         return out;
     };
-    const clauseValues = valuesFor(s.catalogFields, "catalogueFills");
-    const profileClauseValues = valuesFor(s.profileFields, "profileFills");
+    const clauseValues = valuesFor(s.catalogFields, specCatalogFills);
+    const profileClauseValues = valuesFor(s.profileFields, specProfileFills);
     const catalog = parseMemberCatalogDocument({
         subjectAddress: s.key.address, version: "1", unitSystem: "metric",
         items: [{ id: `${s.agreement}-item`, name: s.item, price: s.price, available: true, ...(s.measures ?? {}),
