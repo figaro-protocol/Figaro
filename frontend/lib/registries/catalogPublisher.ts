@@ -14,7 +14,6 @@
 
 import { DEFAULT_IPFS_SERVICE, type IpfsService } from "@/lib/shared/ipfsService";
 import { invalidateCatalogCache } from "@/lib/registries/catalogFetcher";
-import { clearBrandingCache } from "@/lib/registries/memberBranding";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import {
     assertPublicClauseValues,
@@ -55,9 +54,8 @@ export async function publishMemberCatalog(
     const cid = await evidenceTransport.pinJSON(catalog);
     const uri = evidenceTransport.buildURI(cid);
 
-    // Invalidate caches so the next read picks up the new version
+    // Invalidate the cache so the next read picks up the new version
     invalidateCatalogCache(uri);
-    clearBrandingCache();
 
     return { cid, uri };
 }

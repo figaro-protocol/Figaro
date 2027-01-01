@@ -36,7 +36,7 @@ describe("a member's picture", () => {
         expect(memberPictureUri(`ipfs://${CID}`)).toBe(`ipfs://${CID}`);
         expect(memberPictureUri("https://host.example/px.png")).toBeUndefined();
         expect(memberPictureUri(undefined)).toBeUndefined();
-        expect(memberCover({ branding: { coverImageURI: "https://host.example/px.png" } } as never)).toBeNull();
+        expect(memberCover({ coverImageURI: "https://host.example/px.png" })).toBeNull();
     });
 });
 
