@@ -16,18 +16,19 @@
  * process's token comes from the commitment, never from a clause.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { attestationLog, orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { attestationLog, eventBytes, orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { activeChain } from "@/lib/shared/chains";
 import { OrderState, type Order } from "@/lib/core/store";
-import { encodeFunctionData } from "viem";
-import { MULTICALL3_ABI, MULTICALL3_ADDRESS, type Agreement } from "@figaro-protocol/sdk";
+import { encodeFunctionData, type Abi } from "viem";
+import { MEMBERS_REGISTRY_ABI, MULTICALL3_ABI, MULTICALL3_ADDRESS, type Agreement } from "@figaro-protocol/sdk";
 
-const { logsMock, CORE, VERIFIER, COORD } = vi.hoisted(() => ({
+const { logsMock, CORE, VERIFIER, COORD, MEMBERS } = vi.hoisted(() => ({
     logsMock: vi.fn(),
     CORE: "0x3333333333333333333333333333333333333333",
     VERIFIER: "0x2222222222222222222222222222222222222222",
     COORD: "0x1111111111111111111111111111111111111111",
+    MEMBERS: "0x4444444444444444444444444444444444444444",
 }));
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
@@ -40,22 +41,24 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => VERIFIER }));
-// The members registry as its indexer reads it: both parties registered
-// (`MemberRegistered` rows), and the roster the liveness fold leaves, which
-// holds the seller and not the buyer, who asked to withdraw since.
-vi.mock("@/lib/registries/membersRegistryIndexer", () => ({
-    getAllMemberRegistered: async () => [
-        { member: "0x00000000000000000000000000000000000000a1", metadataURI: "ipfs://seller", updated: false, blockNumber: 1, logIndex: 0, transactionHash: `0x${"5a".repeat(32)}` },
-        { member: "0x00000000000000000000000000000000000000b1", metadataURI: "ipfs://buyer", updated: false, blockNumber: 1, logIndex: 1, transactionHash: `0x${"5b".repeat(32)}` },
-    ],
-    getActiveMembers: async () => [{ address: "0x00000000000000000000000000000000000000a1", metadataURI: "ipfs://seller" }],
+vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+    REGISTRY_CONTRACTS: { membersRegistry: MEMBERS },
 }));
 // The parties' profiles, as the invoice's tax numbers read them: each is the
-// profile in force at the order's commit.
-vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => ({ name: "A member" }) }));
-vi.mock("@/lib/data/audit/documentProjection", () => ({ projectDocuments: () => [], statementsDocument: () => ({ genre: "", title: "", header: [] }) }));
+// profile in force at the order's commit. One states a tax number.
+vi.mock("@/lib/registries/profileFetcher", () => ({
+    fetchMemberProfile: async (uri: string) => ({ name: "A member", ...(uri === "ipfs://seller-taxed" ? { taxNumber: "TAX-1" } : {}) }),
+}));
+// Each order's invoice stands in as the seller's tax number it would name.
+vi.mock("@/lib/data/audit/documentProjection", () => ({
+    projectDocuments: (_layouts: unknown, orders: Order[], _agreements: unknown, taxNumberOf?: TaxNumberOf) =>
+        orders.map((o) => ({ genre: "invoice", title: taxNumberOf?.(o, "seller") ?? "no tax number", header: [] })),
+    statementsDocument: () => ({ genre: "", title: "", header: [] }),
+}));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
+import type { TaxNumberOf } from "@/lib/data/audit/documentProjection";
 import { BUYER, SELLER, TOKEN, DESIGNER } from "../support/parties";
 
 const PROCESS = word(0xab);
@@ -92,13 +95,24 @@ const RESOLVES = [resolve(CORE, 7n, ORDER_A), resolve(CORE, 7n, ORDER_B), resolv
 const REF_A = word(0xa1);
 const REF_C = word(0xc1);
 
+/** One event of the members registry at `blockNumber`, in a transaction whose
+ *  hash repeats `tx`. */
+function memberLog(eventName: string, member: string, metadataURI: string, blockNumber: bigint, logIndex: number, tx: string): FixtureLog {
+    const bytes = eventBytes(MEMBERS_REGISTRY_ABI as Abi, eventName, { member, metadataURI, amount: 0n, releaseAt: 0n });
+    return { address: MEMBERS, ...bytes, blockNumber, logIndex, transactionHash: `0x${tx.repeat(32)}`, blockHash: word(Number(blockNumber)) };
+}
+/** Both parties registered; the buyer asked to withdraw since. */
+const REGISTERED = [memberLog("MemberRegistered", SELLER, "ipfs://seller", 1n, 0, "5a"), memberLog("MemberRegistered", BUYER, "ipfs://buyer", 1n, 1, "5b")];
+const WITHDRAWN = [memberLog("MemberWithdrawalRequested", BUYER, "", 4n, 0, "5c")];
+
 let attestations: FixtureLog[];
+let profileUpdates: FixtureLog[];
 let failures: { timeline?: string; attestationIndexer?: boolean; decimals?: boolean };
 
 function serve(kind: string, _chainId: number, p: { address: string; eventName: string }) {
     if (kind === "timeline" && failures.timeline === p.eventName) throw new Error("rpc down");
     if (kind === "indexer" && failures.attestationIndexer && p.eventName === "Attestation") throw new Error("rpc down");
-    const table: Record<string, FixtureLog[]> = { OrderCommitted: COMMITS, OrderResolved: RESOLVES, Attestation: attestations };
+    const table: Record<string, FixtureLog[]> = { OrderCommitted: COMMITS, OrderResolved: RESOLVES, Attestation: attestations, MemberRegistered: REGISTERED, MemberProfileUpdated: profileUpdates, MemberWithdrawalRequested: WITHDRAWN };
     return (table[p.eventName] ?? []).filter((l) => l.address.toLowerCase() === p.address.toLowerCase());
 }
 
@@ -142,6 +156,7 @@ const build = (agreements = agreementsFor()) =>
 beforeEach(() => {
     failures = {};
     feeBundles = {};
+    profileUpdates = [];
     attestations = [attest(COORD, 5n, ORDER_A, processLogClause, REF_A), attest(VERIFIER, 6n, ORDER_C, processLogClause, REF_C)];
     logsMock.mockReset();
     logsMock.mockImplementation(serve);
@@ -207,6 +222,16 @@ describe("the evidence file holds the process's events, once each", () => {
             expect(bundle.membersRegistry.buyer).toMatchObject({ registered: false, metadataURI: "ipfs://buyer", auditSignificant: true });
             expect(bundle.membersRegistry.buyer.notice).toMatch(/WITHDRAWN/);
         }
+    });
+
+    it("takes the profile the seller updated after it registered: its tax number on the invoice, its address in the registry entry, beside the registration's own block", async () => {
+        // Updated in the block after it registered, which is the block of the commits.
+        profileUpdates = [memberLog("MemberProfileUpdated", SELLER, "ipfs://seller-taxed", 2n, 0, "5d")];
+        const data = await build();
+        expect(data.documents.filter((d) => d.genre === "invoice").map((d) => d.title)).toEqual(["TAX-1", "TAX-1", "TAX-1"]);
+        expect(data.perOrderBundles[0].membersRegistry.seller).toMatchObject({
+            registered: true, metadataURI: "ipfs://seller-taxed", registeredAtBlock: 1, registrationTransactionHash: REGISTERED[0].transactionHash,
+        });
     });
 });
 

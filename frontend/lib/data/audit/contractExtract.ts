@@ -16,24 +16,19 @@ import {
     computeClauseLeaf,
 } from "@figaro-protocol/sdk";
 import { isProcessRoot } from "@figaro-protocol/sdk";
-import { committedJurisdiction, committedModality, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { committedJurisdiction, committedModality } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { committedFollows } from "@/lib/semantic/processTopology";
 import { documentHeader, type ExtractedDocument } from "./types";
 
-/** Human-readable display label for a clause — the registered spec's title
- *  (the network-defined SSoT), falling back to the clause key while the
- *  spec is uncached. The label set is OPEN: any registered clause labels
- *  itself; no table in code. */
-function clauseTitle(clauseKey: string): string {
-    return getClauseSpec(clauseKey)?.title ?? clauseKey;
-}
-
 interface ContractClause {
     /** The clause key the clause carries. */
     clauseKey: string;
-    /** Human-readable title. */
+    /** The words shown for the clause (`clauseTitleOrKey`): its registered
+     *  spec's title, or the short form of `clauseKey` while the spec is not
+     *  loaded. The whole key stands beside it, in `clauseKey`. */
     title: string;
     /** The clause's data payload — clause-specific structure. Absent for a
      *  content-withheld (`private`) clauseEntry: only its fingerprint is public,
@@ -94,7 +89,7 @@ function contractClauseFrom(clauseEntry: AgreementClause): ContractClause {
     // merkle inclusion proof (@figaro-protocol/sdk), not a redacted distribution form.
     return {
         clauseKey: clauseEntry.clause,
-        title: clauseTitle(clauseEntry.clause),
+        title: clauseTitleOrKey(clauseEntry.clause),
         body: clauseEntry.data,
         leafHash: computeClauseLeaf(clauseEntry),
     };

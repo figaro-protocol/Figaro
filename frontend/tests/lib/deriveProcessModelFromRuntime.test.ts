@@ -11,7 +11,7 @@ import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModel
 import { OrderState, type Order } from "@/lib/core/store";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import type { CapabilityModel } from "@/lib/semantic/models";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash, truncateHex } from "@/lib/shared/formatHex";
 import { SEAL_FIELD as SEAL } from "../support/privateGradeClause";
 
 // One re-assert card per party per order. The clauses are built from the
@@ -118,6 +118,10 @@ describe("re-assert committed clauses — one card per party per order", () => {
 
     it("a wallet that is neither party gets no card", () => {
         expect(reassertCards("0x3333333333333333333333333333333333333333")).toHaveLength(0);
+    });
+
+    it("a clause whose spec is not loaded is named by the short form of its key, as on the other surfaces", () => {
+        expect(choicesOf(reassertCards(BUYER)[0]).map((c) => c.label)).toEqual(clauseEntries.map((c) => shortHash(c.clause)));
     });
 
     it("a one-order process names its order on the card", () => {

@@ -111,6 +111,8 @@ export interface MemberRegistration {
     metadataURI: string;
     /** The block of the member's LATEST registration event. */
     blockNumber: bigint;
+    /** The transaction of that registration, when the log carries it. */
+    transactionHash: `0x${string}` | null;
     stakeWithdrawn: boolean;
 }
 
@@ -124,27 +126,26 @@ export function foldMemberRegistrations(events: MembersRegistryEvents): MemberRe
         address: r.member,
         metadataURI: liveUri.get(key) ?? r.metadataURI,
         blockNumber: BigInt(r.blockNumber),
+        transactionHash: r.transactionHash,
         stakeWithdrawn: !liveUri.has(key),
     }));
 }
 
-/** All `MemberRegistered` rows (SDK-decoded; `updated === false`). */
+/** All `MemberRegistered` rows (SDK-decoded; `updated === false`), without the
+ *  profile updates: a reader of a member's profile takes `getMemberRegistrations`. */
 export async function getAllMemberRegistered(chainId: number, read: HistoryReadOptions = {}): Promise<MemberRegisteredEvent[]> {
     return (await fetchMemberEvents(chainId, EV_MEMBER_REGISTERED, "MemberRegistered", read)).registered;
 }
 
-/**
- * Derive the current member roster: latest metadataURI per address,
- * filtered to only those currently registered — a projection over the SDK
- * liveness fold (most-recent lifecycle event per address wins, in
- * (blockNumber, logIndex) order; a withdrawal REQUEST de-surfaces).
- */
-export async function getActiveMembers(chainId: number, read: HistoryReadOptions = {}) {
-    const graph = foldMembers(await fetchAllMemberEvents(chainId, read));
-    return graph.getMembers().map((m) => ({
-        address: m.member.toLowerCase(),
-        metadataURI: m.metadataURI,
-    }));
+/** What the registry holds, from one read: `rows`, every registration and
+ *  every profile update, for a reader that asks which profile stood at a
+ *  block; and `members`, the one fold of them (`foldMemberRegistrations`). */
+export async function getMemberRegistrations(
+    chainId: number,
+    read: HistoryReadOptions = {},
+): Promise<{ rows: MemberRegisteredEvent[]; members: MemberRegistration[] }> {
+    const events = await fetchAllMemberEvents(chainId, read);
+    return { rows: events.registered, members: foldMemberRegistrations(events) };
 }
 
 /**

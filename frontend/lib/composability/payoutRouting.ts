@@ -14,8 +14,9 @@
  * whether the contract at an address answers its interface, from what the
  * chain returns for that address (its runtime code, or a call to it), and
  * builds the split call. `findPayoutSplitReader` reads the contract's code
- * once and returns the first registered reader that answers; with none, no
- * split is offered. No list of addresses is kept, and nothing branches on a
+ * once and says what it found: the first registered reader that answers, no
+ * code at the address, or code no reader answers. Without a reader no split
+ * is offered. No list of addresses is kept, and nothing branches on a
  * contract's name.
  *
  * One reader is registered here, `recipient-and-amount-arrays`: a contract
@@ -97,16 +98,22 @@ export function registerPayoutSplitReader(role: string, reader: PayoutSplitReade
     READERS.set(role, reader);
 }
 
-/** The reader that answers for the contract at `address`, with its role, or
- *  null when its code is empty or no registered reader answers. The readers
- *  are asked in the order they were registered, and the first that answers
- *  is used. */
+/** What one read of a contract's code found: the reader that answers it, with
+ *  its role; no code at the address; or code no registered reader answers. */
+export type PayoutSplitLookup =
+    | { found: "reader"; role: string; reader: PayoutSplitReader }
+    | { found: "no-code" }
+    | { found: "no-reader" };
+
+/** The reader that answers for the contract at `address`, or why there is
+ *  none. The readers are asked in the order they were registered, and the
+ *  first that answers is used. */
 export async function findPayoutSplitReader(
     client: { getCode: (args: { address: `0x${string}` }) => Promise<Hex | undefined>; readContract: PayoutSplitContext["readContract"] },
     address: `0x${string}`,
-): Promise<{ role: string; reader: PayoutSplitReader } | null> {
+): Promise<PayoutSplitLookup> {
     const code = await client.getCode({ address });
-    if (isEmptyHex(code)) return null;
+    if (isEmptyHex(code)) return { found: "no-code" };
     for (const [role, reader] of READERS) {
         let answered = false;
         try {
@@ -114,9 +121,9 @@ export async function findPayoutSplitReader(
         } catch {
             answered = false;
         }
-        if (answered) return { role, reader };
+        if (answered) return { found: "reader", role, reader };
     }
-    return null;
+    return { found: "no-reader" };
 }
 
 /** One earmarked routing leg — a recipient and its share, in the resolved

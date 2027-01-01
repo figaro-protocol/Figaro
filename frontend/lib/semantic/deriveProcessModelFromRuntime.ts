@@ -4,7 +4,8 @@ import { calculateResolution, hashClauseData, isProcessRoot, provenanceContentRe
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { attestationContentFields, clauseIsProcessLog, clauseLadderField, clauseWitnessStages, committedModality, getClauseSpec, labelEnumValue } from "@/lib/shared/clauseSpecSource";
+import { attestationContentFields, clauseIsProcessLog, clauseLadderField, clauseWitnessStages, committedModality, labelEnumValue } from "@/lib/shared/clauseSpecSource";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { PROVENANCE_LEAF_KEY } from "@figaro-protocol/sdk";
 import { ZERO_BYTES32, hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -200,7 +201,7 @@ function roleCapabilities(
             const ladderLength = clauseIsProcessLog(clauseKey) ? (clauseLadderField(clauseKey)?.values.length ?? 0) : 0;
             for (const witness of clauseWitnessStages(clauseKey)) {
                 if (witness.stage < ladderLength) continue;
-                const title = getClauseSpec(clauseKey)?.title ?? clauseKey;
+                const title = clauseTitleOrKey(clauseKey);
                 for (const { party, precondition, rank } of sides) {
                     const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-stage-${witness.stage}`;
                     out.push({
@@ -264,7 +265,7 @@ function roleCapabilities(
                         && hexEqual(a.attester, wallet),
                 );
                 if (already) continue;
-                const title = getClauseSpec(clauseKey)?.title ?? clauseKey;
+                const title = clauseTitleOrKey(clauseKey);
                 const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-reassert`;
                 choices.push({
                     id: capId,

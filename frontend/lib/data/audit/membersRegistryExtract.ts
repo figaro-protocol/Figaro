@@ -1,8 +1,7 @@
 /**
- * Members-registry extractor — surfaces a party's
- * `MembersRegistry.MemberRegistered(member, metadataURI)` event (if any)
- * so the audit bundle includes that member's claimed off-chain identity at
- * registration time. It reads either party of the order: the seller and the
+ * Members-registry extractor — surfaces what MembersRegistry holds for a
+ * party (if anything): its registration, and the profile it points to now, so
+ * the audit bundle includes that member's claimed off-chain identity. It reads either party of the order: the seller and the
  * buyer are both members when they register, and the buyer of one process
  * sells its data in the next.
  *
@@ -18,8 +17,8 @@
  * registering, so an unregistered buyer is stated as a fact and not flagged;
  * a party of either kind that registered and then withdrew is flagged.
  *
- * Pure function. Caller fetches `MemberRegistered` events from the
- * MembersRegistry contract and passes them in; the extractor keeps the rows
+ * Pure function. The caller folds the registry's events into one row per
+ * member (`getMemberRegistrations`) and passes them in; the extractor keeps the rows
  * of the party it was asked for.
  */
 
@@ -31,7 +30,7 @@ import { hexEqual } from "@/lib/shared/evm";
 export type OrderParty = "seller" | "buyer";
 
 /** One member's registration row as the audit extract reads it: the
- *  profile URI it registered, and whether the caller's withdrawal-aware fold
+ *  profile URI it holds, and whether the caller's withdrawal-aware fold
  *  found the member withdrawn. Not the SDK's `MemberRegisteredEvent`, which is
  *  one decoded `MemberRegistered` or `MemberProfileUpdated` log. */
 export interface MemberRegistrationRow {
@@ -39,8 +38,8 @@ export interface MemberRegistrationRow {
     metadataURI: string;
     blockNumber?: number;
     transactionHash?: string;
-    /** True when the caller's withdrawal-aware fold (`getActiveMembers` /
-     *  `getMemberState` in `lib/registries/membersRegistryIndexer.ts`) has
+    /** True when the caller's withdrawal-aware fold (`foldMemberRegistrations`
+     *  in `lib/registries/membersRegistryIndexer.ts`) has
      *  determined this member is no longer current — a `MemberRegistered`
      *  followed by a `MemberWithdrawalRequested` at or after it. This
      *  extractor trusts the caller's fold rather than re-deriving it from

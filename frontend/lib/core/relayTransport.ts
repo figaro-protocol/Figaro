@@ -22,6 +22,7 @@ import {
 import { SequencerClient } from "@figaro-protocol/sdk/agent";
 import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
 import { hexEqual } from "@/lib/shared/evm";
+import { sanitizeEndpointUrl } from "@/lib/shared/userEndpoints";
 import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { getBatchVerifier } from "@/lib/core/contracts";
 import { pathContract } from "@/lib/core/signedCommitment";
@@ -80,16 +81,11 @@ export async function checkRelay(
     expected: RelayExpectation,
     fetchImpl?: typeof globalThis.fetch,
 ): Promise<RelayCheck> {
-    let parsed: URL;
-    try {
-        parsed = new URL(url);
-    } catch {
-        return { url, verdict: "fails", reason: "the relay URL is not a URL" };
+    const endpoint = sanitizeEndpointUrl(url);
+    if (endpoint === undefined) {
+        return { url, verdict: "fails", reason: "the relay URL is not an http:// or https:// URL" };
     }
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-        return { url, verdict: "fails", reason: "the relay URL is not an http or https URL" };
-    }
-    const client = new SequencerClient({ url, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
+    const client = new SequencerClient({ url: endpoint, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
     let status: Awaited<ReturnType<SequencerClient["status"]>>;
     try {
         status = await client.status();
