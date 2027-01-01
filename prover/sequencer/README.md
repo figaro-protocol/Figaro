@@ -225,8 +225,8 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   or the verifier judges — a resolve's signer (admission checks it against
   the root buyer of a held or queued process, and it stays in the key), its
   signed cumulative value and its order list, an attestation's clauseData hash — so a submission that will be refused never makes the one that
-  will be accepted a duplicate. `400` on signature or witness-gate
-  rejection, on a resolve that lists an order twice (the Core resolves the
+  will be accepted a duplicate. `400` on a body that is not JSON, on
+  signature or witness-gate rejection, on a resolve that lists an order twice (the Core resolves the
   first listing and refuses the second, whatever the state), on an operation
   whose process or order this relay neither holds nor has queued (a resolve,
   a wallet-code resolve, a sub-order, an attestation: submit its commit

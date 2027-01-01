@@ -1488,12 +1488,8 @@ const committed = await client.getContractEvents({
 // Every landed batch also logs its whole operation stream (BatchOperations),
 // so the state behind the verifier's root is rebuilt from the chain alone: a
 // relay started with REBUILD_FROM_CHAIN=1 does it (prover/sequencer).
-// Errors are SequencerError with .statusCode: 400 signature/witness-gate
-// rejection (carrying FigaroCore's own reason string) or malformed JSON, 402
-// a commit whose bonds do not fund or that nobody pays for, 413 over the 1 MiB body cap, 415 wrong
-// content type, 422 not a valid operation shape, 429 submission rate limit,
-// 503 mempool at capacity — capacity, never rejection; retry after the next
-// batch. The table under "The relay wire" lists each code.
+// Errors are SequencerError with .statusCode; the relay's manual lists each
+// code ("The relay wire" below links it).
 
 // did:web: an agent resolves a counterparty's DID Document, verifies the on-chain
 // address it binds, and reads the coordination endpoint to route an offer to
@@ -1591,20 +1587,10 @@ refuses. A page that submits from a browser also needs its own origin in
 attestation identity): while the operation is pending, a retry, even a re-signed
 one, returns the original `id` and enqueues nothing.
 
-Every failure is `{ "error": "<reason>" }` with one of these codes, and the
-client raises it as a `SequencerError` carrying `.statusCode`:
-
-| Code | When | Note |
-|---|---|---|
-| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer), a provenance proof that does not open the signed `checkoutHash`, a payment beside another operation than a commit, malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
-| `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission), or that nobody pays for (no delegation, one to another account, or one that does not cover the order) | the reason names the party and the shortfall, or what the payment lacks; fund the bond, or grant the allowance, and resubmit |
-| `408` | the relay's request timeout passed | retry |
-| `413` | body over the 1 MiB cap | an attestation witness is a hash and its inclusion proof, a few hundred bytes — this is abuse headroom, not a normal limit |
-| `415` | wrong content type | send `application/json` |
-| `422` | valid JSON that is not the operation or claim shape | wrong shape, unknown variant, missing field, or a field the format does not name |
-| `429` | more submissions from one address than the relay's per-minute limit | retry after the window; the relay's operator sets the limit, and zero disables it |
-| `503` | mempool at capacity, a relay not configured to be paid and so taking no commit, or the relay could not read a commit's bonds, its payment or the account code behind a wallet-code resolve or attestation from the chain | never rejection — retry (after the next batch resolves, for capacity) |
-
+Every failure is `{ "error": "<reason>" }`, and the client raises it as a
+`SequencerError` carrying `.statusCode`. The relay's manual owns the codes and
+what each one means:
+[`prover/sequencer/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/sequencer/README.md#http-api).
 
 Full wire shapes, the environment
 table, and the run-your-own recipe are in
