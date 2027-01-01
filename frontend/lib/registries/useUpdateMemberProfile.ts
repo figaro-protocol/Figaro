@@ -69,6 +69,53 @@ interface SaveOptions {
     clear?: Array<keyof MemberProfileMetadata>;
 }
 
+/**
+ * Replace a registered member's profile: the one path, which the edit pages
+ * (`useUpdateMemberProfile`) and the wizard's publish for a wallet already
+ * registered (`usePublishMemberProfile`) both take. Merge, validate, pin,
+ * send `updateProfile`, and once it confirms unpin what the new profile
+ * replaces. Nothing is pinned or sent when the merged document does not parse
+ * or holds a private value. Rejects with `ProfileUpdatedStepFailedError` when
+ * the update confirmed and the unpin was refused.
+ */
+export async function replaceMemberProfile<Sent>(args: {
+    existingProfile: MemberProfileMetadata;
+    priorProfileUri: string | null | undefined;
+    patch: MemberProfilePatch;
+    clear?: SaveOptions["clear"];
+    /** Told the new profile's address once it is pinned. */
+    onPinned?: (uri: string) => void;
+    /** Sends `updateProfile(uri)` and resolves once it has confirmed. */
+    updateProfile: (uri: string) => Promise<Sent>;
+}): Promise<{ uri: string; sent: Sent }> {
+    const { existingProfile, priorProfileUri, patch, clear, onPinned, updateProfile } = args;
+    const merged = mergeProfile(existingProfile, patch, clear);
+    // Round-trip validation: throws if the document doesn't parse.
+    parseMemberProfileDocument(merged, "edit-profile");
+    // The profile is pinned in public: no value of a private field,
+    // and no value of a clause whose spec cannot be read, goes into it.
+    assertPublicClauseValues(merged.profileClauseValues ?? {}, specSource(), "the member profile");
+
+    const { uri } = await DEFAULT_IPFS_SERVICE.publishJSON(merged as unknown as Record<string, unknown>);
+    onPinned?.(uri);
+    const sent = await updateProfile(uri);
+
+    // The update confirmed: erase what it replaced. A refused unpin is
+    // reported: the profile updated, the content it replaced stays pinned.
+    try {
+        await unpinSupersededProfileArtifacts({
+            ipfs: DEFAULT_IPFS_SERVICE,
+            priorProfileUri,
+            priorProfile: existingProfile,
+            nextProfile: merged,
+            nextProfileUri: uri,
+        });
+    } catch (err) {
+        throw new ProfileUpdatedStepFailedError(toError(err).message);
+    }
+    return { uri, sent };
+}
+
 export interface UseUpdateMemberProfileResult {
     /**
      * Build the merged profile, validate, pin, and dispatch
@@ -139,61 +186,25 @@ export function useUpdateMemberProfile(
         setPublishedURI(null);
         setSaved(false);
         setPinning(true);
-
-        let merged: MemberProfileMetadata;
         try {
-            merged = mergeProfile(existingProfile, patch, options?.clear);
-            // Round-trip validation — throws if the document doesn't parse.
-            parseMemberProfileDocument(merged, "edit-profile");
-            // The profile is pinned in public: no value of a private field,
-            // and no value of a clause whose spec cannot be read, goes into it.
-            assertPublicClauseValues(merged.profileClauseValues ?? {}, specSource(), "the member profile");
-        } catch (err) {
-            const e = toError(err);
-            setPinError(e);
-            setPinning(false);
-            throw e;
-        }
-
-        let uri: string;
-        try {
-            const result = await DEFAULT_IPFS_SERVICE.publishJSON(
-                merged as unknown as Record<string, unknown>,
-            );
-            uri = result.uri;
-            setPublishedURI(uri);
-            setPinning(false);
-        } catch (err) {
-            const e = toError(err);
-            setPinError(e);
-            setPinning(false);
-            throw e;
-        }
-
-        try {
-            await updateProfile(uri);
-        } catch (err) {
-            const e = toError(err);
-            setPinError(e);
-            throw e;
-        }
-
-        // The supersede confirmed — erase what it replaced. A refused unpin
-        // is this save's error: the profile updated, the content it names
-        // stays pinned.
-        try {
-            await unpinSupersededProfileArtifacts({
-                ipfs: DEFAULT_IPFS_SERVICE,
+            await replaceMemberProfile({
+                existingProfile,
                 priorProfileUri,
-                priorProfile: existingProfile,
-                nextProfile: merged,
+                patch,
+                clear: options?.clear,
+                onPinned: (uri) => {
+                    setPublishedURI(uri);
+                    setPinning(false);
+                },
+                updateProfile,
             });
+            setSaved(true);
         } catch (err) {
-            const e = new ProfileUpdatedStepFailedError(toError(err).message);
+            const e = toError(err);
             setPinError(e);
+            setPinning(false);
             throw e;
         }
-        setSaved(true);
     }
 
     const error = pinError ?? (writeError as Error | null) ?? null;
@@ -230,8 +241,9 @@ function mergeProfile(
         ...Object.fromEntries(
             Object.entries(patch).filter(([, v]) => v !== undefined),
         ),
-        // Preserve the wallet stamp — the patch never touches subjectAddress.
-        subjectAddress: existing.subjectAddress,
+        // Preserve the wallet stamp: the patch only supplies one where the
+        // published profile carries none.
+        subjectAddress: existing.subjectAddress ?? patch.subjectAddress,
     } as MemberProfileMetadata;
 
     // Strip explicitly-cleared fields. `subjectAddress` is non-clearable

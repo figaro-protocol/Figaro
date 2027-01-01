@@ -20,6 +20,9 @@ vi.mock("@/lib/registries/catalogPublisher", () => ({
     },
 }));
 
+import { SEALING_KEY_SCHEME, generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { IMAGE_CID } from "../support/contentAddress";
+import { acted } from "../support/readStates";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 
 beforeEach(() => { catalogPins.length = 0; });
@@ -94,5 +97,51 @@ describe("usePublishMemberProfile — the registry write", () => {
         expect(w.write.mock.calls.map(([c]) => fields(c))).toEqual(built.map((c) => fields(c as unknown as Record<string, unknown>)));
         // The builder carries the registry's revert table.
         expect(built[0].revertMessage?.("AlreadyRegistered", [])).toMatch(/already registered/);
+    });
+});
+
+describe("usePublishMemberProfile — a member already registered replaces its profile", () => {
+    const SEALING_KEY = { scheme: SEALING_KEY_SCHEME, publicKeyHex: generateOrderKeypair().publicKeyHex };
+    const PRIOR = {
+        subjectAddress: w.wallet, name: "Member", specialty: "Bread",
+        branding: { logoURI: `ipfs://${IMAGE_CID}` },
+        catalogURI: "ipfs://bafyoldcatalog", handoffSealingKey: SEALING_KEY,
+    };
+    const publish = () => {
+        const { result } = renderHook(() => usePublishMemberProfile());
+        return acted(() => result.current.publish({
+            // The wizard names every field it asks for, the empty ones too.
+            profileMetadata: { subjectAddress: w.wallet, name: "Member renamed", specialty: undefined, branding: PRIOR.branding },
+            items: [], wallet: w.wallet,
+        }));
+    };
+    beforeEach(() => { w.registered = true; w.published.profile = PRIOR; });
+
+    it("keeps the sealing key it published, which the wizard does not ask for, and drops what the draft leaves empty", async () => {
+        expect((await publish()).caught).toBeUndefined();
+        expect(w.profilePins).toEqual([{
+            subjectAddress: w.wallet, name: "Member renamed", branding: PRIOR.branding, handoffSealingKey: SEALING_KEY,
+        }]);
+    });
+
+    it("unpins the profile and the catalog it replaces, and keeps the logo the new profile still names", async () => {
+        expect((await publish()).caught).toBeUndefined();
+        expect(w.unpinned).toEqual(["bafypriorprofile", "bafyoldcatalog"]);
+    });
+
+    it("keeps the profile pinned when the new one is the same document at the same address", async () => {
+        w.published.uri = "ipfs://bafyprofile";
+        expect((await publish()).caught).toBeUndefined();
+        expect(w.unpinned).toEqual(["bafyoldcatalog"]);
+    });
+
+    it.each([
+        ["no gateway answers with", new Error("no gateway answered")],
+        ["is no profile this site takes", null],
+    ])("pins and sends nothing when the published profile is one %s", async (_why, profile) => {
+        w.published.profile = profile;
+        expect(String((await publish()).caught)).toMatch(/published profile could not be read, so nothing was published/);
+        expect(w.profilePins).toEqual([]);
+        expect(w.write).not.toHaveBeenCalled();
     });
 });

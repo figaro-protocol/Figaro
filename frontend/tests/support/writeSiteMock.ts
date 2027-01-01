@@ -64,10 +64,11 @@ export const WRITE_SITE_COMMITMENT = madeUpCommitment({ payment: 100n, runningTo
 
 /**
  * `@/lib/shared/ipfsService` with a pin transport that publishes a document at
- * `uri`, after `onPublish` has seen it. A test stands it in from an async
+ * `uri`, after `onPublish` has seen it, and unpins what it is told to, after
+ * `onUnpin` has seen it. A test stands it in from an async
  * factory, over the module it imported.
  */
-export function publishingIpfsMock<M extends object>(actual: M, onPublish?: (doc: Record<string, unknown>) => void, uri = "ipfs://bafyprofile") {
+export function publishingIpfsMock<M extends object>(actual: M, onPublish?: (doc: Record<string, unknown>) => void, uri = "ipfs://bafyprofile", onUnpin?: (cid: string) => void) {
     return {
         ...actual,
         DEFAULT_IPFS_SERVICE: {
@@ -75,6 +76,7 @@ export function publishingIpfsMock<M extends object>(actual: M, onPublish?: (doc
                 onPublish?.(doc);
                 return { uri };
             },
+            unpin: async (cid: string) => { onUnpin?.(cid); },
         },
     };
 }
