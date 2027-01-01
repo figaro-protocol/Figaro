@@ -28,7 +28,7 @@ import {
     processDesignHashOf,
     type ProcessDesign,
 } from "@figaro-protocol/sdk";
-import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
 import { fetchRegisteredAgreement, getProcessDesignRefusal, hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
@@ -36,8 +36,6 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import type { DesignSnapshot } from "./syntheticDesignStore";
 import { Order } from "@/lib/core/store";
 import { DISPLAY_PAYMENT, buildSyntheticOrder, syntheticAddress } from "./syntheticProcess";
-
-const SYNTHETIC_PROCESS_ID = `0x${"00".repeat(32)}` as `0x${string}`;
 
 /**
  * Reconstruct displayable orders from a process design: each process design order → a
@@ -55,7 +53,7 @@ export function processDesignToOrders(hydrated: HydratedProcessDesign): Order[] 
     return planProcessOrders(hydrated).map((planned) =>
         buildSyntheticOrder({
             orderId: planned.nodeId as `0x${string}`,
-            processId: SYNTHETIC_PROCESS_ID,
+            processId: ZERO_PROCESS_ID,
             buyer: syntheticAddress(0),
             seller: syntheticAddress(planned.index + 1),
             token: ZERO_ADDRESS,
@@ -83,7 +81,7 @@ export function processDesignToDraft(
     return {
         slug: options.slug,
         name: options.name ?? "Forked process design",
-        processId: SYNTHETIC_PROCESS_ID,
+        processId: ZERO_PROCESS_ID,
         nextOrderIndex: orders.length,
         nextSellerIndex: orders.length + 1,
         orders,
@@ -122,11 +120,9 @@ export function parseProcessDesignJson(text: string): ParsedProcessDesignResult 
         return { ok: false, error: "A composition is a JSON object: `{ processDesign, agreements }`, or a process design with an `agreements` array." };
     }
     const bundle = parsed as { processDesign?: unknown; agreements?: unknown };
-    const isBundle = typeof bundle.processDesign === "object" && bundle.processDesign !== null && !Array.isArray(bundle.agreements);
+    const isBundle = isPlainRecord(bundle.processDesign) && !Array.isArray(bundle.agreements);
     const candidate = (isBundle ? bundle.processDesign : parsed) as { agreements?: unknown; processDesignClauses?: unknown };
-    const agreementDocs = isBundle && typeof bundle.agreements === "object" && bundle.agreements !== null
-        ? bundle.agreements as Record<string, unknown>
-        : {};
+    const agreementDocs = isBundle && isPlainRecord(bundle.agreements) ? bundle.agreements : {};
     const entries = candidate.agreements;
     if (!Array.isArray(entries) || entries.length === 0) {
         return { ok: false, error: "A process design carries a non-empty `agreements` array — one agreement per order." };
@@ -135,8 +131,7 @@ export function parseProcessDesignJson(text: string): ParsedProcessDesignResult 
         const id = (entry as { id?: unknown } | null)?.id;
         const agreementHash = (entry as { agreementHash?: unknown } | null)?.agreementHash;
         const clauses = (entry as { clauses?: unknown } | null)?.clauses;
-        if (typeof entry !== "object" || entry === null || typeof id !== "string" || !isBytes32Hex(agreementHash)
-            || typeof clauses !== "object" || clauses === null || Array.isArray(clauses)) {
+        if (!isPlainRecord(entry) || typeof id !== "string" || !isBytes32Hex(agreementHash) || !isPlainRecord(clauses)) {
             return { ok: false, error: "Each agreement needs a string `id`, an `agreementHash` (the 32-byte key of a registered agreement) and a `clauses` object (the agreement's own fills)." };
         }
         const unkeyed = Object.keys(clauses).find((k) => !isBytes32Hex(k));
@@ -145,7 +140,7 @@ export function parseProcessDesignJson(text: string): ParsedProcessDesignResult 
         }
     }
     const processDesignClauses = candidate.processDesignClauses;
-    if (processDesignClauses !== undefined && (typeof processDesignClauses !== "object" || processDesignClauses === null
+    if (processDesignClauses !== undefined && (!isPlainRecord(processDesignClauses)
         || Object.keys(processDesignClauses).some((k) => !isBytes32Hex(k)))) {
         return { ok: false, error: "`processDesignClauses` maps clause keys (the 32-byte hash of each pinned spec) to the designer's values." };
     }
