@@ -16,6 +16,7 @@
  * the browse page. Checkout reads it, it does not mutate it.
  */
 
+import { stillToFill } from "@/components/shared/stillToFill";
 import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1467,9 +1468,9 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     before the wallet opens instead of after. */}
                                 {clauseSpecsLoaded && missingFills.length > 0 && (
                                     <p className="text-xs text-warning-fg" data-testid="checkout-missing-fills">
-                                        Still to fill: {missingFills
-                                            .map((m) => `${m.clauseTitle} · ${m.fieldLabel}${agreementGroups.length > 1 ? ` (${m.groupLabel})` : ""}`)
-                                            .join("; ")}
+                                        {stillToFill(agreementGroups.length > 1
+                                            ? missingFills
+                                            : missingFills.map(({ clauseTitle, fieldLabel }) => ({ clauseTitle, fieldLabel })))}
                                     </p>
                                 )}
                                 <p className="text-[11px] text-ink-muted">
