@@ -7,10 +7,14 @@
 import { parseAbi } from "viem";
 
 // ── ERC-20 ABI (standard + EIP-2612 permit + the Transfer event) ──────────
+// `transfer` and `transferFrom` are the two calls the Core moves tokens with.
+// The SDK simulates them (`../tokenReport.ts`) and sends neither.
 
 export const ERC20_ABI = parseAbi([
     "function balanceOf(address account) view returns (uint256)",
     "function approve(address spender, uint256 amount) external returns (bool)",
+    "function transfer(address to, uint256 amount) external returns (bool)",
+    "function transferFrom(address from, address to, uint256 amount) external returns (bool)",
     "function allowance(address owner, address spender) view returns (uint256)",
     "function name() view returns (string)",
     "function symbol() view returns (string)",

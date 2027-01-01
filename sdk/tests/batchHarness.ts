@@ -34,6 +34,7 @@ import { foundry } from "viem/chains";
 import {
     BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, buildCommitment, buildDomain, calculateBonds, computeDeadline, readChainTimestamp, signOrderAllowance,
 } from "../src/index.js";
+import { ERC20_ABI } from "../src/outside/abis.js";
 import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
 import { SequencerClient } from "../src/agent/sequencer.js";
 import { CHAIN_ID } from "./parties.js";
@@ -131,13 +132,11 @@ export function computeGenesisRoot(): Hex {
 
 // ── The stack ───────────────────────────────────────────────────────────────
 
-export const MOCK_ERC20_ABI = parseAbi([
+/** The mock token: a standard token with its constructor and its open mint. */
+export const MOCK_ERC20_ABI = [...ERC20_ABI, ...parseAbi([
     "constructor(string name, string symbol)",
     "function mint(address to, uint256 amount) external",
-    "function approve(address spender, uint256 amount) external returns (bool)",
-    "function allowance(address owner, address spender) external view returns (uint256)",
-    "function balanceOf(address account) external view returns (uint256)",
-]);
+])] as const;
 
 export interface BatchStack {
     tokenAddress: Address;
