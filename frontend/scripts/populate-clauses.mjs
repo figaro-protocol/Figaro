@@ -135,7 +135,7 @@
  *                           when a pin service is used; empty disables.
  */
 import { loadAppPublishing } from './contentPublish.mjs';
-import { readEnvLocal } from './env-local.mjs';
+import { readSeedSettings } from './env-local.mjs';
 import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -952,9 +952,7 @@ export async function registrarSetup({ chain, publicClient }) {
 }
 
 async function main() {
-    const env = readEnvLocal();
-    const registry = process.env.NEXT_PUBLIC_KEY_REGISTRY ?? env.NEXT_PUBLIC_KEY_REGISTRY;
-    const ipfsApiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    const { NEXT_PUBLIC_KEY_REGISTRY: registry, NEXT_PUBLIC_IPFS_API_URL: ipfsApiUrl } = readSeedSettings();
     if (!registry) throw new Error('NEXT_PUBLIC_KEY_REGISTRY missing — deploy the contracts first.');
 
     const chain = await resolveChain();
