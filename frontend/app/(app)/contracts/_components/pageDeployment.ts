@@ -8,7 +8,7 @@
  */
 import type { Address } from "viem";
 import { pageRecord } from "@/lib/shared/chains";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { deploymentInputOf, type DeploymentInput } from "@/lib/shared/compareRelease";
 import { CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { getKeyRegistry, getMembersRegistry } from "@/lib/registries/contracts";
@@ -20,7 +20,7 @@ export function pageDeploymentInput(): DeploymentInput | null {
     const record = pageRecord();
     if (!record) return null;
     const fromRecord = deploymentInputOf(record);
-    const valid = (a: string): Address | null => (isValidAddress(a) ? a : null);
+    const valid = (a: string): Address | null => (isAddressHex(a) ? a : null);
     const fromGetters: Record<string, Address | null> = {
         figaroCore: valid(CONTRACTS.core),
         attestationCoordinator: getAttestationCoordinator(),

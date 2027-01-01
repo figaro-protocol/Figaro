@@ -1,12 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { subscribeNothing } from "@/lib/shared/subscribeNothing";
 
 function walletFromQuery(): string | undefined {
     const raw = new URLSearchParams(window.location.search).get("wallet");
-    return raw && isValidAddress(raw) ? raw : undefined;
+    return raw && isAddressHex(raw) ? raw : undefined;
 }
 
 /**

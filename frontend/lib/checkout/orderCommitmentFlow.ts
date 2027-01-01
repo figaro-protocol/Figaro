@@ -68,7 +68,7 @@ import { fetchHydratedProcessDesignByHash } from "@/lib/registries/useProcessDes
 import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
+import { hexEqual, isAddressHex, ZERO_ADDRESS } from "@/lib/shared/evm";
 import { extractErrorMessage, ZERO_PAYMENT_MESSAGE, BOTH_SIGNATURES_REQUIRED, ORDER_COMMITTED_TEXT } from "@/lib/shared/errors";
 import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
@@ -253,7 +253,7 @@ function quotedLeg(legs: ReadonlyMap<Hex, FundingQuote>, commitment: Commitment)
 }
 
 function assertSigningDomain(core: string | undefined, chainId: number): asserts core is `0x${string}` {
-    if (!core || core === ZERO_ADDRESS || !isValidAddress(core)) {
+    if (!core || core === ZERO_ADDRESS || !isAddressHex(core)) {
         throw new Error(
             "Refusing to sign: FigaroCore address is missing or invalid. " +
             "Check NEXT_PUBLIC_FIGARO_CORE in your environment.",

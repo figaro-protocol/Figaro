@@ -228,7 +228,10 @@ function EvidenceDisplayContent() {
     }, [rpcUrl, clientError]);
 
     // A link that cannot be read is told in the place of the timeline, and
-    // nothing is read for it.
+    // nothing is read for it. The link is written outside this site, so its
+    // contract addresses are held to their checksum where they carry one
+    // (viem's `isAddress`, stricter than the site's shape check): one letter
+    // mistyped would read another address, and show a process with no event.
     const linkError = !processId
         ? "Missing processId query parameter."
         : clientError

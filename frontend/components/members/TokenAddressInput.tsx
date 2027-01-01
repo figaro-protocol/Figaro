@@ -1,6 +1,6 @@
 "use client";
 
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
@@ -31,7 +31,7 @@ export function TokenAddressInput({
     /** The caller's read is in flight. */
     symbolLoading?: boolean;
 }) {
-    const valid = isValidAddress(value);
+    const valid = isAddressHex(value);
     const invalid = value.length > 0 && !valid;
     const showError = invalid || hasError;
 

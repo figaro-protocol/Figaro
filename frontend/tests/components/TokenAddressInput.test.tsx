@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TokenAddressInput } from '@/components/members/TokenAddressInput';
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
-// `isValidAddress` (pure function) is unit-tested in tests/lib/addressIntegrity.test.ts.
+// `isAddressHex` (pure function) is unit-tested in tests/lib/addressIntegrity.test.ts.
 // This file covers the COMPONENT behavior only. The input reads nothing from
 // the chain: its caller hands it the symbol its own read gave (`symbol`,
 // `symbolLoading`), so one row makes one read under one rule.

@@ -13,7 +13,7 @@
  * `useWithdrawProcessDesign` in `@/lib/registries/useWithdrawStake`.
  */
 
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import {
     anchorProcessDesign,
     type Anchored,

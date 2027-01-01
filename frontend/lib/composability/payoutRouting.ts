@@ -33,7 +33,7 @@
  */
 import { toFunctionSelector, type Abi, type Hex } from "viem";
 import { codePushes } from "@figaro-protocol/sdk";
-import { isValidAddress, isEmptyHex } from "@/lib/shared/evm";
+import { isAddressHex, isEmptyHex } from "@/lib/shared/evm";
 
 /** What a reader is handed to decide whether a contract answers its
  *  interface: the address, the runtime code the chain returned for it, and a
@@ -144,7 +144,7 @@ export function payoutTotal(legs: readonly PayoutLeg[]): bigint {
 export function validatePayoutLegs(legs: readonly PayoutLeg[]): string | null {
     if (legs.length === 0) return "Add at least one recipient.";
     for (const leg of legs) {
-        if (!isValidAddress(leg.recipient)) return `Not a valid address: ${leg.recipient || "(empty)"}`;
+        if (!isAddressHex(leg.recipient)) return `Not a valid address: ${leg.recipient || "(empty)"}`;
         if (leg.amount <= 0n) return "Every leg needs an amount above zero.";
     }
     return null;

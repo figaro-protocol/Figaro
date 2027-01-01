@@ -20,7 +20,7 @@
  */
 import { getBatchVerifier } from "@/lib/core/contracts";
 import { pageRecord } from "@/lib/shared/chains";
-import { hexEqual, isValidAddress } from "@/lib/shared/evm";
+import { hexEqual, isAddressHex } from "@/lib/shared/evm";
 
 type Address = `0x${string}`;
 
@@ -30,7 +30,7 @@ export function getRetiredBatchVerifiers(): Address[] {
     const live = getBatchVerifier();
     const out: Address[] = [];
     for (const address of pageRecord()?.retiredBatchVerifiers ?? []) {
-        if (!isValidAddress(address) || hexEqual(address, live ?? undefined)) continue;
+        if (!isAddressHex(address) || hexEqual(address, live ?? undefined)) continue;
         if (!out.some((kept) => hexEqual(kept, address))) out.push(address);
     }
     return out;

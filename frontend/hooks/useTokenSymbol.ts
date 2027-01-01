@@ -7,11 +7,11 @@
  * rather than firing a doomed call.
  */
 import { useReadContract } from "wagmi";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { ERC20_ABI } from "@/lib/core/contracts";
 
 export function useTokenSymbol(address: string) {
-    const addr = isValidAddress(address) ? (address as `0x${string}`) : undefined;
+    const addr = isAddressHex(address) ? (address as `0x${string}`) : undefined;
     return useReadContract({
         address: addr,
         abi: ERC20_ABI,

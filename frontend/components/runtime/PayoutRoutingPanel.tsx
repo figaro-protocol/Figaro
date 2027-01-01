@@ -13,7 +13,7 @@ import { payoutTotal, validatePayoutLegs, type PayoutLeg } from "@/lib/composabi
 import useTokenApproval from "@/lib/core/useTokenApproval";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useMounted } from "@/lib/shared/useMounted";
@@ -83,7 +83,7 @@ export function PayoutRoutingPanel({ token }: Props) {
         // The write refuses text that is no address, and it fails when this
         // browser's storage refuses it: two facts, two sentences.
         const typed = draftContract.trim();
-        setContractError(isValidAddress(typed) ? STORAGE_REFUSED_SETTING : `Not a valid address: ${typed || "(empty)"}`);
+        setContractError(isAddressHex(typed) ? STORAGE_REFUSED_SETTING : `Not a valid address: ${typed || "(empty)"}`);
     };
 
     const parsedLegs = (): PayoutLeg[] => legs.map((leg) => ({
