@@ -55,7 +55,8 @@ party's tokens. No contract and no part of the proof program changed.
 - **Stakes.** A stake the chain says is due can be claimed even when its release time could not be
   read. A refused stake claim is worded the same on every page. The designer page shows whether each
   clause is live or has had its stake taken back; reclaiming stays on the clause registration page.
-- **The evidence file and the audit page.** The hash appendix prints every hash in full. The file
+- **The evidence file and the audit page.** The evidence file prints every hash and address it
+  lists in the appendix, the clause tables and the statement lines whole and inside the page. The file
   names the same missing parts as the audit page, and the evidence page lists what its read lacks.
   The audit page's search over a wallet's orders finds an order committed while the page is open.
 - **The relay.** `/status` words every operation dropped before proving the same way: "dropped at
