@@ -17,6 +17,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
  * `<HashVerifier />` child carries its own `"use client"`.
  */
 
+import { PAGE_FRAME } from "@/components/shared/pageFrame";
 import { HashVerifier } from "./_components/HashVerifier";
 import { ProcessAuditOpen } from "./_components/ProcessAuditOpen";
 
@@ -27,7 +28,7 @@ export const metadata: Metadata = withOg({
 
 export default function AuditPage() {
     return (
-        <div className="container mx-auto px-6 py-10 max-w-3xl space-y-8" data-testid="audit-generic-page">
+        <div className={PAGE_FRAME} data-testid="audit-generic-page">
             <header className="space-y-2">
                 <h1 className="text-heading-h2 text-ink-heading">
                     Hash verifier

@@ -29,6 +29,7 @@ import {
     importKeptWitnessContent,
 } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { messageSigner } from "@/lib/data/handoff/handoffMessagingService";
 import { holdingsKeyFromWallet, isHoldingsFile, openHoldings, sealHoldings } from "@/lib/data/holdingsFile";
 import { Button } from "@/components/ui/Button";
 import { FilePick } from "@/components/ui/FilePick";
@@ -80,7 +81,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
     const keyFromWallet = useCallback(async () => {
         if (!walletClient) return { refusal: "Connect the wallet to encrypt or open an encrypted file." };
         try {
-            return await holdingsKeyFromWallet((message) => walletClient.signMessage({ message }), holder, window.location.origin);
+            return await holdingsKeyFromWallet(messageSigner(walletClient), holder, window.location.origin);
         } catch {
             return { refusal: "The wallet did not sign, so no key was derived." };
         }

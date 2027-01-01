@@ -33,6 +33,12 @@ import { hexEqual } from "@/lib/shared/evm";
 /** The two roles in a Figaro order commitment. */
 export type PartyRole = "buyer" | "seller";
 
+/** Whether `address` is the buyer or the seller of an order; the seller is
+ *  null while none is named. */
+export function isPartyOf(address: string | undefined, parties: { buyer: string; seller: string | null }): boolean {
+    return hexEqual(address, parties.buyer) || hexEqual(address, parties.seller);
+}
+
 /** The role of `address` on a commitment it is a party to: the buyer when it
  *  is the buyer, else the seller. A wallet on both sides reads as the buyer. */
 export function partyRoleOf(address: string | undefined, parties: { buyer: string; seller: string }): PartyRole {

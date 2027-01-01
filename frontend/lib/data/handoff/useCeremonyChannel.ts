@@ -37,6 +37,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useChainId, useWalletClient } from "wagmi";
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
+import { messageSigner } from "@/lib/data/handoff/handoffMessagingService";
 import {
     handoffMessageTypedData,
     verifyHandoffMessage,
@@ -53,10 +54,9 @@ import {
     type AnchorExpectation,
     type AnchorVerificationState,
 } from "@/lib/data/handoff/handoffAnchorState";
-import { hexEqual } from "@/lib/shared/evm";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
-import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, isPartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import type { HandoffMessageSigner } from "@/lib/data/handoff/sealedOrders";
 
 /**
@@ -357,7 +357,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
     const attestationActions = useAttestationCoordinatorActions();
 
     const role: PartyRole | null =
-        hexEqual(address, buyer) || hexEqual(address, seller) ? partyRoleOf(address, { buyer, seller }) : null;
+        isPartyOf(address, { buyer, seller }) ? partyRoleOf(address, { buyer, seller }) : null;
     const counterparty = role ? counterpartyOf(role, { buyer, seller }) : seller;
     const { busy, error, run } = useBusyAction();
 
@@ -367,7 +367,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
         [decryptBlob, orderHash],
     );
     const signMessage = useMemo(
-        () => (walletClient ? (message: string) => walletClient.signMessage({ message }) : undefined),
+        () => (walletClient ? messageSigner(walletClient) : undefined),
         [walletClient],
     );
     const ceremony = useCeremonyChannel<T>({

@@ -65,12 +65,9 @@ export interface HandoffMessagingService {
     ): Promise<() => void>;
 }
 
-function resolveWalletMessageSigner(walletClient?: WalletMessageSigner | null) {
-    if (!walletClient) {
-        return undefined;
-    }
-
-    return (message: string) => walletClient.signMessage({ message });
+/** The one signer of a plain message: the wallet's signature over its text. */
+export function messageSigner(walletClient: WalletMessageSigner): (message: string) => Promise<`0x${string}`> {
+    return (message) => walletClient.signMessage({ message });
 }
 
 /** Hand every sealed order addressed to `address` to `onOpened` once opened,
@@ -103,7 +100,7 @@ function listenSealed(
 
 class DefaultHandoffMessagingService implements HandoffMessagingService {
     async getChannel({ address, walletClient }: HandoffMessagingContext): Promise<FigaroHandoffChannel> {
-        return getHandoffChannel(address, resolveWalletMessageSigner(walletClient));
+        return getHandoffChannel(address, walletClient ? messageSigner(walletClient) : undefined);
     }
 
     async sendSealedOrder({ recipientAddress, message, ...context }: HandoffMessagingContext & {
@@ -112,7 +109,7 @@ class DefaultHandoffMessagingService implements HandoffMessagingService {
     }): Promise<void> {
         // The recipient is the counterparty: the channel is the one that
         // serves this wallet and the recipient.
-        const channel = await getHandoffChannel(context.address, resolveWalletMessageSigner(context.walletClient), recipientAddress);
+        const channel = await getHandoffChannel(context.address, context.walletClient ? messageSigner(context.walletClient) : undefined, recipientAddress);
         await channel.sendSealedOrder({ recipientAddress, message });
     }
 

@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { useAccount, useChainId, useWalletClient } from "wagmi";
+import { isPartyOf } from "@/lib/core/walletProcessQueries";
 import { hexEqual } from "@/lib/shared/evm";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -62,7 +63,7 @@ import type { Hex } from "viem";
  * the coarse "am I even involved" floor.
  */
 export function isCommitmentParty(p: CommitmentPayload, address: string): boolean {
-    return hexEqual(address, p.commitment.buyer) || hexEqual(address, p.commitment.seller);
+    return isPartyOf(address, p.commitment);
 }
 
 /** The one party whose signature the payload carries alone; null when it

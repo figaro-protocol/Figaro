@@ -481,14 +481,6 @@ export function processRowsForMarket(
     });
 }
 
-/** The href that carries a process into the audit view. ONE expression of the
- *  link, so the explorer and any other lister cannot drift from the route
- *  `/audit/view` actually reads (`?process=<processId>`, an open-world id in a
- *  query param read by `QueryParamPage`). */
-export function processAuditHref(processId: string): string {
-    return `/audit/view?process=${processId}`;
-}
-
 // ── Attestation overlays (the open graph class) ─────────────────────────────
 
 export interface OverlayRow {

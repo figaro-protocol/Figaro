@@ -77,7 +77,6 @@ import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { truncateHex, shortHash } from "@/lib/shared/formatHex";
-import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
 import { sellerSignStrip } from "@/lib/checkout/checkoutSteps";
@@ -96,6 +95,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { PresentationAttachment } from "@figaro-protocol/sdk";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { ResolveCapacityFigure } from "@/components/runtime/ResolveCapacityFigure";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
 
@@ -865,11 +865,7 @@ function SignPageContent() {
                         {!isRoot && processCapacity && (
                             <div className="flex justify-between" data-testid="sign-process-capacity">
                                 <span>Process orders</span>
-                                <span className={nearResolveCeiling(processCapacity)
-                                    ? "text-warning-fg font-semibold"
-                                    : undefined}>
-                                    {processCapacity.activeOrderCount} / {processCapacity.cap} resolvable
-                                </span>
+                                <ResolveCapacityFigure capacity={processCapacity} />
                             </div>
                         )}
                     </div>

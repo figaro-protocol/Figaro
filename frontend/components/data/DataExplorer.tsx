@@ -67,7 +67,6 @@ import {
     overlayRows,
     overlaysForMarket,
     parseDataExplorerQuery,
-    processAuditHref,
     processRowsForMarket,
     PROCESS_ROW_CAP,
     WALLET_ROW_CAP,
@@ -86,6 +85,7 @@ import {
     type MarketSort,
     type ProcessRow,
 } from "@/lib/data/explorer";
+import { processAuditHref } from "@/lib/shared/processAuditHref";
 import { isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";

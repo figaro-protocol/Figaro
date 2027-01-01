@@ -30,6 +30,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { batchPayment, type SequencerClient, type SequencerPayment, type SequencerQuote } from "@figaro-protocol/sdk/agent";
 import { readOrderFeeRecipients, type FeeRecipientsClient, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
+import { isPartyOf } from "@/lib/core/walletProcessQueries";
 import { hexEqual } from "@/lib/shared/evm";
 
 type Address = `0x${string}`;
@@ -65,8 +66,7 @@ interface OrderParties {
 
 /** Whether `quote`'s operator is a party of `order`: it then pays for the
  *  order from its own account, and the relay redeems no allowance for it. */
-const operatorIsParty = (quote: SequencerQuote, order: OrderParties): boolean =>
-    hexEqual(quote.operator, order.buyer) || hexEqual(quote.operator, order.seller);
+const operatorIsParty = (quote: SequencerQuote, order: OrderParties): boolean => isPartyOf(quote.operator, order);
 
 /** Whether `orders` can be paid for from `payer`'s wallet under `quote`: the
  *  operator is a party of every one of them, or the wallet grants an ETH
@@ -108,7 +108,7 @@ export async function priceBatchOrder(
     commitment: Commitment,
     agreement: Agreement,
 ): Promise<PricedBatchOrder> {
-    if (!hexEqual(payer.account, commitment.buyer) && !hexEqual(payer.account, commitment.seller)) {
+    if (!isPartyOf(payer.account, commitment)) {
         throw new Error("On the batch path the order's buyer or its seller pays for it, and this wallet is neither, so nothing was signed or sent.");
     }
     const { recipients, checks } = await readOrderFeeRecipients(payer.client, payer.chainId, agreement);
