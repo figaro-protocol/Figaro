@@ -309,6 +309,16 @@ export interface BuyerFieldValues {
     byOrder?: Readonly<Record<string, BuyerFieldSet>>;
 }
 
+/** A required buyer field left without a value. */
+interface MissingBuyerField { nodeId: string; clauseKey: string; clauseId: string; field: string }
+/** A value for a field no composed clause makes the buyer's: with its order
+ *  when it was given for one, and its clause when it was addressed to one. */
+interface RefusedBuyerValue { nodeId?: string; clauseKey?: string; field: string }
+/** A composed clause whose spec was not fetched. */
+interface UnreadClauseSpec { nodeId: string; clauseKey: string }
+/** A bare field name that more than one clause of an order makes the buyer's. */
+interface AmbiguousBuyerField { nodeId: string; field: string; clauses: readonly { clauseKey: string; clauseId: string }[] }
+
 /** Why `fillBuyerFields` refused: each required buyer field left without a
  *  value; each value for a field no composed clause makes the buyer's (with
  *  its order when it was given for one order, and its clause when it was
@@ -317,10 +327,10 @@ export interface BuyerFieldValues {
  *  clause; and each composed clause whose spec was not fetched. */
 export class BuyerFieldsError extends Error {
     constructor(
-        readonly missing: readonly { nodeId: string; clauseKey: string; clauseId: string; field: string }[],
-        readonly refused: readonly { nodeId?: string; clauseKey?: string; field: string }[],
-        readonly unread: readonly { nodeId: string; clauseKey: string }[],
-        readonly ambiguous: readonly { nodeId: string; field: string; clauses: readonly { clauseKey: string; clauseId: string }[] }[],
+        readonly missing: readonly MissingBuyerField[],
+        readonly refused: readonly RefusedBuyerValue[],
+        readonly unread: readonly UnreadClauseSpec[],
+        readonly ambiguous: readonly AmbiguousBuyerField[],
     ) {
         super([
             ...unread.map((u) => `${u.nodeId}: no spec fetched for clause ${u.clauseKey}`),
@@ -355,10 +365,10 @@ export function fillBuyerFields(
     specs: SpecSource,
     values: BuyerFieldValues,
 ): Record<string, ClauseFields> {
-    const missing: { nodeId: string; clauseKey: string; clauseId: string; field: string }[] = [];
-    const refused: { nodeId?: string; clauseKey?: string; field: string }[] = [];
-    const unread: { nodeId: string; clauseKey: string }[] = [];
-    const ambiguous: { nodeId: string; field: string; clauses: { clauseKey: string; clauseId: string }[] }[] = [];
+    const missing: MissingBuyerField[] = [];
+    const refused: RefusedBuyerValue[] = [];
+    const unread: UnreadClauseSpec[] = [];
+    const ambiguous: AmbiguousBuyerField[] = [];
     const shared = values.all ?? {};
     // What some order makes the buyer's: a shared value under any other bare
     // name, or for any other (clause, field), is refused.
@@ -497,6 +507,24 @@ export function fillCatalogueMeasures(
     });
 }
 
+/** Replace the values of each composed clause whose spec the source holds with
+ *  what `valuesOf` gives from the values it holds. A clause with no spec, or
+ *  for which it gives undefined, is left as it was. */
+function foldClauses(
+    clauses: ClauseFields,
+    specs: SpecSource,
+    valuesOf: (held: Record<string, unknown>, spec: ProjectionSpecView, clauseKey: Hex) => Record<string, unknown> | undefined,
+): ClauseFields {
+    let out = clauses;
+    for (const clauseKey of Object.keys(clauses) as Hex[]) {
+        const spec = specs.get(clauseKey);
+        if (!spec) continue;
+        const values = valuesOf(out[clauseKey] ?? {}, spec, clauseKey);
+        if (values !== undefined) out = { ...out, [clauseKey]: values };
+    }
+    return out;
+}
+
 /** Write onto each composed clause whose spec the source holds the numbers
  *  `compute` gives for it, from its spec and the values it holds. A clause
  *  with no spec, or with nothing computed, is left as it was. */
@@ -505,15 +533,10 @@ function writeClauseNumbers(
     specs: SpecSource,
     compute: (spec: ProjectionSpecView, values: Record<string, unknown>) => Record<string, number>,
 ): ClauseFields {
-    let out = clauses;
-    for (const clauseKey of Object.keys(clauses) as Hex[]) {
-        const spec = specs.get(clauseKey);
-        if (!spec) continue;
-        const written = compute(spec, out[clauseKey] ?? {});
-        if (Object.keys(written).length === 0) continue;
-        out = { ...out, [clauseKey]: { ...out[clauseKey], ...written } };
-    }
-    return out;
+    return foldClauses(clauses, specs, (held, spec) => {
+        const written = compute(spec, held);
+        return Object.keys(written).length === 0 ? undefined : { ...held, ...written };
+    });
 }
 
 /** A required catalog measure the order's lines could not supply: the
@@ -567,33 +590,26 @@ export function fillClassClauses(
     lines: ProcessDesignCheckoutLineItem[],
     specs: SpecSource,
 ): ClauseFields {
-    let out = clauses;
-    for (const clauseKey of Object.keys(clauses) as Hex[]) {
-        const spec = specs.get(clauseKey);
-        if (!spec || specCatalogFills(spec).length === 0) continue;
+    return foldClauses(clauses, specs, (held, spec, clauseKey) => {
         const line = lines.find(
             (li) => li.clauseValues?.[clauseKey] && Object.keys(li.clauseValues[clauseKey]).length > 0,
         );
-        if (!line) continue;
-        out = withAuthored(out, clauseKey, line.clauseValues![clauseKey], specCatalogFills(spec));
-    }
-    return out;
+        return withAuthored(held, line?.clauseValues?.[clauseKey], specCatalogFills(spec));
+    });
 }
 
-/** `clauses` with the clause's stored values folded in: only the `declared`
- *  fields that hold a value, under the process design's pins. Unchanged when
- *  none does. */
+/** The values a clause holds with its stored ones folded in: only the
+ *  `declared` fields that hold a value, under the process design's pins.
+ *  Undefined when none does. */
 function withAuthored(
-    clauses: ClauseFields,
-    clauseKey: Hex,
-    stored: Record<string, unknown>,
+    held: Record<string, unknown>,
+    stored: Record<string, unknown> | undefined,
     declared: readonly string[],
-): ClauseFields {
+): Record<string, unknown> | undefined {
     const authored = Object.fromEntries(
-        Object.entries(stored).filter(([k, v]) => declared.includes(k) && isGiven(v) && v !== ""),
+        Object.entries(stored ?? {}).filter(([k, v]) => declared.includes(k) && isGiven(v) && v !== ""),
     );
-    if (Object.keys(authored).length === 0) return clauses;
-    return { ...clauses, [clauseKey]: mergeUnderProcessDesign(clauses[clauseKey], authored) };
+    return Object.keys(authored).length === 0 ? undefined : mergeUnderProcessDesign(held, authored);
 }
 
 /** Merge authored master data UNDER the process design's committed values: a field
@@ -601,11 +617,11 @@ function withAuthored(
  *  WINS; authored values fill the gaps. A process design entry that is empty text or
  *  not given (`isGiven`) does not count as a pin: it cannot shadow authored data. */
 function mergeUnderProcessDesign(
-    processDesign: Record<string, unknown> | undefined,
+    processDesign: Record<string, unknown>,
     authored: Record<string, unknown>,
 ): Record<string, unknown> {
     const pins = Object.fromEntries(
-        Object.entries(processDesign ?? {}).filter(([, v]) => isGiven(v) && v !== ""),
+        Object.entries(processDesign).filter(([, v]) => isGiven(v) && v !== ""),
     );
     return { ...authored, ...pins };
 }
@@ -627,17 +643,8 @@ export function fillProfileClauses(
     specs: SpecSource,
 ): ClauseFields {
     if (!profileValues) return clauses;
-    let out = clauses;
-    for (const clauseKey of Object.keys(clauses) as Hex[]) {
-        const spec = specs.get(clauseKey);
-        if (!spec) continue;
-        const declared = specProfileFills(spec);
-        if (declared.length === 0) continue;
-        const stored = profileValues[clauseKey];
-        if (!stored || Object.keys(stored).length === 0) continue;
-        out = withAuthored(out, clauseKey, stored, declared);
-    }
-    return out;
+    return foldClauses(clauses, specs, (held, spec, clauseKey) =>
+        withAuthored(held, profileValues[clauseKey], specProfileFills(spec)));
 }
 
 // ── Checkout derivations: the open rule registry ───────────────────────────
@@ -903,7 +910,7 @@ export function resolveSubOrderPricing(args: {
     sellerCatalogs: readonly PricingCatalog[];
     tokenDecimals: number;
     specs: SpecSource;
-    /** The buyer's entered units for this node (the "checkout-quantity"
+    /** The buyer's entered units for this node (`CHECKOUT_QUANTITY_SOURCE`
      *  source's input), when the surface collected one. */
     checkoutQuantity?: number;
     /** The item the binding names for this seller in its own catalog; absent
@@ -915,24 +922,21 @@ export function resolveSubOrderPricing(args: {
     );
     const item = catalog?.items.find((i) =>
         i.available !== false && (!isGiven(args.itemId) || i.id === args.itemId)) ?? null;
+    const refused = (issue: NonNullable<SubOrderPricing["issue"]>): SubOrderPricing =>
+        ({ item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue });
     // A named item the catalog that was read no longer offers is a refusal,
     // never the first available item in its place.
-    if (!item && catalog && isGiven(args.itemId)) {
-        return { item: null, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "named-item-not-offered" };
-    }
-    if (!item) {
-        return { item: null, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "no-item" };
-    }
+    if (!item) return refused(catalog && isGiven(args.itemId) ? "named-item-not-offered" : "no-item");
     // The listed price, exactly, in the token's smallest unit: a price
     // outside the amount grammar, or finer than the token's decimals, is a
     // refusal, never coerced or rounded into another price. So is a price of
     // zero: FigaroCore refuses a payment of zero.
-    const listed = listedPriceInSmallestUnit(item.price, args.tokenDecimals);
-    if (listed === null || listed === 0n) {
-        return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unpriceable-price" };
+    const unitPrice = listedPriceInSmallestUnit(item.price, args.tokenDecimals);
+    if (unitPrice === null || unitPrice === 0n) {
+        return refused("unpriceable-price");
     }
     if (item.pricingPolicy !== "rate") {
-        return { item, payment: listed, billedQuantity: 1, unitPrice: listed, resolvedUnits: null };
+        return { item, payment: unitPrice, billedQuantity: 1, unitPrice, resolvedUnits: null };
     }
     const resolver = getRateQuantityResolver(item.rateQuantitySource);
     // The quantity is read from the values the agreement commits: the
@@ -949,10 +953,9 @@ export function resolveSubOrderPricing(args: {
         specs: args.specs,
     }) ?? null;
     if (units === null || !Number.isFinite(units) || units < 0) {
-        return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unresolvable-quantity" };
+        return refused("unresolvable-quantity");
     }
     const billedQuantity = Math.max(1, Math.ceil(units));
-    const unitPrice = listed;
     return {
         item,
         payment: unitPrice * BigInt(billedQuantity),
@@ -1106,22 +1109,24 @@ function resolveBookingWindowHours(ctx: RateQuantityContext): number | null {
     return (endMs - startMs) / 3_600_000; // ms → hours (fractional; billing rounds per started hour)
 }
 
+/** The source whose quantity the buyer enters at checkout. A surface names it
+ *  to offer the buyer the input. */
+export const CHECKOUT_QUANTITY_SOURCE = "checkout-quantity";
 
-const REGISTRY = new Map<string, RateQuantityResolver>([
-    ["checkout-quantity", resolveCheckoutQuantity],
-    ["order-geodistance", resolveOrderGeodistance],
-    ["booking-window", resolveBookingWindowHours],
-]);
+/** The sources the SDK ships, each with its resolver and its label. */
+const SHIPPED_SOURCES: readonly { source: string; resolve: RateQuantityResolver; label: string }[] = [
+    { source: CHECKOUT_QUANTITY_SOURCE, resolve: resolveCheckoutQuantity, label: "Entered at checkout" },
+    { source: "order-geodistance", resolve: resolveOrderGeodistance, label: "Distance between the order's committed endpoints (km)" },
+    { source: "booking-window", resolve: resolveBookingWindowHours, label: "Hours from the order's committed schedule window" },
+];
+
+const REGISTRY = new Map(SHIPPED_SOURCES.map(({ source, resolve }) => [source, resolve]));
 
 /** Human labels for registered sources — REGISTRY DATA like a clause spec's
  *  title, not frontend copy: an authoring surface enumerating the sources
  *  (the wizard's rate-source picker) renders these, falling back to the
  *  source id for an unlabeled tenant. */
-const LABELS = new Map<string, string>([
-    ["checkout-quantity", "Entered at checkout"],
-    ["order-geodistance", "Distance between the order's committed endpoints (km)"],
-    ["booking-window", "Hours from the order's committed schedule window"],
-]);
+const LABELS = new Map(SHIPPED_SOURCES.map(({ source, label }) => [source, label]));
 
 /** Register a resolver for a declared quantity source. Last write wins —
  *  the registry's extension point: a routed-distance composition registers

@@ -7,6 +7,7 @@
  * commits; the view memoizes the calls.
  */
 import {
+    CHECKOUT_QUANTITY_SOURCE,
     fillProfileClauses,
     listedPriceInSmallestUnit,
     mechanicallyFilledFieldNames,
@@ -98,7 +99,7 @@ function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
             return unpriceablePriceRefusal(name, pricing.item?.name ?? "", pricing.item?.price ?? "");
         case "unresolvable-quantity":
             // The buyer enters this quantity: the input is beside the row.
-            return pricing.item?.rateQuantitySource === "checkout-quantity"
+            return pricing.item?.rateQuantitySource === CHECKOUT_QUANTITY_SOURCE
                 ? `Enter the number of ${unit}s ${name} bills for this order.`
                 : `Priced by rate (${unit}), but this order carries no value its quantity source can read.`;
     }

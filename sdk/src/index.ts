@@ -507,6 +507,7 @@ export {
     missingCatalogueMeasures,
     planSubOrderSellers,
     registerRateQuantitySource,
+    CHECKOUT_QUANTITY_SOURCE,
     resolveSubOrderPricing,
     listedPriceInSmallestUnit,
 } from "./checkoutPlan.js";
