@@ -5,14 +5,14 @@
  * ERC-7715 methods this site calls (https://eips.ethereum.org/EIPS/eip-7715).
  */
 import { vi } from "vitest";
-import { DELEGATION_FRAMEWORK, type WalletRpc } from "@figaro-protocol/sdk";
+import { DELEGATION_FRAMEWORK, ETH_ALLOWANCE_PERMISSION, founderOf, type WalletRpc } from "@figaro-protocol/sdk";
 import { CHAIN_ID } from "./parties";
 
 export const OPERATOR = "0x00000000000000000000000000000000000000e1";
 export const DELEGATION_MANAGER = DELEGATION_FRAMEWORK.delegationManager;
 export const QUOTE_DAO = "0x00000000000000000000000000000000000da001";
-/** The founder `deployments/31337.expected.json` states. */
-export const QUOTE_FOUNDER = "0x00000000000000000000000000000000000f0de5";
+/** The local chain's founder, as this release states it. */
+export const QUOTE_FOUNDER = founderOf(CHAIN_ID);
 /** The registrant of the order's process design, the fee's third recipient. */
 export const QUOTE_DESIGNER = "0x00000000000000000000000000000000000de501";
 /** The delegation the wallet grants. */
@@ -71,7 +71,7 @@ export function payingWallet(options: { grants?: boolean } = {}) {
             calls.push(call);
             if (options.grants === false) throw new Error("the method does not exist");
             if (call.method === "wallet_getSupportedExecutionPermissions") {
-                return { "native-token-allowance": { chainIds: ["0x7a69"], ruleTypes: ["expiry"] } };
+                return { [ETH_ALLOWANCE_PERMISSION]: { chainIds: ["0x7a69"], ruleTypes: ["expiry"] } };
             }
             if (call.method === "wallet_requestExecutionPermissions") {
                 const [request] = call.params as [Record<string, unknown>];

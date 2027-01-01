@@ -253,16 +253,18 @@ export {
     BATCH_LANDING_ABI,
     DELEGATIONS_PARAMETERS,
     DELEGATION_FRAMEWORK,
+    DELEGATION_ROOT_AUTHORITY,
     ETH_ALLOWANCE_PERMISSION,
     EXECUTIONS_PARAMETERS,
     batchOrderCost,
     batchOrderFeesPaidIn,
+    delegationTypedData,
     grantsOrderAllowance,
     orderAllowanceRequest,
     requestOrderAllowance,
     signOrderAllowance,
 } from "./orderPayment.js";
-export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
+export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, UnsignedDelegation, WalletRpc } from "./orderPayment.js";
 export type { OrderFeeRole, OrderFeePaid, OrderFeeBundleCalls, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // A failed read: the contract's refusal, by kind, or the read's own failure.

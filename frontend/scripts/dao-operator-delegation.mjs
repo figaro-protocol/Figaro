@@ -24,8 +24,8 @@
  *
  * Canonical addresses (v1.3.0, CREATE2 — the SAME on Sepolia and mainnet, so
  * the testnet install rehearses mainnet literally), overridable by env:
- *   DELEGATOR_IMPL     0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B
- *   DELEGATION_MANAGER 0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3
+ *   DELEGATOR_IMPL     the SDK's DELEGATION_FRAMEWORK.accountCode
+ *   DELEGATION_MANAGER the SDK's DELEGATION_FRAMEWORK.delegationManager
  *   ALLOWED_TARGETS_ENFORCER 0x7F20f61b1f09b08D970938F6fa563634d65c4EeB
  *
  * Env:
@@ -45,6 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { DELEGATION_FRAMEWORK, DELEGATION_ROOT_AUTHORITY, delegationTypedData } from '@figaro-protocol/sdk';
 import { mined } from '../../scripts/mined.mjs';
 import { same } from '../../scripts/same-hex.mjs';
 import { resolveChain } from './populate-clauses.mjs';
@@ -52,12 +53,9 @@ import { resolveChain } from './populate-clauses.mjs';
 const RPC_URL = process.env.RPC_URL;
 if (!RPC_URL) throw new Error('RPC_URL is required');
 
-const DELEGATOR_IMPL = process.env.DELEGATOR_IMPL ?? '0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B';
-const DELEGATION_MANAGER = process.env.DELEGATION_MANAGER ?? '0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3';
+const DELEGATOR_IMPL = process.env.DELEGATOR_IMPL ?? DELEGATION_FRAMEWORK.accountCode;
+const DELEGATION_MANAGER = process.env.DELEGATION_MANAGER ?? DELEGATION_FRAMEWORK.delegationManager;
 const ALLOWED_TARGETS_ENFORCER = process.env.ALLOWED_TARGETS_ENFORCER ?? '0x7F20f61b1f09b08D970938F6fa563634d65c4EeB';
-/** DelegationManager.ROOT_AUTHORITY — the delegation is granted by the root
- *  authority (the operator itself), not re-delegated. */
-const ROOT_AUTHORITY = '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff';
 
 async function main() {
     const cmd = process.argv[2];
@@ -104,22 +102,11 @@ async function main() {
         ? [{ enforcer: ALLOWED_TARGETS_ENFORCER, terms: concat(targets) }]
         : [];
     const delegation = {
-        delegate, delegator: operator.address, authority: ROOT_AUTHORITY,
+        // Granted by the operator itself, not re-delegated.
+        delegate, delegator: operator.address, authority: DELEGATION_ROOT_AUTHORITY,
         caveats, salt: BigInt(process.env.SALT ?? 0),
     };
-    const signature = await operator.signTypedData({
-        domain: { name: 'DelegationManager', version: '1', chainId: chain.id, verifyingContract: DELEGATION_MANAGER },
-        types: {
-            Delegation: [
-                { name: 'delegate', type: 'address' }, { name: 'delegator', type: 'address' },
-                { name: 'authority', type: 'bytes32' }, { name: 'caveats', type: 'Caveat[]' },
-                { name: 'salt', type: 'uint256' },
-            ],
-            Caveat: [{ name: 'enforcer', type: 'address' }, { name: 'terms', type: 'bytes' }],
-        },
-        primaryType: 'Delegation',
-        message: delegation,
-    });
+    const signature = await operator.signTypedData(delegationTypedData(delegation, chain.id, DELEGATION_MANAGER));
     const out = process.env.DELEGATION_OUT
         ?? path.resolve(import.meta.dirname, `../../deployments/dao-operator-delegation.${chain.id}.json`);
     // `args` ride each caveat at REDEMPTION time (excluded from the signed
