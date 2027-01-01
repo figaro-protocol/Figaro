@@ -214,7 +214,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // when it is next drained.
     let (valid, unfunded, unread) = submitter::filter_funded_commits(funding.as_ref(), valid).await;
     for (p, reason, _) in &unfunded {
-        drop_at_formation(failures, p, reason, "commit").await;
+        api::record_drop(failures, p, reason, "batch formation").await;
     }
     let unread: Vec<PendingOp> = unread
         .into_iter()
@@ -227,9 +227,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // the verifier will ask, reverts the whole batch on chain, a resolve
     // and an attestation alike: dropped here, alone.
     let (valid, unvalidated) = submitter::filter_wallet_code_ops(funding.as_ref(), valid).await;
-    for (p, reason) in &unvalidated {
-        drop_at_formation(failures, p, reason, "wallet-code operation").await;
-    }
+    api::record_dropped(failures, &unvalidated, "batch formation").await;
     // Every order pays its fee and its share of the gas in the transaction
     // that lands it: a commit whose payment fails would revert the whole
     // batch, or be carried unpaid. Judged before anything is proved, as its
@@ -239,7 +237,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     let mut valid = paid.kept;
     let unpaid = paid.unpaid;
     for (p, reason, _) in &unpaid {
-        drop_at_formation(failures, p, reason, "unpaid commit").await;
+        api::record_drop(failures, p, reason, "batch formation").await;
     }
     let mut unread = unread;
     unread.extend(paid.unread.into_iter().map(|(p, reason)| {
@@ -354,9 +352,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         valid,
         max_orders,
     );
-    for (p, reason) in &outgrown {
-        drop_at_formation(failures, p, reason, "commit").await;
-    }
+    api::record_dropped(failures, &outgrown, "batch formation").await;
     if !outgrown.is_empty() {
         valid = refilter_without_dropped(
             relay,
@@ -668,13 +664,6 @@ async fn requeue_or_dead_letter(mempool: &Mempool, failures: &FailureLog, ops: V
 async fn dead_letter(failures: &FailureLog, op: &PendingOp, why: String, note: &str) {
     error!(id = op.id, %why, "{note}");
     failures.record(&[op.id], why).await;
-}
-
-/// Drop `op`, a `what`, at batch formation, and keep the reason on `/status`
-/// as the check gave it.
-async fn drop_at_formation(failures: &FailureLog, op: &PendingOp, reason: &str, what: &str) {
-    warn!(id = op.id, %reason, "Dropped {what} at batch formation");
-    failures.record(&[op.id], reason.to_string()).await;
 }
 
 /// Filter `valid` again once an operation was taken out of it for good, and

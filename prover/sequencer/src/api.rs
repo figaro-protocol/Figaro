@@ -260,19 +260,30 @@ pub fn without_urls(text: &str) -> String {
     out
 }
 
-/// Record every operation dropped at `stage` (batch formation, say), each
-/// with its reason, so a drop counts on `/status` whatever its path. Returns
-/// how many were recorded.
+/// Record `op`, dropped at `stage` (batch formation, say): `/status` serves
+/// its reason as `dropped at <stage>: <reason>`.
+pub(crate) async fn record_drop(
+    failures: &FailureLog,
+    op: &crate::mempool::PendingOp,
+    reason: &str,
+    stage: &str,
+) {
+    tracing::warn!(id = op.id, %reason, "Dropped at {stage}");
+    failures
+        .record(&[op.id], format!("dropped at {stage}: {reason}"))
+        .await;
+}
+
+/// Record every operation dropped at `stage`, each with its reason
+/// ([`record_drop`]), so a drop counts on `/status` whatever its path.
+/// Returns how many were recorded.
 pub async fn record_dropped(
     failures: &FailureLog,
     dropped: &[(crate::mempool::PendingOp, String)],
     stage: &str,
 ) -> u64 {
     for (op, reason) in dropped {
-        tracing::warn!(id = op.id, %reason, "Dropped at {stage}");
-        failures
-            .record(&[op.id], format!("dropped at {stage}: {reason}"))
-            .await;
+        record_drop(failures, op, reason, stage).await;
     }
     dropped.len() as u64
 }
