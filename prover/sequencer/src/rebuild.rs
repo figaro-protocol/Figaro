@@ -160,6 +160,7 @@ fn unsettled(batch_id: u64, tx: B256) -> String {
 mod tests {
     use super::*;
     use crate::rpc_double::{call_of, chain_id_answer, hex_value, serve, unserved, RpcDouble};
+    use crate::test_support::KEYED_UNREACHABLE_RPC;
     use alloy::primitives::LogData;
     use alloy::sol_types::SolCall;
     use figaro_kernel::kernel::apply_batch_with_state;
@@ -599,7 +600,7 @@ mod tests {
     // A chain that cannot be read is an error whose text carries no URL.
     #[tokio::test]
     async fn a_failed_read_carries_no_url() {
-        let err = rebuild_from_chain("http://127.0.0.1:1/v2/SECRETKEY", CORE, 0, CHAIN_ID)
+        let err = rebuild_from_chain(KEYED_UNREACHABLE_RPC, CORE, 0, CHAIN_ID)
             .await
             .err()
             .expect("refused");

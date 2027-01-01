@@ -754,7 +754,8 @@ mod tests {
         BASE_FEE,
     };
     use crate::test_support::{
-        commitment_of, ids_of, signed_canonical_commit, test_gate, MULTICALL3, UNREACHABLE_RPC,
+        commitment_of, ids_of, paid_by, signed_canonical_commit, test_gate, MULTICALL3,
+        UNREACHABLE_RPC,
     };
     use alloy_primitives::keccak256;
     use figaro_kernel::kernel::format_leaf;
@@ -773,13 +774,6 @@ mod tests {
             payment,
             ..crate::test_support::pending(id, op)
         }
-    }
-
-    fn paid_by(delegation: Bytes) -> Option<OrderPayment> {
-        Some(OrderPayment {
-            provenance: None,
-            delegation: Some(delegation),
-        })
     }
 
     /// A one-leaf agreement that names `design`: its root is the leaf.
@@ -926,7 +920,7 @@ mod tests {
         let at_limit = payer_of(
             &gate,
             c,
-            paid_by(vec![0; MAX_DELEGATION_BYTES].into()).as_ref(),
+            paid_by(Bytes::from(vec![0; MAX_DELEGATION_BYTES])).as_ref(),
         )
         .unwrap_err();
         assert!(!at_limit.contains("takes at most"), "{at_limit}");

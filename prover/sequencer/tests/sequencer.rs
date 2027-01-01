@@ -6,6 +6,7 @@
 //! witness-based ops the guest program executes — so mempool acceptance
 //! is tested against exactly the shapes the proof enforces.
 
+use alloy::sol_types::SolCall;
 use alloy_primitives::{keccak256, Address, B256};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -18,7 +19,7 @@ use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{
     build_canonical_batch_input, canonical_commit, canonical_commitment, signed_commit_of,
-    wallet_code_attestation_of,
+    wallet_code_attestation_of, wallet_code_resolve_of,
 };
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
 use figaro_sequencer::assembler;
@@ -26,7 +27,7 @@ use figaro_sequencer::gas::{self, SettleItems};
 use figaro_sequencer::mempool::{Mempool, PendingOp, Refiltered, SubmitError};
 use figaro_sequencer::prover::{vkey_cache_name, GROTH16_PROOF_BYTES, VKEY_CACHE_DIR};
 use figaro_sequencer::state::{held_state_for, Held, NextState, StateMirror, StateStore};
-use figaro_sequencer::submitter::settle_calldata;
+use figaro_sequencer::submitter::{settle_calldata, IFigaroBatchVerifier};
 use figaro_test_support::{
     domain, empty_snapshot, ether, make_signing_key, sign_resolve, signed_attestation,
     signed_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2_KEY,
@@ -40,8 +41,10 @@ mod rpc_double;
 #[allow(dead_code)]
 mod support;
 use support::{
-    answer, extending, get, ids_of, json_post, logged, pending, resolve_of, submit, submit_request,
-    test_app_state, test_funding_gate, test_gate, two_order_process, TEST_VKEY, UNREACHABLE_RPC,
+    answer, commitment_of, dropped_ids, extending, get, ids_of, json_post, logged,
+    never_applying_resolve, on_process, pending, resolve_of, submit, submit_request,
+    test_app_state, test_funding_gate, test_gate, two_order_process, KEYED_UNREACHABLE_RPC,
+    TEST_VKEY, UNREACHABLE_RPC,
 };
 
 fn mempool() -> Mempool {
@@ -316,6 +319,27 @@ fn pend(ops: Vec<KernelOp>) -> Vec<PendingOp> {
         .collect()
 }
 
+/// `ops` assembled into a batch on `prev` at time 1000 and applied: the public
+/// values, the net positions, the events and the state after it.
+fn apply_on(
+    prev: KernelStateSnapshot,
+    ops: Vec<KernelOp>,
+) -> (PublicValues, Vec<NetPosition>, BatchEvents, KernelState) {
+    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
+    apply_batch_with_state(&batch).expect("the batch applies")
+}
+
+/// The batch loop's own steps on what was drained: `pending` filtered on
+/// `prev`, which drops nothing, then [`apply_on`].
+fn form_and_apply(
+    prev: KernelStateSnapshot,
+    pending: Vec<PendingOp>,
+) -> (PublicValues, Vec<NetPosition>, BatchEvents, KernelState) {
+    let (valid, poison) = assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &prev, pending);
+    assert!(poison.is_empty(), "{poison:?}");
+    apply_on(prev, valid.into_iter().map(|p| p.op).collect())
+}
+
 /// The batch filter on a chain where nothing has landed, at time 1000: what
 /// it keeps, and what it drops with the reason.
 fn filter_at_genesis(pending: Vec<PendingOp>) -> (Vec<PendingOp>, Vec<(PendingOp, String)>) {
@@ -453,8 +477,7 @@ fn filter_dead_letters_a_resolve_that_omits_an_order() {
 
     // And the resolved batch pays both orders: 2×cumulative + payment each.
     let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, empty_snapshot());
-    let (_, positions, _, _) = apply_batch_with_state(&batch).unwrap();
+    let (_, positions, _, _) = apply_on(empty_snapshot(), ops);
     let seller = positions
         .iter()
         .find(|p| p.user == root.seller)
@@ -505,15 +528,19 @@ async fn filter_dead_letters_a_resolve_of_an_already_resolved_process() {
 
 const PAGE: &str = "http://localhost:3100";
 
-fn preflight(uri: &str, origin: &str) -> Request<Body> {
-    Request::builder()
+/// The preflight a browser sends before a page on `origin` requests `uri` by
+/// `method`: a POST's body is JSON, so it asks for `content-type` too.
+fn preflight(uri: &str, origin: &str, method: &str) -> Request<Body> {
+    let request = Request::builder()
         .method("OPTIONS")
         .uri(uri)
         .header("origin", origin)
-        .header("access-control-request-method", "POST")
-        .header("access-control-request-headers", "content-type")
-        .body(Body::empty())
-        .unwrap()
+        .header("access-control-request-method", method);
+    let request = match method {
+        "POST" => request.header("access-control-request-headers", "content-type"),
+        _ => request,
+    };
+    request.body(Body::empty()).unwrap()
 }
 
 fn app_allowing(origins: &[&str]) -> axum::Router {
@@ -526,7 +553,11 @@ fn app_allowing(origins: &[&str]) -> axum::Router {
 async fn with_no_origin_listed_a_submission_preflight_gets_no_cross_origin_answer() {
     let app = app_allowing(&[]);
     for uri in ["/submit"] {
-        let response = app.clone().oneshot(preflight(uri, PAGE)).await.unwrap();
+        let response = app
+            .clone()
+            .oneshot(preflight(uri, PAGE, "POST"))
+            .await
+            .unwrap();
         assert!(
             response
                 .headers()
@@ -546,7 +577,11 @@ async fn with_no_origin_listed_a_submission_preflight_gets_no_cross_origin_answe
 async fn a_listed_origin_gets_the_submission_preflight_and_its_own_origin_back() {
     let app = app_allowing(&[PAGE]);
     for uri in ["/submit"] {
-        let response = app.clone().oneshot(preflight(uri, PAGE)).await.unwrap();
+        let response = app
+            .clone()
+            .oneshot(preflight(uri, PAGE, "POST"))
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{uri}");
         assert_eq!(
             response.headers()["access-control-allow-origin"],
@@ -589,7 +624,7 @@ async fn a_listed_origin_gets_the_submission_preflight_and_its_own_origin_back()
 async fn an_unlisted_origin_gets_no_cross_origin_answer() {
     let app = app_allowing(&[PAGE]);
     let response = app
-        .oneshot(preflight("/submit", "http://elsewhere.test"))
+        .oneshot(preflight("/submit", "http://elsewhere.test", "POST"))
         .await
         .unwrap();
     assert!(response
@@ -933,14 +968,7 @@ async fn pipeline_mempool_to_kernel() {
     }
     let pending = mp.drain().await;
     let mirror = StateMirror::genesis();
-    let prev = mirror.snapshot().await;
-
-    let (valid, poison) = assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &prev, pending);
-    assert!(poison.is_empty());
-
-    let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
-    let (pv, positions, events, post) = apply_batch_with_state(&batch).unwrap();
+    let (pv, positions, events, post) = form_and_apply(mirror.snapshot().await, pending);
 
     assert_ne!(pv.prev_state_root, pv.new_state_root);
     assert_eq!(events.attestations.len(), 2);
@@ -1035,17 +1063,19 @@ async fn pipeline_two_sequential_batches_chain_roots() {
 // ── Public-endpoint bounds: idempotency, caps, body limit ─────────
 
 #[tokio::test]
-async fn mempool_duplicate_commit_is_idempotent() {
-    // Same commitment re-submitted → the ORIGINAL acknowledgment, and the
+async fn mempool_duplicate_commit_or_resolve_is_idempotent() {
+    // The same operation re-submitted → the ORIGINAL acknowledgment, and the
     // queue holds one copy.
-    let mp = mempool();
     let ops = canonical_ops();
-    let first = mp.submit(ops[0].clone()).await.unwrap();
-    assert!(!first.duplicate);
-    let second = mp.submit(ops[0].clone()).await.unwrap();
-    assert_eq!(second.id, first.id, "same acknowledgment");
-    assert!(second.duplicate);
-    assert_eq!(mp.len().await, 1, "no duplicate enqueued");
+    for (op, what) in [(&ops[0], "commit"), (&ops[3], "resolve")] {
+        let mp = mempool();
+        let first = mp.submit(op.clone()).await.unwrap();
+        assert!(!first.duplicate, "{what}");
+        let second = mp.submit(op.clone()).await.unwrap();
+        assert_eq!(second.id, first.id, "{what}: same acknowledgment");
+        assert!(second.duplicate, "{what}");
+        assert_eq!(mp.len().await, 1, "{what}: no duplicate enqueued");
+    }
 }
 
 #[tokio::test]
@@ -1176,19 +1206,7 @@ async fn pipeline_http_submission_flows_into_formed_batch() {
     // The batch loop's exact pipeline: drain → filter → assemble → apply.
     let pending = state.mempool.drain().await;
     assert_eq!(pending.len(), 1);
-    let prev = state.state_mirror.snapshot().await;
-    let (valid, poison) = assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &prev, pending);
-    assert!(poison.is_empty(), "{poison:?}");
-
-    let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
-    assert_eq!(
-        batch.operations.len(),
-        1,
-        "the submitted commit rides the batch"
-    );
-
-    let (pv, _, _, post) = apply_batch_with_state(&batch).unwrap();
+    let (pv, _, _, post) = form_and_apply(state.state_mirror.snapshot().await, pending);
     assert_ne!(pv.prev_state_root, pv.new_state_root);
     let snap = post.to_snapshot();
     assert_eq!(
@@ -1288,12 +1306,7 @@ async fn the_door_admits_a_commit_carrying_only_the_named_fields() {
         "what was queued is the commit as signed"
     );
 
-    let prev = state.state_mirror.snapshot().await;
-    let (valid, poison) = assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &prev, pending);
-    assert!(poison.is_empty(), "{poison:?}");
-    let ops: Vec<_> = valid.iter().map(|p| p.op.clone()).collect();
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, prev);
-    let (_, positions, _, _) = apply_batch_with_state(&batch).unwrap();
+    let (_, positions, _, _) = form_and_apply(state.state_mirror.snapshot().await, pending);
 
     let position = |user: Address| {
         positions
@@ -1367,12 +1380,12 @@ async fn mempool_resolve_signed_by_a_stranger_does_not_take_the_buyers_slot() {
         .await
         .unwrap();
     let real = mp
-        .submit(KernelOp::Resolve {
+        .submit(resolve_of(
             process_id,
             running_total,
             commitments,
             buyer_sig,
-        })
+        ))
         .await
         .unwrap();
     assert!(!real.duplicate, "the buyer's resolve is its own submission");
@@ -1397,36 +1410,25 @@ async fn mempool_resolve_with_another_order_list_does_not_take_the_slot() {
     let (process_id, running_total, commitments, buyer_sig) = canonical_resolve();
     let mp = mempool();
     let squat = mp
-        .submit(KernelOp::Resolve {
+        .submit(resolve_of(
             process_id,
             running_total,
-            commitments: vec![],
-            buyer_sig: buyer_sig.clone(),
-        })
+            vec![],
+            buyer_sig.clone(),
+        ))
         .await
         .unwrap();
     let real = mp
-        .submit(KernelOp::Resolve {
+        .submit(resolve_of(
             process_id,
             running_total,
             commitments,
             buyer_sig,
-        })
+        ))
         .await
         .unwrap();
     assert!(!real.duplicate);
     assert_ne!(real.id, squat.id);
-}
-
-#[tokio::test]
-async fn mempool_duplicate_resolve_is_idempotent() {
-    let mp = mempool();
-    let resolve = canonical_ops()[3].clone();
-    let first = mp.submit(resolve.clone()).await.unwrap();
-    let second = mp.submit(resolve).await.unwrap();
-    assert_eq!(second.id, first.id);
-    assert!(second.duplicate);
-    assert_eq!(mp.len().await, 1);
 }
 
 // ── The state on disk: the verifier's root has a preimage on this host ──
@@ -1438,8 +1440,7 @@ fn temp_state(tag: &str) -> std::path::PathBuf {
 /// The canonical batch applied to genesis: the state it produces, held the
 /// way the batch loop holds it before sending.
 fn canonical_next() -> NextState {
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, canonical_ops(), empty_snapshot());
-    let (pv, _, _, post) = apply_batch_with_state(&batch).expect("the canonical batch applies");
+    let (pv, _, _, post) = apply_on(empty_snapshot(), canonical_ops());
     NextState {
         root: pv.new_state_root,
         state: post.to_snapshot(),
@@ -1831,9 +1832,7 @@ fn bonds_whose_sum_passes_u256_are_not_funded_and_the_honest_commit_stays() {
     use figaro_sequencer::submitter::allocate_funding;
     use std::collections::HashMap;
     let honest = canonical_ops()[0].clone();
-    let KernelOp::Commit { commitment: h, .. } = &honest else {
-        unreachable!()
-    };
+    let h = commitment_of(&honest);
     let max = alloy_primitives::U256::MAX;
     let rich = (
         alloy_primitives::U256::from(10u64).pow(alloy_primitives::U256::from(30u64)),
@@ -2053,7 +2052,8 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
     // resolve closes it, and a commit after the resolve starts it over.
     // The commits are sub-orders, under the root order's derived process.
     let c = &canonical_commitment();
-    let process = derive_commitment_ids(&domain(), c).1;
+    let sub = on_process(c);
+    let process = sub.process_id;
     let mut prev = empty_snapshot();
     prev.processes.push((
         process,
@@ -2064,12 +2064,8 @@ fn a_commit_that_would_grow_a_process_past_one_settle_is_dropped_at_formation() 
             active_order_count: 2,
         },
     ));
-    let sub = Commitment {
-        process_id: process,
-        ..c.clone()
-    };
     let commit = |salt: u64| commit_from(&sub, salt, 1);
-    let resolve = pending(99, support::never_applying_resolve(process));
+    let resolve = pending(99, never_applying_resolve(process));
     let ops = vec![commit(1), commit(2), commit(3), resolve, commit(4)];
     let (kept, dropped) =
         assembler::filter_commits_within_resolve_capacity(CHAIN_ID, CORE, &prev, ops, 4);
@@ -2509,9 +2505,7 @@ async fn a_permanent_kernel_refusal_is_dead_lettered_at_once_and_a_missing_depen
 }
 
 fn landed_after(ops: Vec<KernelOp>) -> KernelStateSnapshot {
-    let batch = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, empty_snapshot());
-    let (_, _, _, post) = apply_batch_with_state(&batch).unwrap();
-    post.to_snapshot()
+    apply_on(empty_snapshot(), ops).3.to_snapshot()
 }
 
 fn split_alone(
@@ -2652,16 +2646,14 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
 #[test]
 fn what_was_built_on_a_permanently_refused_operation_is_dead_lettered_at_once() {
     let (_, _, root, sub, _, _) = two_order_process();
-    let domain = domain();
     // A root whose deadline the chain has passed, and a sub-order of its
     // process whose own deadline has not.
     let expired_root = Commitment {
         commit_deadline: alloy_primitives::U256::from(1200u64),
         ..root.clone()
     };
-    let (_, expired_process) = derive_commitment_ids(&domain, &expired_root);
     let behind = Commitment {
-        process_id: expired_process,
+        process_id: on_process(&expired_root).process_id,
         commit_deadline: alloy_primitives::U256::from(5000u64),
         ..sub.clone()
     };
@@ -2773,10 +2765,7 @@ async fn a_dependent_deferred_with_its_parent_is_dead_lettered_with_it() {
     let expired = mp
         .defer(vec![parent[0].clone(), attest.clone()], t0 + WINDOW)
         .await;
-    assert_eq!(
-        expired.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
-        vec![commit.id, attest.id]
-    );
+    assert_eq!(dropped_ids(&expired), vec![commit.id, attest.id]);
     assert_eq!(
         mp.len().await,
         0,
@@ -2795,10 +2784,7 @@ async fn a_dependent_deferred_with_its_parent_is_dead_lettered_with_it() {
         .await
         .is_empty());
     let expired = mp.expire_deferred(t0 + WINDOW).await;
-    assert_eq!(
-        expired.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
-        vec![commit.id, attest.id]
-    );
+    assert_eq!(dropped_ids(&expired), vec![commit.id, attest.id]);
     assert_eq!(mp.len().await, 0);
 }
 
@@ -2838,11 +2824,12 @@ async fn mempool_refuses_a_resolve_listing_an_order_twice() {
 // without it no page can have its visitors' browsers submit for it, each
 // from an address of its own past the per-address limit.
 
+/// The origin of a page that only reads the relay.
+const READER: &str = "https://reader.example";
+
 fn with_origin(req: Request<Body>) -> Request<Body> {
     let (mut parts, body) = req.into_parts();
-    parts
-        .headers
-        .insert("origin", "https://reader.example".parse().unwrap());
+    parts.headers.insert("origin", READER.parse().unwrap());
     Request::from_parts(parts, body)
 }
 
@@ -2863,15 +2850,7 @@ async fn the_read_routes_answer_a_cross_origin_page_and_the_submit_routes_do_not
         );
         // The preflight a page's GET may send.
         let app = api::router(test_app_state(), ApiConfig::default());
-        let preflight = with_origin(
-            Request::builder()
-                .method("OPTIONS")
-                .uri(uri)
-                .header("access-control-request-method", "GET")
-                .body(Body::empty())
-                .unwrap(),
-        );
-        let response = app.oneshot(preflight).await.unwrap();
+        let response = app.oneshot(preflight(uri, READER, "GET")).await.unwrap();
         assert!(
             response.status().is_success(),
             "OPTIONS {uri}: {}",
@@ -2904,18 +2883,8 @@ async fn the_read_routes_answer_a_cross_origin_page_and_the_submit_routes_do_not
     );
     for uri in ["/submit"] {
         let app = api::router(test_app_state(), ApiConfig::default());
-        let preflight = from_ip(
-            with_origin(
-                Request::builder()
-                    .method("OPTIONS")
-                    .uri(uri)
-                    .header("access-control-request-method", "POST")
-                    .body(Body::empty())
-                    .unwrap(),
-            ),
-            [10, 0, 0, 9],
-        );
-        let response = app.oneshot(preflight).await.unwrap();
+        let asked = from_ip(preflight(uri, READER, "POST"), [10, 0, 0, 9]);
+        let response = app.oneshot(asked).await.unwrap();
         assert!(
             response
                 .headers()
@@ -2951,14 +2920,8 @@ async fn an_unmounted_path_carries_no_cross_origin_header_and_its_preflight_fail
                 "GET {uri} ({origins:?}) answers no origin"
             );
             for method in ["GET", "POST"] {
-                let preflight = Request::builder()
-                    .method("OPTIONS")
-                    .uri(uri)
-                    .header("origin", PAGE)
-                    .header("access-control-request-method", method)
-                    .body(Body::empty())
-                    .unwrap();
-                let response = app.clone().oneshot(preflight).await.unwrap();
+                let asked = preflight(uri, PAGE, method);
+                let response = app.clone().oneshot(asked).await.unwrap();
                 assert!(
                     !response.status().is_success(),
                     "OPTIONS {uri} for {method} ({origins:?}): {}",
@@ -3111,7 +3074,7 @@ async fn the_in_flight_cap_is_one_count_across_every_route() {
 async fn a_recorded_failure_carries_no_url() {
     use alloy::transports::http::reqwest;
     let e = reqwest::Client::new()
-        .get("http://127.0.0.1:1/v3/SECRETKEY")
+        .get(KEYED_UNREACHABLE_RPC)
         .send()
         .await
         .expect_err("nothing listens on port 1");
@@ -3148,10 +3111,18 @@ async fn a_recorded_failure_carries_no_url() {
     }
 }
 
-/// A resolve of `process_id` listing nothing, signed by no one: it never
-/// applies, and anyone may submit one free.
-fn never_applying_resolve(process_id: B256, n: u8) -> PendingOp {
-    pending(200 + n as u64, support::never_applying_resolve(process_id))
+/// A mempool where a resolve of the canonical process that never applies, with
+/// the id 201, was deferred at `t0`, and deferred again one second later
+/// together with `honest`.
+async fn deferred_with_a_never_applying(honest: &PendingOp, t0: std::time::Instant) -> Mempool {
+    let mp = mempool().with_defer_window(WINDOW);
+    let (_, process_id) = canonical_ids();
+    let f = pending(201, never_applying_resolve(process_id));
+    assert!(mp.defer(vec![f], t0).await.is_empty());
+    let mut both = mp.drain_up_to(10).await;
+    both.push(honest.clone());
+    assert!(mp.defer(both, t0 + secs(1)).await.is_empty());
+    mp
 }
 
 #[tokio::test]
@@ -3159,49 +3130,21 @@ async fn an_operation_that_never_applies_does_not_cut_an_honest_window_short() {
     // The model's adversary trace: f, naming P, deferred one tick before
     // the honest a on P; drained and deferred again together, they share a
     // group. At f's window a stays, until its own window ends.
-    let (_, process_id) = canonical_ids();
     let honest = pend(canonical_ops())[2].clone();
     let t0 = std::time::Instant::now();
 
-    let mp = mempool().with_defer_window(WINDOW);
-    assert!(mp
-        .defer(vec![never_applying_resolve(process_id, 1)], t0)
-        .await
-        .is_empty());
-    let f = mp.drain_up_to(10).await;
-    assert!(mp
-        .defer(vec![f[0].clone(), honest.clone()], t0 + secs(1))
-        .await
-        .is_empty());
+    let mp = deferred_with_a_never_applying(&honest, t0).await;
     let expired = mp.expire_deferred(t0 + WINDOW).await;
-    assert_eq!(
-        expired.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
-        vec![201]
-    );
+    assert_eq!(dropped_ids(&expired), vec![201]);
     assert_eq!(mp.len().await, 1, "the honest operation keeps its window");
     let expired = mp.expire_deferred(t0 + secs(1) + WINDOW).await;
-    assert_eq!(
-        expired.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
-        vec![honest.id]
-    );
+    assert_eq!(dropped_ids(&expired), vec![honest.id]);
 
     // At deferral: f's window ends as the two are deferred again together.
-    let mp = mempool().with_defer_window(WINDOW);
-    assert!(mp
-        .defer(vec![never_applying_resolve(process_id, 1)], t0)
-        .await
-        .is_empty());
-    let f = mp.drain_up_to(10).await;
-    assert!(mp
-        .defer(vec![f[0].clone(), honest.clone()], t0 + secs(1))
-        .await
-        .is_empty());
+    let mp = deferred_with_a_never_applying(&honest, t0).await;
     let both = mp.drain_up_to(10).await;
     let expired = mp.defer(both, t0 + WINDOW).await;
-    assert_eq!(
-        expired.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
-        vec![201]
-    );
+    assert_eq!(dropped_ids(&expired), vec![201]);
     assert_eq!(mp.len().await, 1);
 }
 
@@ -3277,10 +3220,7 @@ async fn a_sub_order_filtered_behind_a_deferred_sub_order_is_dead_lettered_with_
     assert!(mp.defer(tick, t0 + secs(1)).await.is_empty());
     // At the second's window, the third goes with it.
     let expired = mp.expire_deferred(t0 + WINDOW).await;
-    assert_eq!(
-        expired.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
-        vec![second.id, third_op.id]
-    );
+    assert_eq!(dropped_ids(&expired), vec![second.id, third_op.id]);
     assert_eq!(mp.len().await, 0);
 }
 
@@ -3494,34 +3434,22 @@ async fn an_attestation_in_another_witness_shape_is_refused_without_logging_its_
 
 // ── A resolve authorized by the buyer's wallet code ───────────────
 
-/// The SDK's wire for the second form (`SequencerClient.submitResolveByWalletCode`):
-/// the authorization rides as a hex string.
-fn wallet_code_resolve_from_the_wire(
-    process_id: B256,
-    value: alloy_primitives::U256,
-    commitments: &[Commitment],
-) -> KernelOp {
-    serde_json::from_value(serde_json::json!({
-        "ResolveByWalletCode": {
-            "process_id": process_id,
-            "running_total": value,
-            "commitments": commitments,
-            "authorization": "0x677561726469616e2d617070726f76616c",
-        }
-    }))
-    .expect("the wire form deserializes")
-}
-
 #[tokio::test]
 async fn a_wallet_code_resolve_is_admitted_from_the_wire_and_replays_to_the_same_root() {
     use figaro_kernel::kernel::apply_operations;
     use figaro_kernel::operation_stream::{decode_operation_stream, encode_operation_stream};
     let (root_op, sub_op, root, sub, process_id, _resolve_sig) = two_order_process();
-    let resolve = wallet_code_resolve_from_the_wire(
-        process_id,
-        sub.running_total,
-        &[root.clone(), sub.clone()],
-    );
+    // The SDK's wire for the second form (`SequencerClient.submitResolveByWalletCode`):
+    // the authorization rides as a hex string.
+    let resolve: KernelOp = serde_json::from_value(serde_json::json!({
+        "ResolveByWalletCode": {
+            "process_id": process_id,
+            "running_total": sub.running_total,
+            "commitments": [&root, &sub],
+            "authorization": "0x677561726469616e2d617070726f76616c",
+        }
+    }))
+    .expect("the wire form deserializes");
     let KernelOp::ResolveByWalletCode { authorization, .. } = &resolve else {
         panic!("the wallet-code form")
     };
@@ -3607,10 +3535,10 @@ async fn mempool_refuses_a_wallet_code_authorization_longer_than_the_relay_plans
 fn the_relay_asks_the_buyers_code_the_verifiers_question() {
     use figaro_sequencer::submitter::wallet_code_question;
     let (_, _, root, sub, process_id, _) = two_order_process();
-    let op = wallet_code_resolve_from_the_wire(
+    let op = wallet_code_resolve_of(
         process_id,
         sub.running_total,
-        &[root.clone(), sub.clone()],
+        vec![root.clone(), sub.clone()],
     );
     let verifier = Address::repeat_byte(0x77);
     let (buyer, digest, bytes) =
@@ -3659,10 +3587,10 @@ fn an_unnamed_refusal_dead_letters_the_wallet_code_resolves_alone() {
     let (_, _, root, sub, process_id, _) = two_order_process();
     let resolve = pending(
         90,
-        wallet_code_resolve_from_the_wire(
+        wallet_code_resolve_of(
             process_id,
             sub.running_total,
-            &[root.clone(), sub.clone()],
+            vec![root.clone(), sub.clone()],
         ),
     );
     let other_partys_commit = commit_from(&root, 91, 10);
@@ -3747,10 +3675,10 @@ fn what_the_refusal_leaves_to_retry_keeps_the_batch_s_order() {
     // With a wallet-code operation in the batch, the rest re-queue in order.
     let resolve = pending(
         4,
-        wallet_code_resolve_from_the_wire(
+        wallet_code_resolve_of(
             process_id,
             sub.running_total,
-            &[root.clone(), sub.clone()],
+            vec![root.clone(), sub.clone()],
         ),
     );
     let order = vec![commit.key, built_on_it.key, resolve.key, other.key];
@@ -3933,18 +3861,7 @@ async fn an_isolated_set_is_drained_alone_ahead_of_the_queue() {
 
 /// A sub-order of `root`'s process, under its derived id, with an id of `salt`.
 fn sub_order_of(root: &PendingOp, salt: u64) -> PendingOp {
-    let KernelOp::Commit {
-        commitment: root, ..
-    } = &root.op
-    else {
-        panic!("a root commit")
-    };
-    let process = derive_commitment_ids(&domain(), root).1;
-    let mut sub = commit_from(root, salt, 1);
-    if let KernelOp::Commit { commitment, .. } = &mut sub.op {
-        commitment.process_id = process;
-    }
-    sub
+    commit_from(&on_process(commitment_of(&root.op)), salt, 1)
 }
 
 #[test]
@@ -3973,7 +3890,7 @@ fn the_capacity_filter_counts_two_root_orders_and_their_sub_orders_each_under_it
         "each root order is the first of its own process"
     );
     assert_eq!(
-        dropped.iter().map(|(p, _)| p.id).collect::<Vec<_>>(),
+        dropped_ids(&dropped),
         vec![11, 12],
         "each sub-order is its process's second"
     );
@@ -4032,11 +3949,9 @@ async fn admission_refuses_an_operation_on_a_process_or_order_the_relay_neither_
     let app = api::router(state.clone(), ApiConfig::default());
     let ops = canonical_ops();
     let root = canonical_commitment();
-    let process = derive_commitment_ids(&domain(), &root).1;
     let template = Commitment {
-        process_id: process,
         salt: alloy_primitives::U256::from(77u64),
-        ..root.clone()
+        ..on_process(&root)
     };
     let sub = extending(&template, root.payment, root.payment, 0);
     for (op, what) in [
@@ -4135,11 +4050,8 @@ async fn admission_refuses_a_commit_whose_bonds_it_cannot_read() {
     // The chain cannot be asked: the bonds are unverified, so the commit is
     // refused (retry), never queued, and the answer carries no URL.
     let state = AppState {
-        funding: Some(test_funding_gate(
-            "http://127.0.0.1:1/v2/secret-key".to_string(),
-            CORE,
-        )),
-        payments: Some(test_gate("http://127.0.0.1:1/v2/secret-key".to_string())),
+        funding: Some(test_funding_gate(KEYED_UNREACHABLE_RPC.to_string(), CORE)),
+        payments: Some(test_gate(KEYED_UNREACHABLE_RPC.to_string())),
         ..test_app_state()
     };
     let app = api::router(state.clone(), ApiConfig::default());
@@ -4148,7 +4060,7 @@ async fn admission_refuses_a_commit_whose_bonds_it_cannot_read() {
     let error = json["error"].as_str().unwrap();
     assert!(error.contains("bonds could not be read"), "{error}");
     assert!(
-        !error.contains("secret-key") && !error.contains("127.0.0.1"),
+        !error.contains("SECRETKEY") && !error.contains("127.0.0.1"),
         "{error}"
     );
     assert_eq!(state.mempool.len().await, 0);
@@ -4345,10 +4257,10 @@ async fn startup_node_with_verifier(
         "eth_getBlockByNumber" => Ok(rpc_double::block_at(1)),
         "eth_getCode" => code(params),
         "eth_call" => {
-            let (_, input) = rpc_double::call_of(params);
-            let word = if input[..4] == keccak256("programVKey()")[..4] {
+            let selector = rpc_double::selector_of(params);
+            let word = if selector == IFigaroBatchVerifier::programVKeyCall::SELECTOR {
                 vkey
-            } else if input[..4] == keccak256("stateRoot()")[..4] {
+            } else if selector == IFigaroBatchVerifier::stateRootCall::SELECTOR {
                 root
             } else {
                 return rpc_double::reverted();
@@ -4559,11 +4471,7 @@ async fn an_admitted_operation_is_logged_by_its_kind() {
     let app = api::router(test_app_state(), ApiConfig::default());
     let (process_id, value, commitments, _) = canonical_resolve();
     let mut ops = canonical_ops();
-    ops.push(wallet_code_resolve_from_the_wire(
-        process_id,
-        value,
-        &commitments,
-    ));
+    ops.push(wallet_code_resolve_of(process_id, value, commitments));
     ops.push(wallet_code_attestation_of(
         AttesterRole::Seller,
         b"approval",
