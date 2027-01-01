@@ -96,10 +96,8 @@ export interface ChainPosition {
     logIndex?: number | null;
 }
 
-/** The short text of a thrown value: an error's message, or the value itself. */
-export function errorMessage(thrown: unknown): string {
-    return thrown instanceof Error ? thrown.message : String(thrown);
-}
+// The wording of a failure stands in a file Node runs as it stands too.
+export { errorMessage } from "./errorMessage.js";
 
 // ── Order state ─────────────────────────────────────────────────────────────
 

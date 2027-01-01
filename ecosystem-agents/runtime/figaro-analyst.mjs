@@ -59,13 +59,12 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import { isAddressHex, isBytes32Hex } from "@figaro-protocol/sdk";
+import { errorMessage, isAddressHex, isBytes32Hex } from "@figaro-protocol/sdk";
 import { TRUTH_BOUNDARY_GLOSS } from "@figaro-protocol/sdk/derive";
 import {
     corpusStatus, tradeStory, graphInventory, marketShapeAnswer, syncCorpus, walletRecordAnswer,
 } from "./analyst.mjs";
 import { commaList, requireEnv } from "./env.mjs";
-import { errorText } from "./errorText.mjs";
 import { isProgram } from "../../scripts/run-as-program.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 
@@ -221,7 +220,7 @@ export async function runPrompt(question, tools, config, { maxTurns = 8, fetchIm
             try {
                 payload = tool ? tool.run(block.input ?? {}) : { error: `no such tool: ${block.name}` };
             } catch (e) {
-                payload = { error: errorText(e) };
+                payload = { error: errorMessage(e) };
             }
             trace.push({ tool: block.name, input: block.input ?? {} });
             results.push({
@@ -429,7 +428,7 @@ export function makeAnalystHandler(getCorpus, config = modelConfig(), {
             // The caller learns only that the route failed. The error itself,
             // which can name a path, an endpoint or a provider's reply, goes to
             // the host's stderr.
-            console.error(`figaro-analyst: ${req.method} ${url.pathname} failed — ${errorText(e)}`);
+            console.error(`figaro-analyst: ${req.method} ${url.pathname} failed — ${errorMessage(e)}`);
             return send(res, 500, { error: "the analyst could not answer this request" });
         }
     };
@@ -472,7 +471,7 @@ async function main() {
             } catch (e) {
                 // A failed resync keeps the last good corpus and says so; it
                 // never degrades to a fabricated one.
-                console.error(`figaro-analyst: resync failed, serving block ${corpus.syncedToBlock} — ${errorText(e)}`);
+                console.error(`figaro-analyst: resync failed, serving block ${corpus.syncedToBlock} — ${errorMessage(e)}`);
             }
         }, resyncSecs * 1000).unref();
     }
@@ -494,7 +493,7 @@ async function main() {
 
 if (isProgram(import.meta.url)) {
     main().catch((e) => {
-        console.error(`figaro-analyst: ${errorText(e)}`);
+        console.error(`figaro-analyst: ${errorMessage(e)}`);
         process.exit(1);
     });
 }

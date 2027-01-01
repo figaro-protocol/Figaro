@@ -170,17 +170,16 @@ export function applyAllowReads(denies, allows, { home } = {}) {
     return { denies: denies.filter((p) => !opened.has(p)), grants, refused };
 }
 
-/** The files of the repository's `scripts/` the runtime imports:
- *  `errorText` (url-host.mjs) and `isProgram` (run-as-program.mjs, which
- *  url-host.mjs imports too). */
-const SCRIPT_MODULES = ["url-host.mjs", "run-as-program.mjs"];
+/** The one file of the repository's `scripts/` the runtime imports, which holds
+ *  `isProgram`. */
+const SCRIPT_MODULE = "run-as-program.mjs";
 
 /**
  * What the runtime itself loads, granted by the launcher so that a default-deny
  * read posture still starts node and this package:
  *   - the runtime's own directory (its modules and `node_modules`);
- *   - the files of `scripts/` it imports (`SCRIPT_MODULES`), each alone,
- *     never the folder;
+ *   - the one file of `scripts/` it imports (`SCRIPT_MODULE`), never the
+ *     folder;
  *   - the real path of every package a `node_modules` links elsewhere (the
  *     SDK, installed `file:../../sdk`, is a symlink to the SDK's own
  *     directory);
@@ -219,7 +218,7 @@ export function runtimeReadRoots({ runtimeDir, execPath, command = [], home = os
         }
     };
     visit(runtimeDir);
-    for (const name of SCRIPT_MODULES) roots.add(canonical(path.join(runtimeDir, "..", "..", "scripts", name)));
+    roots.add(canonical(path.join(runtimeDir, "..", "..", "scripts", SCRIPT_MODULE)));
     try {
         roots.add(path.dirname(path.dirname(fs.realpathSync(execPath))));
     } catch { /* no node to grant */ }

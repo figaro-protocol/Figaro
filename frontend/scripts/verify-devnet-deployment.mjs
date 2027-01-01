@@ -5,7 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { ENV_LOCAL_PATH, readEnvLocal } from './env-local.mjs';
 import { isAddressHex } from '../../scripts/same-hex.mjs';
-import { errorText } from '../../scripts/url-host.mjs';
+import { errorMessage } from '../../sdk/src/errorMessage.ts';
 import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
 import { noCode } from '../../scripts/no-code.mjs';
 
@@ -49,7 +49,7 @@ async function rpc(method, params = []) {
             }),
         });
     } catch (error) {
-        fail(`Could not reach RPC at ${rpcUrl}: ${errorText(error)}`);
+        fail(`Could not reach RPC at ${rpcUrl}: ${errorMessage(error)}`);
     }
 
     if (!response.ok) {

@@ -28,6 +28,7 @@ import { createPublicClient, http } from "viem";
 import {
     computeCheckoutHash,
     designClauseSets,
+    errorMessage,
     fetchAttestationRecords,
     fetchCoreEvents,
     fetchEndpointLogAgreement,
@@ -55,7 +56,6 @@ import {
 } from "@figaro-protocol/sdk/derive";
 import { frame } from "./dataChannel.mjs";
 import { openDeployment } from "./deployment.mjs";
-import { errorText } from "./errorText.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 import { fetchWitnessContent, frameAttestationContent } from "./witnessContent.mjs";
 import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "./anchoredContent.mjs";
@@ -226,7 +226,7 @@ export async function corroborateEndpoints({
         }
         return { endpoints, perContract };
     } catch (err) {
-        return { endpoints, error: errorText(err) };
+        return { endpoints, error: errorMessage(err) };
     }
 }
 

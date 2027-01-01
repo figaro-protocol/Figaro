@@ -50,12 +50,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, http, formatUnits, getAbiItem } from "viem";
 import { sepolia } from "viem/chains";
 // The SDK by its build output (the monitor workflow installs and builds it).
-import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, fetchLogsChunked } from "../sdk/dist/index.js";
+import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, errorMessage, fetchLogsChunked } from "../sdk/dist/index.js";
 import { SequencerClient } from "../sdk/dist/agent/index.js";
 import { noCode } from "./no-code.mjs";
 import { requireChain } from "./chain-of.mjs";
 import { rpcRetry } from "./rpc-retry.mjs";
-import { errorText } from "./url-host.mjs";
 import { PUBLIC_SEPOLIA_RPC_URL } from "./public-rpc.mjs";
 
 const CHAIN_ID = Number(process.env.CHAIN_ID ?? "11155111");
@@ -139,7 +138,7 @@ if (RELAYS.length > 0) {
         } catch (e) {
             alert("notice", `relay-unreachable-${url}`,
                 `Monitor: the relay at ${url} did not report its queue`,
-                `\`GET /status\` failed: ${errorText(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
+                `\`GET /status\` failed: ${errorMessage(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
             continue;
         }
         const queued = status.pending_ops;

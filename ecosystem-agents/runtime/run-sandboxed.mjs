@@ -40,11 +40,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { errorMessage } from "@figaro-protocol/sdk";
 import { resolveSignerPaths, validatePolicy } from "@figaro-protocol/sdk/signer";
 import { rpcRelayUrl, startEgressProxy } from "./egress-proxy.mjs";
 import { applyAllowReads, canonical, defaultDenyReads, renderProfile, runtimeReadRoots, scrubEnv, within } from "./sandboxProfile.mjs";
 import { commaList } from "./env.mjs";
-import { errorText } from "./errorText.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -152,7 +152,7 @@ let proxy;
 try {
     proxy = await startEgressProxy({ policy, port: 0, rpcUpstreams });
 } catch (e) {
-    fail(errorText(e));
+    fail(errorMessage(e));
 }
 console.error(`run-sandboxed: egress proxy on 127.0.0.1:${proxy.port} — allowed origins from ${policyPath}`);
 const relayed = {};

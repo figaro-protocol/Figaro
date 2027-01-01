@@ -99,6 +99,7 @@ export {
     isBytes32Hex,
     isAddressHex,
     isBytesHex,
+    errorMessage,
     bigintAsDecimal,
     isDecimalIntegerString,
     isDecimalAmountString,
