@@ -136,6 +136,7 @@
  */
 import { loadAppPublishing } from './contentPublish.mjs';
 import { readSeedSettings } from './env-local.mjs';
+import { commaList } from './env-lines.mjs';
 import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -372,7 +373,7 @@ export async function registrarWalletClient({ chain, rpcUrl }) {
  *  with a line that says so, and the owners the threshold still needs are
  *  impersonated (`ownersToImpersonate`); the first client left executes. */
 export async function vaultOwnerClients({ chain, rpcUrl, publicClient, vault, log = console.log }) {
-    const keys = (process.env.VAULT_OWNER_KEYS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const keys = commaList(process.env.VAULT_OWNER_KEYS);
     let clients = keys.map((k) => createWalletClient({ account: privateKeyToAccount(k), chain, transport: http(rpcUrl) }));
     if (process.env.VAULT_LEDGER_HD_PATH) clients.push(ledgerWalletClient({ hdPath: process.env.VAULT_LEDGER_HD_PATH, rpcUrl }));
     const preferred = process.env.VAULT_IMPERSONATE_OWNER;
@@ -966,7 +967,7 @@ async function main() {
     let onlyProcessDesigns;
     let onlyClauses;
     if (process.env.SEED_PROCESS_DESIGNS) {
-        onlyProcessDesigns = new Set(process.env.SEED_PROCESS_DESIGNS.split(',').map((s) => s.trim()).filter(Boolean));
+        onlyProcessDesigns = new Set(commaList(process.env.SEED_PROCESS_DESIGNS));
         onlyClauses = new Set();
         const authoredSpecs = loadAuthoredSpecs();
         const agreementsByName = loadAuthoredAgreements(authoredSpecs);
@@ -978,10 +979,11 @@ async function main() {
         }
         console.log(`SEED_PROCESS_DESIGNS ${[...onlyProcessDesigns].join(', ')} → clause set ${[...onlyClauses].sort().join(', ')}`);
     }
+    const seedClauseNames = commaList(process.env.SEED_CLAUSES);
+    const seedClauseKeys = seedClauseNames.length ? resolveAuthoredClauseNames(seedClauseNames) : [];
     if (process.env.SEED_CLAUSES) {
         onlyClauses ??= new Set();
-        const names = process.env.SEED_CLAUSES.split(',').map((s) => s.trim()).filter(Boolean);
-        for (const key of resolveAuthoredClauseNames(names)) onlyClauses.add(key);
+        for (const key of seedClauseKeys) onlyClauses.add(key);
         console.log(`SEED_CLAUSES → ${[...onlyClauses].sort().join(', ')}`);
     }
 
@@ -998,9 +1000,7 @@ async function main() {
     // (no Ledger, no vault) is untouched.
     if (founderStyle && !vault) {
         const authored = loadAuthoredSpecs();
-        const named = process.env.SEED_CLAUSES
-            ? new Set(resolveAuthoredClauseNames(process.env.SEED_CLAUSES.split(',').map((s) => s.trim()).filter(Boolean)).map((k) => k.toLowerCase()))
-            : new Set();
+        const named = new Set(seedClauseKeys.map((k) => k.toLowerCase()));
         const planFile = process.env.EXPECTED || path.resolve(__dirname, `../../deployments/${chain.id}.expected.json`);
         const expected = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : undefined;
         const others = clausesPlannedForOthers(expected, authored.list(), planFile);
