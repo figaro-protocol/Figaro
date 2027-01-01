@@ -33,6 +33,7 @@
  * derived signal through device-appropriate transports.
  */
 
+import { PAGE_FRAME } from "@/components/shared/pageFrame";
 import Link from "@/components/shared/Link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { create } from "zustand";
@@ -143,6 +144,22 @@ function OrderValue({ payment, decimals }: { payment: bigint; decimals: number |
             <p className="text-xs text-ink-muted">Order value</p>
             <p className="text-sm font-semibold text-ink-primary">{tokenFigure(payment, decimals)}</p>
         </>
+    );
+}
+
+/** The button that takes a card or a row off the list. */
+function DismissButton({ onClick, disabled, testId }: { onClick: () => void; disabled?: boolean; testId: string }) {
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            onClick={onClick}
+            disabled={disabled}
+            className="rounded border-default px-3 py-2 text-ink-muted disabled:opacity-40"
+            data-testid={testId}
+        >
+            Dismiss
+        </Button>
     );
 }
 
@@ -278,16 +295,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                 {!ownSellerSignature && !relayed && (
                     <CommitActButton reads={reads} onAct={onAct} acting={isActing} words={words} testId={words.actTestId} className="flex-1" />
                 )}
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={onDismiss}
-                    disabled={isActing || isApproving}
-                    className="rounded border-default px-3 py-2 text-ink-muted disabled:opacity-40"
-                    data-testid={words.dismissTestId}
-                >
-                    Dismiss
-                </Button>
+                <DismissButton onClick={onDismiss} disabled={isActing || isApproving} testId={words.dismissTestId} />
             </div>
             {!isActing && !isApproving && <GasCostLine call={gasCall} testId="orders-gas-cost" />}
             {/* The accept's commit exists only once this wallet has signed:
@@ -492,41 +500,10 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
                 </p>
             )}
             <div className="mt-3 flex justify-end">
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={onDismiss}
-                    className="rounded border-default px-3 py-2 text-ink-muted"
-                    data-testid="btn-dismiss-pending"
-                >
-                    Dismiss
-                </Button>
+                <DismissButton onClick={onDismiss} testId="btn-dismiss-pending" />
             </div>
         </Card>
     );
-}
-
-/** One act at a time over a list's rows, each row's failure kept beside its
- *  own row (`useKeyedBusyAction` keeps one failure line for the whole list).
- *  `run` clears the row's last failure, marks the row busy and awaits `act`;
- *  a throw is handed to `failure`, whose text becomes the row's failure, or
- *  null when the throw is told another way. */
-function useRowAct() {
-    const [busyKey, setBusyKey] = useState<string | null>(null);
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const run = useCallback(async (key: string, act: () => Promise<void>, failure: (cause: unknown) => string | null) => {
-        setBusyKey(key);
-        setErrors((prev) => { const { [key]: _e, ...rest } = prev; return rest; });
-        try {
-            await act();
-        } catch (cause: unknown) {
-            const text = failure(cause);
-            if (text !== null) setErrors((prev) => ({ ...prev, [key]: text }));
-        } finally {
-            setBusyKey(null);
-        }
-    }, []);
-    return { busyKey, errors, run };
 }
 
 // ── On-chain process row (the wallet is buyer or seller on it) ──
@@ -635,7 +612,7 @@ export function OrdersList() {
     const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
     const readSealingKey = useMemo(() => sealingKeyReaderFor(publicClient, chainId), [publicClient, chainId]);
-    const { busyKey: sendingUnsent, errors: unsentError, run: runUnsent } = useRowAct();
+    const { busyKey: sendingUnsent, errors: unsentError, run: runUnsent } = useKeyedBusyAction<string>();
     // Per order: why the last send or copy held it back.
     const [unsentHold, setUnsentHold] = useState<Record<string, SealingKeyHold>>({});
     const holdUnsent = useCallback((orderId: string, hold: SealingKeyHold | null) => {
@@ -647,7 +624,12 @@ export function OrdersList() {
     const sendUnsent = useCallback(async (entry: SignedOrderCopy) => {
         if (!address || !chainId) return;
         holdUnsent(entry.orderId, null);
-        await runUnsent(entry.orderId, async () => {
+        await runUnsent(entry.orderId, (error) => {
+            // A hold is told by its own line, not as a failure.
+            const hold = sealingKeyHoldOf(error);
+            if (hold) holdUnsent(entry.orderId, hold);
+            return hold ? null : extractErrorMessage(error, "Failed to send the order.");
+        }, async () => {
             await shareSignedOrder({
                 payload: entry.payload,
                 recipientAddress: counterpartyOf(partyRoleOf(address, entry.payload.commitment), entry.payload.commitment),
@@ -661,11 +643,6 @@ export function OrdersList() {
             // Sent: the tab keeps its own copy, which the sender cannot read
             // back from the channel, until the counterparty answers.
             keepSentOrder({ address, chainId, payload: entry.payload });
-        }, (error) => {
-            // A hold is told by its own line, not as a failure.
-            const hold = sealingKeyHoldOf(error);
-            if (hold) holdUnsent(entry.orderId, hold);
-            return hold ? null : extractErrorMessage(error, "Failed to send the order.");
         });
     }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent, runUnsent]);
 
@@ -725,16 +702,16 @@ export function OrdersList() {
     // missing relay, checks a carried swap leg on the direct path, shows the
     // confirm, then runs the party's bond approval and sends. The copy stays
     // until the chain read returns the commit, which forgets it above.
-    const { busyKey: sendingBoth, errors: sendBothError, run: runSendBoth } = useRowAct();
+    const { busyKey: sendingBoth, errors: sendBothError, run: runSendBoth } = useKeyedBusyAction<string>();
     const [sentBoth, setSentBoth] = useState<ReadonlySet<string>>(new Set());
     const relayHeld = useRelayHeld((s) => s.ids);
     const sendSignedByBoth = useCallback(async (copy: SignedOrderCopy, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
-        await runSendBoth(copy.orderId, async () => {
+        await runSendBoth(copy.orderId, "Sending the order failed.", async () => {
             const result = await commitOrder(copy.payload, { beforeBroadcast, relay });
             if (typeof result === "string") setSentBoth((prev) => new Set([...prev, copy.orderId]));
             else holdAtRelay(copy.orderId.toLowerCase());
             reset();
-        }, (cause) => extractErrorMessage(cause, "Sending the order failed."));
+        });
     }, [commitOrder, reset, runSendBoth]);
 
     // One row per order: the tab's copy, and a channel entry for an order the
@@ -775,7 +752,7 @@ export function OrdersList() {
     const nothing = ordersRead.status === "present" && uncommittedKnown && rows.length === 0 && incoming.pending.length === 0 && awaiting.length === 0 && ready.pending.length === 0 && visibleUnsent.length === 0 && signedByBoth.length === 0;
 
     return (
-        <div data-testid="orders-list" className="container mx-auto px-6 py-10 max-w-3xl space-y-8">
+        <div data-testid="orders-list" className={PAGE_FRAME}>
             <header>
                 <h1 className="text-3xl font-bold text-ink-primary">Orders</h1>
                 <p className="mt-2 text-sm text-ink-body">
@@ -851,7 +828,7 @@ export function OrdersList() {
                                             address={address}
                                             listings={listings}
                                             sending={sendingUnsent === entry.orderId}
-                                            error={unsentError[entry.orderId] ?? null}
+                                            error={unsentError.get(entry.orderId) ?? null}
                                             onSend={() => void sendUnsent(entry)}
                                             readKey={readSealingKey}
                                             hold={unsentHold[entry.orderId] ?? null}
@@ -889,7 +866,7 @@ export function OrdersList() {
                                             send={isMock ? undefined : {
                                                 onSend: (beforeBroadcast, relay) => void sendSignedByBoth(copy, beforeBroadcast, relay),
                                                 sending: sendingBoth === copy.orderId,
-                                                error: sendBothError[copy.orderId] ?? null,
+                                                error: sendBothError.get(copy.orderId) ?? null,
                                                 sent: relayHeld.has(copy.orderId.toLowerCase()) ? "relay" : sentBoth.has(copy.orderId) ? "chain" : null,
                                             }}
                                             onDismiss={() => chainId && forgetSentOrder({ address, chainId, orderId: copy.orderId })}
