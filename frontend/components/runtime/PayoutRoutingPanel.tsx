@@ -5,16 +5,17 @@ import type { Hex } from "viem";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { payoutTotal, validatePayoutLegs, type PayoutLeg } from "@/lib/composability/payoutRouting";
 import useTokenApproval from "@/lib/core/useTokenApproval";
 import type { ContractCall } from "@/lib/shared/contractWrite";
+import { SectionLabel } from "@/components/shared/SectionLabel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { isValidAddress } from "@/lib/shared/evm";
-import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
+import { useSettingForm } from "@/lib/shared/useSettingForm";
+import { KEPT_IN_THIS_BROWSER, SettingInputRow } from "@/components/runtime/ContractSettingCard";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useMounted } from "@/lib/shared/useMounted";
 
@@ -28,6 +29,10 @@ interface Props {
      *  what routes onward. */
     token: `0x${string}`;
 }
+
+/** Why typed text is no address, or null when it is one. */
+const addressRefusal = (text: string): string | null =>
+    isValidAddress(text.trim()) ? null : `Not a valid address: ${text.trim() || "(empty)"}`;
 
 /**
  * PayoutRoutingPanel — the resolved seller splits its own receipts onward:
@@ -58,33 +63,17 @@ export function PayoutRoutingPanel({ token }: Props) {
     // hook's 18 fallback would turn "1.5" of a 6-decimal token into 10^12×
     // the intended amount, and the exact-total approve mines before the
     // simulate refuses the batch.
-    const { decimals } = useTokenDecimals(token);
+    const { decimals, symbol } = useTokenFigure(token);
     const decimalsReady = decimals !== undefined;
-    const { data: symbol } = useTokenSymbol(token);
     const [legs, setLegs] = useState<LegDraft[]>([{ recipient: "", amount: "" }]);
     const { error, run } = useBusyAction();
     const [routedTx, setRoutedTx] = useState<Hex | null>(null);
-    const [draftContract, setDraftContract] = useState("");
-    const [editingContract, setEditingContract] = useState(false);
-    const [contractError, setContractError] = useState<string | null>(null);
+    const form = useSettingForm({ held: contract, write: setContract, refusalOf: addressRefusal });
 
     // The setting lives in this browser's storage: nothing renders before mount.
     if (!mounted || !isAvailable) return null;
 
-    const showSetting = !contract || editingContract;
-
-    const saveContract = () => {
-        if (setContract(draftContract)) {
-            setContractError(null);
-            setEditingContract(false);
-            setDraftContract("");
-            return;
-        }
-        // The write refuses text that is no address, and it fails when this
-        // browser's storage refuses it: two facts, two sentences.
-        const typed = draftContract.trim();
-        setContractError(isValidAddress(typed) ? STORAGE_REFUSED_SETTING : `Not a valid address: ${typed || "(empty)"}`);
-    };
+    const showSetting = !contract || form.editing;
 
     const parsedLegs = (): PayoutLeg[] => legs.map((leg) => ({
         recipient: leg.recipient.trim() as `0x${string}`,
@@ -118,7 +107,7 @@ export function PayoutRoutingPanel({ token }: Props) {
 
     return (
         <Card className="rounded-lg p-4" data-testid="payout-routing">
-            <p className="text-xs font-semibold text-ink-muted mb-1">Route your receipts</p>
+            <SectionLabel>Route your receipts</SectionLabel>
             <p className="text-sm text-ink-body mb-3">
                 Split what you were paid to earmarked addresses in one transaction,
                 through a payout-routing contract you choose. Your wallet, your
@@ -134,24 +123,17 @@ export function PayoutRoutingPanel({ token }: Props) {
                         {contract
                             ? "Enter the address of the payout-routing contract you trust on this chain."
                             : "No payout-routing contract is named in this browser for this chain. Enter the address of the one you trust."}{" "}
-                        It is kept in this browser only.
+                        {KEPT_IN_THIS_BROWSER}
                     </p>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            type="text"
-                            value={draftContract}
-                            onChange={(e) => setDraftContract(e.target.value)}
-                            placeholder="0x payout-routing contract"
-                            data-testid="payout-routing-contract-input"
-                            className="flex-1 rounded px-2 py-1 text-xs font-mono"
-                        />
-                        <Button type="button" size="sm" variant="outline" onClick={saveContract} data-testid="payout-routing-contract-save">
-                            Save
-                        </Button>
-                    </div>
-                    {contractError && (
-                        <p className="text-xs text-error-fg" data-testid="payout-routing-contract-error">{contractError}</p>
-                    )}
+                    <SettingInputRow
+                        testId="payout-routing-contract"
+                        placeholder="0x payout-routing contract"
+                        draft={form.draft}
+                        onType={form.type}
+                        action={{ id: "save", label: "Save", run: () => form.save() }}
+                        onCancel={contract ? form.cancel : undefined}
+                        refusal={form.refusal}
+                    />
                 </div>
             ) : (
                 <>
@@ -163,7 +145,7 @@ export function PayoutRoutingPanel({ token }: Props) {
                             type="button"
                             variant="link"
                             size="sm"
-                            onClick={() => { setDraftContract(contract ?? ""); setEditingContract(true); }}
+                            onClick={form.startEditing}
                             data-testid="payout-routing-contract-change"
                             className="px-0 text-xs underline"
                         >

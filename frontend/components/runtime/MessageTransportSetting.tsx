@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
+import { BeforeList, KEPT_IN_THIS_BROWSER } from "@/components/runtime/ContractSettingCard";
 import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { useMounted } from "@/lib/shared/useMounted";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
@@ -15,7 +16,7 @@ const WHAT_NAMING_DOES = [
     "The transport you name is asked first, and the others after it in their order.",
     "Naming a transport never makes it carry a message it cannot carry: it still needs what it always needs, such as your wallet's signature.",
     "With no transport able to carry a message, nothing is pushed, and an order travels as a link you copy.",
-    "The setting is kept in this browser only.",
+    KEPT_IN_THIS_BROWSER,
 ] as const;
 
 /**
@@ -41,9 +42,7 @@ export function MessageTransportSetting() {
     return (
         <Card className="p-6 space-y-3" data-testid="message-transport-setting">
             <h2 className="text-sm font-semibold text-ink-heading">The message transport asked first</h2>
-            <ol className="list-decimal pl-5 space-y-1 text-xs text-ink-body">
-                {WHAT_NAMING_DOES.map((line) => <li key={line}>{line}</li>)}
-            </ol>
+            <BeforeList testId="message-transport" lines={WHAT_NAMING_DOES} />
             <p className="text-xs text-ink-body" data-testid="message-transport-current">
                 {chosen === null
                     ? "This browser names no transport, so they are asked in their order."

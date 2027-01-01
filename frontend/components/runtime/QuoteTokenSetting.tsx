@@ -1,6 +1,6 @@
 "use client";
 
-import { ContractSettingCard } from "@/components/runtime/ContractSettingCard";
+import { ContractSettingCard, KEPT_IN_THIS_BROWSER } from "@/components/runtime/ContractSettingCard";
 import { checkQuoteToken, readQuoteTokenSetting, writeQuoteTokenSetting, type QuoteTokenCheck } from "@/lib/composability/quoteTokenSetting";
 import type { ContractSettingFormArgs } from "@/lib/composability/useContractSettingForm";
 
@@ -11,7 +11,7 @@ const BEFORE_NAMING = [
     "It is shown for the payment only, never for a bond, which is refunded when the buyer resolves.",
     "When the venue gives no price for the pair, or a read fails, nothing is shown.",
     "This page checks only that the address has code on this chain and answers symbol() and decimals().",
-    "The setting is kept in this browser only, one token per chain. Clearing it removes the quote.",
+    `${KEPT_IN_THIS_BROWSER} It names one token per chain, and clearing it removes the quote.`,
 ] as const;
 
 /** The role's own read, write and check, for the card's form. */
