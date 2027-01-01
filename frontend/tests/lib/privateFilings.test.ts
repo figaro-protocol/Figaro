@@ -15,7 +15,6 @@ import { keccak256, type Hex } from "viem";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import {
     PRIVATE_FILINGS_MAX_BLOB_CHARS,
-    PRIVATE_FILINGS_MAX_BYTES,
     PRIVATE_FILINGS_MAX_COUNT,
     decryptPrivateFilings,
     filingsCeremonyId,
@@ -29,7 +28,7 @@ import {
     type PrivateFiling,
 } from "@/lib/data/handoff/privateFilings";
 import { contentCeremonyId } from "@/lib/data/handoff/contentDelivery";
-import { sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
+import { CEREMONY_MAX_BYTES, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import {
     KEPT_WITNESS_STORAGE_KEY,
     keepPrivateWitnessContent,
@@ -258,7 +257,7 @@ describe("the private-filings ceremony", () => {
         await expect(sendPrivateFilings(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, recipientPubKeyHex: buyerPub, filings: many, signAuth: sellerSign,
         })).rejects.toThrow(/at most/);
-        const big = filingAt(1, "x".repeat(PRIVATE_FILINGS_MAX_BYTES));
+        const big = filingAt(1, "x".repeat(CEREMONY_MAX_BYTES));
         await expect(sendPrivateFilings(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, recipientPubKeyHex: buyerPub, filings: [big], signAuth: sellerSign,
         })).rejects.toThrow(/at most/);
@@ -287,7 +286,7 @@ describe("the private-filings ceremony", () => {
         const { channel, buyerPub } = await buyerAsks();
         // 64 filings of 2016 encoded bytes each: 126 KiB of content in all.
         const full = Array.from({ length: PRIVATE_FILINGS_MAX_COUNT }, (_, i) => filingAt(1, `${i}`.padEnd(1920, "x")));
-        expect(full.reduce((n, f) => n + (f.content.length - 2) / 2, 0)).toBeLessThanOrEqual(PRIVATE_FILINGS_MAX_BYTES);
+        expect(full.reduce((n, f) => n + (f.content.length - 2) / 2, 0)).toBeLessThanOrEqual(CEREMONY_MAX_BYTES);
         const { blobB64 } = await sendPrivateFilings(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER, recipientPubKeyHex: buyerPub, filings: full, signAuth: sellerSign,
         });

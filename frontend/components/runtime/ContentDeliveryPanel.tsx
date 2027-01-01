@@ -29,7 +29,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import {
-    CONTENT_DELIVERY_MAX_BYTES,
     completionEvidenceAnchor,
     contentCeremonyId,
     contentDigestOf,
@@ -41,6 +40,7 @@ import {
     sendContentDelivery,
     type DeliveredContent,
 } from "@/lib/data/handoff/contentDelivery";
+import { CEREMONY_MAX_BYTES } from "@/lib/data/handoff/ceremony";
 import { useCeremonyPanel } from "@/lib/data/handoff/useCeremonyChannel";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
@@ -178,7 +178,7 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
             {peerPubKey && !sent && path !== "batch" && (
                 <div className="space-y-2 border-t border-default pt-3">
                     <p className="text-xs text-ink-body">
-                        Deliver the artifact ({Math.round(CONTENT_DELIVERY_MAX_BYTES / 1024)} KiB max —
+                        Deliver the artifact ({Math.round(CEREMONY_MAX_BYTES / 1024)} KiB max —
                         larger deliverables use the repository-grant or public-release mode).
                         It is encrypted to this order&apos;s counterparty; only a fingerprint
                         of its keccak256 goes on-chain.

@@ -46,6 +46,11 @@ async function withCeremonyKeypair<R>(
     }
 }
 
+/** The most content, in bytes before encryption, one sealed message carries:
+ *  the artifact of a content delivery, or every entry of a delivery of
+ *  private filings together. */
+export const CEREMONY_MAX_BYTES = 128 * 1024;
+
 /** Wallet capability that signs one channel message's typed data
  *  (`handoffMessageTypedData`) under the order's domain, which the capability
  *  holds — the sender's identity on an untrusted transport. */

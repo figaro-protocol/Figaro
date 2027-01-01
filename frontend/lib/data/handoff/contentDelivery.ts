@@ -35,11 +35,12 @@ import { fromHex, keccak256, toHex, type Hex } from "viem";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
 import { contentFieldsFor, encodeContentFromSpec, type ClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
-import { isBytes32Hex } from "@/lib/shared/evm";
+import { isBytes32Hex, isBytesHex } from "@/lib/shared/evm";
 import { keepReceivedWitnessContent } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import type { ClauseSpecWithBlock } from "@/lib/shared/clauseSpecSource";
 import {
+    CEREMONY_MAX_BYTES,
     openCeremonyBlob,
     requestCeremonyKey,
     sendCeremonyBlob,
@@ -69,9 +70,6 @@ export function contentDigestOf(spec: ClauseSpecWithBlock): ContentDigestMark | 
 export function contentCeremonyId(orderId: string): string {
     return `${orderId}#content`;
 }
-
-/** Channel-sized cap on the artifact (bytes, pre-encryption). */
-export const CONTENT_DELIVERY_MAX_BYTES = 128 * 1024;
 
 /** What the receiver's check reads of a delivery: the rehash of the
  *  artifact and, for a private set, the blinding value the envelope carried. */
@@ -188,12 +186,12 @@ function tryDecodeContentEnvelope(raw: string): ContentEnvelope | null {
     try {
         const parsed = JSON.parse(raw) as Partial<ContentEnvelope>;
         if (typeof parsed.name !== "string" || typeof parsed.mediaType !== "string") return null;
-        if (typeof parsed.bytesHex !== "string" || !/^0x[0-9a-fA-F]*$/.test(parsed.bytesHex)) return null;
+        if (!isBytesHex(parsed.bytesHex)) return null;
         if (parsed.blinding !== undefined && !isBytes32Hex(parsed.blinding)) return null;
         return {
             name: parsed.name,
             mediaType: parsed.mediaType,
-            bytesHex: parsed.bytesHex as `0x${string}`,
+            bytesHex: parsed.bytesHex,
             ...(parsed.blinding !== undefined && { blinding: parsed.blinding }),
         };
     } catch {
@@ -228,9 +226,9 @@ export async function sendContentDelivery(
 ): Promise<{ blobB64: string; contentHash: `0x${string}` }> {
     const { name, mediaType, bytes } = params.artifact;
     if (bytes.length === 0) throw new Error("The artifact is empty — nothing to deliver.");
-    if (bytes.length > CONTENT_DELIVERY_MAX_BYTES) {
+    if (bytes.length > CEREMONY_MAX_BYTES) {
         throw new Error(
-            `The artifact exceeds the channel cap (${Math.round(CONTENT_DELIVERY_MAX_BYTES / 1024)} KiB) — use the repository-grant or public-release mode for large deliverables.`,
+            `The artifact exceeds the channel cap (${Math.round(CEREMONY_MAX_BYTES / 1024)} KiB) — use the repository-grant or public-release mode for large deliverables.`,
         );
     }
     const contentHash = contentHashOfBytes(bytes);
