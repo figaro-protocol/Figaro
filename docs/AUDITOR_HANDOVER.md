@@ -361,8 +361,10 @@ the per-component matrix these rows summarize, with every run's id and job.
 
 The key of the guest at `b7e4056cf`, `0x0041ff87daa5af7c0b4310170bdecbf8bc92c9ada8c478ebfe9e133db8125916`,
 read by Guest Key Preview run 50685088023, is in `docs/VERIFICATION_MAP.md` § 14;
-no deployed verifier pins it. The guest's source has changed since, and this tree's
-key has not been read.
+no deployed verifier pins it. The guest's source has changed since. The key of the guest
+at `ccdb9b6e3` is `0x00b1dfd790c60334b9be0a243d1fbacdfc07c4039fa5d79a7d74184f58d38dda`,
+read by Guest Key Preview run 53131391185, which also found the relay's key equal to it;
+`deployments/11155111.expected.json` names it, and no deployed verifier pins it.
 
 ### Static analysis
 
