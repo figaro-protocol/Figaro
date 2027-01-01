@@ -87,7 +87,8 @@ import { keepCommittedPrivateClauses, keepOwnPresentations } from "@/lib/core/wi
 import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import { sealingKeyHoldOf } from "@/lib/shared/sealingKeyHoldLine";
-import { committedRowCommitment, commitmentOrderHash, commitmentOrderHashes, pathContract } from "@/lib/core/signedCommitment";
+import { committedRowCommitment, commitmentOrderHash, pathContract } from "@/lib/core/signedCommitment";
+import { committedHashes, isCommitted } from "@/lib/checkout/committedOrders";
 import { signedContract } from "@/lib/core/relayTransport";
 import { payloadContract } from "@/lib/checkout/pathChoice";
 import { commitThroughRelay, type KnownRelay, type RelayReceipt } from "@/lib/core/useRelayActions";
@@ -374,12 +375,11 @@ export type BeforeBroadcast = (beforeApproval: () => Promise<void>) => Promise<v
 async function assertNotCommitted(commitment: Commitment, chainId: number): Promise<void> {
     let committed: Set<string>;
     try {
-        const { events } = await getCoreEvents(chainId, { ownAct: true });
-        committed = new Set(events.orderCommitted.map((e) => e.orderHash.toLowerCase()));
+        committed = committedHashes((await getCoreEvents(chainId, { ownAct: true })).events);
     } catch {
         return;
     }
-    if (commitmentOrderHashes(commitment, chainId).some((h) => committed.has(h.toLowerCase()))) {
+    if (isCommitted(committed, commitment, chainId)) {
         throw new Error(ORDER_COMMITTED_TEXT);
     }
 }

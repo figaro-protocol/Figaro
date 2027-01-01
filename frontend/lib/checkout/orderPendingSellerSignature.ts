@@ -41,7 +41,7 @@ import { signedPath } from "@/lib/core/relayTransport";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
-import { commitmentOrderHashes } from "@/lib/core/signedCommitment";
+import { committedHashes, isCommitted } from "@/lib/checkout/committedOrders";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
@@ -144,7 +144,7 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
             .then(({ events }) => {
                 if (canceled) return;
                 attempts.current = 0;
-                setCommitted(new Set(events.orderCommitted.map((e) => e.orderHash.toLowerCase())));
+                setCommitted(committedHashes(events));
             })
             .catch((err) => {
                 if (canceled) return;
@@ -164,7 +164,7 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
             return;
         }
         setCommitted((prev) =>
-            prev ? new Set([...prev, ...events.orderCommitted.map((e) => e.orderHash.toLowerCase())]) : prev,
+            prev ? new Set([...prev, ...committedHashes(events)]) : prev,
         );
     }, []);
     // The watcher scans the same event cache on each new head, so the set
@@ -176,7 +176,7 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
         (payload: CommitmentPayload) => {
             if (!committed || watchFailed || !core || !chainId) return false;
             try {
-                return !commitmentOrderHashes(payload.commitment, chainId).some((h) => committed.has(h.toLowerCase()));
+                return !isCommitted(committed, payload.commitment, chainId);
             } catch {
                 return false;
             }
