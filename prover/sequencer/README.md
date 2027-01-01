@@ -431,8 +431,11 @@ one the operator is no party of, the next redemption, whose delegator paid
 **What the relay checks.** Each payment is simulated at the door, at batch
 formation (before proving), and once more after a reverted send. A commit
 whose payment fails is dead-lettered with its reason and is re-submittable; one
-whose payment could not be read is deferred. A recipient that refuses ETH, or
-takes more than 300,000 gas to accept it, has its share sent to the DAO; when the
+whose payment could not be read is deferred. A recipient that refuses ETH
+has its share sent to the DAO, and so has one whose transfer needs more than
+300,000 gas. That figure is the gas limit of the trial transaction, the 21,000
+every transaction costs included, so the recipient's account has about 279,000
+of it; the SDK makes the same trial on the direct path. When the
 DAO refuses, nothing is sent. The DAO is asked for a transfer of zero wei too,
 which the landing sends it in the place of each share of zero wei. Sending a waiting commit again with another
 delegation replaces the first.

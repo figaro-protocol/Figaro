@@ -32,6 +32,9 @@ describe("contractRefusal — by the error's shape, with no class of viem's", ()
         ["viem's name for no data", { name: "ContractFunctionZeroDataError" }, "no-data"],
         ["Geth's INVALID", { code: -32000, message: "invalid opcode: INVALID" }, "invalid-instruction"],
         ["Reth's INVALID", { code: -32003, details: "EVM error: InvalidFEOpcode" }, "invalid-instruction"],
+        ["Reth's undefined instruction", { code: -32003, details: "EVM error: OpcodeNotFound" }, "invalid-instruction"],
+        ["Geth's spent gas limit", { code: -32000, message: "out of gas" }, "out-of-gas"],
+        ["Reth's spent gas limit", { code: -32003, details: "EVM error: OutOfGas" }, "out-of-gas"],
     ] as const)("%s", (_what, err, kind) => {
         expect(contractRefusal(err)).toBe(kind);
         // The same under a wrapping error, as viem wraps a cause.

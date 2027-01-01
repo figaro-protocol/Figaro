@@ -77,6 +77,7 @@ beforeEach(() => {
     w.client = writeClient({
         chain: { id: 31337 },
         getCode: vi.fn(async () => "0x6001"),
+        call: vi.fn(async () => ({ data: undefined })),
         getBlock: vi.fn(async () => ({ baseFeePerGas: BASE_FEE, timestamp: 50n })),
         readContract: vi.fn(async ({ address, functionName, args }: { address: string; functionName: string; args: readonly unknown[] }) => {
             if (address.toLowerCase() !== KEY_REGISTRY || functionName !== "standing") throw new Error(`unstubbed read ${functionName}`);

@@ -225,6 +225,7 @@ export { minedTransaction } from "./minedTransaction.js";
 // The order fee (./orderFee.ts; docs/DESIGN_DECISIONS.md § 62).
 export {
     ORDER_FEE_GAS_DIVISOR,
+    ORDER_FEE_RECIPIENT_GAS,
     ORDER_FEE_SHARES,
     FOUNDER_BY_CHAIN,
     founderOf,

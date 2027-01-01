@@ -676,7 +676,8 @@ async function wouldApprove(publicClient: PublicClient, owner: Address, spender:
         await publicClient.simulateContract({ account: owner, address: token, abi: ERC20_ABI, functionName: "approve", args: [spender, value] });
         return true;
     } catch (cause) {
-        if (contractRefusal(cause) === null) throw cause;
+        const refusal = contractRefusal(cause);
+        if (refusal === null || refusal === "out-of-gas") throw cause;
         return false;
     }
 }

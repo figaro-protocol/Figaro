@@ -76,6 +76,7 @@ function standIn(opts: {
         getChainId: async () => CHAIN_ID,
         getBlock: async () => ({ gasLimit: 30_000_000n, baseFeePerGas: 10n ** 9n, timestamp: DEADLINE - 600n }),
         getCode: async () => "0x6000" as Hex,
+        call: async () => ({ data: undefined }),
         readContract: async (a: { functionName: string }) => {
             if (a.functionName === "allowance") return allowance;
             // The Core's record of the process: one order stands in it.

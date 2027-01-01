@@ -223,11 +223,14 @@ The fee is the same for every order of the same gas, whoever receives it. An
 order that names no process design, one nobody registered, or one whose
 designer withdrew the registration's deposit, has no designer to pay, and the
 designer's share is paid to the DAO: its own transfer, at its own value,
-beside the DAO's own share and never added to it. The bundle is simulated
-first: when the designer's or the founder's transfer fails there (a contract
-that refuses ETH), that share is paid to the DAO in the same way, reported in
-`refused`, so a refusing recipient never blocks the commit. A designer that refuses ETH is
-not paid for its design. When the DAO's transfer fails, nothing is sent. A
+beside the DAO's own share and never added to it. Each recipient
+is first asked for its share alone, a transfer simulated from the sending
+account with a gas limit of 300,000 (`ORDER_FEE_RECIPIENT_GAS`), as the relay
+asks on the batch path; then the bundle is simulated whole. When the
+designer's or the founder's account refuses in either, that share is paid to
+the DAO in the same way, reported in `refused`, so a refusing recipient never
+blocks the commit. A designer whose account refuses its share is not paid for
+its design. When the DAO's refuses, nothing is sent. A
 chain where Multicall3 has no code at its usual address is refused; pass
 another address as the last argument. A chain this release states no founder
 for (`FOUNDER_BY_CHAIN`), or a record that names no DAO, is refused too.

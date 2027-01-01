@@ -25,6 +25,7 @@ import { decodeFunctionData, encodeFunctionData, parseAbi, type PublicClient, ty
 import { CORE_ABI } from "./abis.js";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./registries/abis.js";
 import { isNewProcessId } from "./commitments.js";
+import { contractRefusal } from "./contractRefusal.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
 import { hexEqual, type Address, type Commitment, type FigaroAddresses, type Hex } from "./types.js";
 
@@ -302,8 +303,9 @@ export interface OrderFeeQuote {
     fee: bigint;
     /** The shares the bundle pays; they add up to `fee`. */
     shares: OrderFeeShare[];
-    /** The recipients whose transfer failed when the bundle was simulated, a
-     *  contract that refuses ETH: their shares are paid to the DAO. */
+    /** The recipients whose account refused its share, in its own trial
+     *  (`ORDER_FEE_RECIPIENT_GAS`) or when the bundle was simulated: their
+     *  shares are paid to the DAO. */
     refused: Exclude<OrderFeeRole, "dao">[];
 }
 
@@ -317,8 +319,16 @@ export async function readBaseFee(client: { getBlock(args: { blockTag: "latest" 
     return baseFeePerGas;
 }
 
-/** The reads and the simulation `planOrderFee` makes. */
+/** The gas limit of a recipient's trial, a transfer of its share from the
+ *  paying account: "takes its share" means within this. It is the limit of the
+ *  whole transaction, so the 21,000 every transaction costs is inside it. The
+ *  relay's `RECIPIENT_GAS` (`prover/sequencer/src/payment.rs`) is the same
+ *  figure, so a recipient is paid alike on both paths; change them together. */
+export const ORDER_FEE_RECIPIENT_GAS = 300_000n;
+
+/** The reads and the simulations `planOrderFee` makes. */
 export interface OrderFeePlanClient {
+    call(args: { account: Address; to: Address; value: bigint; gas: bigint }): Promise<unknown>;
     getCode(args: { address: Address }): Promise<Hex | undefined>;
     getBlock(args: { blockTag: "latest" }): Promise<{ baseFeePerGas?: bigint | null }>;
     simulateContract(args: {
@@ -331,16 +341,31 @@ export interface OrderFeePlanClient {
     }): Promise<{ result: readonly { success: boolean; returnData: Hex }[] }>;
 }
 
+/** Whether `share`'s account takes it from `account` within
+ *  `ORDER_FEE_RECIPIENT_GAS`. Throws when the node could not run the trial:
+ *  a failed read is no refusal. */
+async function takesItsShare(client: OrderFeePlanClient, account: Address, { to, value }: OrderFeeShare): Promise<boolean> {
+    try {
+        await client.call({ account, to, value, gas: ORDER_FEE_RECIPIENT_GAS });
+        return true;
+    } catch (cause) {
+        if (contractRefusal(cause) === null) throw cause;
+        return false;
+    }
+}
+
 /**
  * The bundle to send from `account`: the fee of an order that opens a process
  * (`root`) or joins one, divided among `recipients` and the founder this
  * release states for `chainId` (`founderOf`), then `committing`.
  *
- * The bundle is simulated with every transfer allowed to fail. The share of a
- * designer or a founder whose transfer fails there goes to the DAO, reported
- * in `refused`, and the rebuilt bundle is simulated in turn, so the fee stays
- * the same and a recipient that refuses ETH never blocks the commit. When a
- * transfer to the DAO fails, it throws. A committing call that would fail fails the simulation. Refuses a
+ * Each recipient is asked for its own share first, in the trial the relay
+ * makes: a transfer from `account` under a gas limit of
+ * `ORDER_FEE_RECIPIENT_GAS`. Then the bundle is simulated with every transfer
+ * allowed to fail. The share of a designer or a founder that refuses in
+ * either goes to the DAO, reported in `refused`, and the rebuilt bundle is
+ * simulated in turn, so the fee stays the same and a recipient that refuses
+ * ETH never blocks the commit. When the DAO refuses in either, it throws. A committing call that would fail fails the simulation. Refuses a
  * chain where Multicall3 has no code at `multicall3`, and a DAO address that holds no code. The bundle returned
  * allows no call to fail.
  */
@@ -367,8 +392,19 @@ export async function planOrderFee(
     const baseFeePerGas = await readBaseFee(client);
     const fee = orderFee(root, baseFeePerGas);
 
-    // Every bundle is simulated before it is returned, one rebuilt for a refusal included.
     let refused: Exclude<OrderFeeRole, "dao">[] = [];
+    /** Counts the roles of `failed` shares among the refused; a share bound for the DAO stops the send. */
+    const refuse = (failed: readonly OrderFeeShare[]) => {
+        if (failed.some((s) => hexEqual(s.to, recipients.dao))) {
+            throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
+        }
+        refused = [...refused, ...failed.map((s) => s.role as Exclude<OrderFeeRole, "dao">)];
+    };
+    const offered = orderFeeShares(fee, recipients);
+    const taken = await Promise.all(offered.map((s) => takesItsShare(client, account, s)));
+    refuse(offered.filter((_, i) => !taken[i]));
+
+    // Every bundle is simulated before it is returned, one rebuilt for a refusal included.
     for (;;) {
         const shares = orderFeeShares(fee, recipients, refused);
         const trial = orderFeeBundle(shares, committing);
@@ -382,10 +418,7 @@ export async function planOrderFee(
         });
         const failed = shares.filter((_, i) => result[i]?.success !== true);
         if (failed.length === 0) return { ...trial, baseFeePerGas, fee, shares, refused };
-        if (failed.some((s) => hexEqual(s.to, recipients.dao))) {
-            throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
-        }
-        refused = [...refused, ...failed.map((s) => s.role as Exclude<OrderFeeRole, "dao">)];
+        refuse(failed);
     }
 }
 
