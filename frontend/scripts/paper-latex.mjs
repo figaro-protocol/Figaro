@@ -214,7 +214,7 @@ function inlineNode(node, ctx) {
             return `\\href{${escapeUrl(abs)}}{${text}}`;
         }
         default: {
-            if (hasClass(el, "font-semibold", "font-bold")) {
+            if (isBold(el)) {
                 const body = `\\textbf{${inner()}}`;
                 return hasClass(el, "not-italic") ? `\\textup{${body}}` : body;
             }
@@ -223,6 +223,11 @@ function inlineNode(node, ctx) {
             return inner();
         }
     }
+}
+
+/** Whether the page sets `el` bold. */
+function isBold(el) {
+    return hasClass(el, "font-semibold", "font-bold");
 }
 
 // ── Block ───────────────────────────────────────────────────────────────────
@@ -251,8 +256,7 @@ function blockChildren(el, ctx) {
 
 function heading(cmd, el, ctx) {
     const title = inlineChildren(el, ctx).trim();
-    const level = cmd === "section" ? "section" : cmd === "subsection" ? "subsection" : "subsubsection";
-    return `\\${cmd}*{${title}}\n\\phantomsection\\addcontentsline{toc}{${level}}{${title.replace(/\\\\/g, " ")}}\n\n`;
+    return `\\${cmd}*{${title}}\n\\phantomsection\\addcontentsline{toc}{${cmd}}{${title.replace(/\\\\/g, " ")}}\n\n`;
 }
 
 function listMarker(el) {
@@ -330,6 +334,11 @@ function figure(el, ctx) {
     return `\\begin{center}\n${body.trim()}${captionTex}\n\\end{center}\n\n`;
 }
 
+/** The page's set-off block, as a LaTeX quote. */
+function quote(el, ctx) {
+    return `\\begin{quote}\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
+}
+
 function blockNode(el, ctx) {
     if (el.nodeType !== 1 || isSkipped(el)) return "";
     if (hasClass(el, "katex-display")) return `\\[ ${katexSource(el)} \\]\n\n`;
@@ -345,7 +354,7 @@ function blockNode(el, ctx) {
             return heading("subsubsection", el, ctx);
         case "P": {
             // A paragraph the page sets bold (a formal block's label) stays bold.
-            const strong = hasClass(el, "font-semibold", "font-bold");
+            const strong = isBold(el);
             let out = "";
             let run = "";
             const flush = () => {
@@ -377,13 +386,13 @@ function blockNode(el, ctx) {
         case "HR":
             return "\\medskip\\noindent\\rule{\\linewidth}{0.4pt}\\medskip\n\n";
         case "BLOCKQUOTE":
-            return `\\begin{quote}\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
+            return quote(el, ctx);
         case "ASIDE":
             // PaperRemark: a set-off italic aside with an upright bold title.
             return `\\begin{quote}\\small\\itshape\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
         default:
             // A ruled block on the page (FormalBlock and its kin) is set off.
-            if (hasClass(el, "border-l-2")) return `\\begin{quote}\n${blockChildren(el, ctx).trim()}\n\\end{quote}\n\n`;
+            if (hasClass(el, "border-l-2")) return quote(el, ctx);
             return blockChildren(el, ctx);
     }
 }
