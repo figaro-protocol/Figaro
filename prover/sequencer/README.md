@@ -487,9 +487,10 @@ of losing the batch:
   moves; code that answers this relay's `eth_call` otherwise than the
   transaction (branching on `tx.origin`, `gasleft()` or a block field)
   reverts the batch at no cost, and an `eth_call` re-ask may name nobody, so
-  on any refused batch the relay dead-letters the batch's wallet-code
-  resolves alone (re-submittable, each buyer counted in the adversarial
-  signal) and re-queues the rest; a batch with no wallet-code operation is
+  on a refused batch that names nobody the relay dead-letters the batch's
+  wallet-code operations alone, one whose code could not be read again
+  included (re-submittable, each party counted in the adversarial
+  signal), and re-queues the rest; a batch with no wallet-code operation is
   isolated (see Mempool bounds). The gas and the length are this
   relay's plan, never the protocol's: the verifier bounds neither. The
   `settleBatch` send carries `SETTLE_GAS_HEADROOM_PCT` over the node's

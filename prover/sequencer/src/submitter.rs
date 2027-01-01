@@ -2962,6 +2962,47 @@ mod tests {
         assert_eq!(mempool.len().await, 1, "the unread wallet's waits");
     }
 
+    // The re-read after a refusal cannot read the code behind a wallet-code
+    // attestation. Where the refusal names nobody, the attestation is
+    // dead-lettered, as one whose code answers yes is, and the commit beside it
+    // is queued again. Where it names a wallet that revoked, the attestation is
+    // queued again with the rest.
+    #[tokio::test]
+    async fn an_unread_wallet_code_operation_is_dropped_only_by_a_refusal_that_names_nobody() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        for revokes in [false, true] {
+            let refused = AtomicBool::new(false);
+            let double = tick_double_with(tick_chain(1_000, vec![], 0), move |method, params| {
+                if method == "eth_estimateGas" && !refused.swap(true, SeqCst) {
+                    return Some(crate::rpc_double::reverted());
+                }
+                let after = refused.load(SeqCst);
+                let held = if revokes && after {
+                    U256::ZERO
+                } else {
+                    U256::MAX
+                };
+                code_read(method, params, !after)
+                    .or_else(|| funding_read(method, params, |_| Some(held)))
+            })
+            .await;
+            let (mempool, commit, attestation) = commit_and_wallet_code_attestation().await;
+            let mut relay = relay_on(&mempool, double.url.clone()).await;
+            relay.funding = Some(gate(double.url.clone()));
+            one_tick(&relay).await;
+            let (dropped, said, waits) = if revokes {
+                (commit, "revoked after the funding check", attestation)
+            } else {
+                (attestation, "nobody was named", commit)
+            };
+            let why = reason_of(&relay, dropped).await;
+            assert!(why.contains(said), "{why}");
+            assert_eq!(relay.failures.snapshot().await.0, 1, "one is dropped");
+            let queued = mempool.drain().await;
+            assert_eq!(crate::test_support::ids_of(&queued), vec![waits]);
+        }
+    }
+
     // A verdict is named when it dead-letters anyone or queues anyone again,
     // either alone, and a revoker or a refusing wallet's code is named with
     // no other kind beside it.

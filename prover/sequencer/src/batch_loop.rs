@@ -556,8 +556,11 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // else's bond: a wallet-code operation whose party's code
                 // answered yes at formation and no at resolution, or
                 // burned the gas forwarded to it. Its code is
-                // asked again; only a verdict names it, a read failure
-                // re-queues with the rest.
+                // asked again, and only a verdict names it. A read failure
+                // tells no more than a yes does, and goes where a yes goes:
+                // queued again with the rest when the re-reads name someone,
+                // dead-lettered with the batch's other wallet-code
+                // operations when they name nobody.
                 let (kept, code_dropped) = submitter::filter_wallet_code_ops(
                     funding.as_ref(),
                     std::mem::take(&mut still_funded),
