@@ -1,5 +1,5 @@
 /**
- * /audit/view read from the Core's logs alone: a Core at `CORE` with no batch
+ * /audit/view read from the Core's and the coordinator's logs alone: a Core at `CORE` with no batch
  * verifier, a coordinator at `COORDINATOR`, a client that answers no call, and
  * one scan a test answers by event name through `coreLogs.logs`. No wallet is
  * connected unless a test's own stand-in says so, and no new head arrives.
@@ -12,7 +12,7 @@ import type { Hex } from "viem";
 import { orderCommittedLog, word } from "../lib/__fixtures__/coreLogs";
 import { BUYER, CLIENT, COORDINATOR, CORE, PROCESS, SELLER } from "./parties";
 
-/** The Core's logs, by event name. */
+/** The logs of the Core and the coordinator, by event name. */
 export const coreLogs = { logs: {} as Record<string, unknown[]> };
 
 export const FIRST_ORDER = word(0x0bd1);
@@ -30,7 +30,9 @@ export const strangerOrderLog = (checkoutHash: Hex) =>
 vi.mock("wagmi", async () => (await import("./wagmiMock")).wagmiMock({ client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
 }));
-vi.mock("@/lib/core/eventCache", async () => (await import("./historyViewMock")).coreLogsCacheMock(CORE, () => coreLogs.logs));
+// A scan answers the logs its address emitted, so a coordinator's attestation is read beside the Core's commits.
+vi.mock("@/lib/core/eventCache", async () => (await import("./historyViewMock")).scanOnceCacheMock(async (_chainId: number, opts: { address: string; eventName: string }) =>
+    (coreLogs.logs[opts.eventName] ?? []).filter((log) => (log as { address: string }).address.toLowerCase() === opts.address.toLowerCase())));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("./contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
         contracts: { core: CORE, batchVerifier: "" }, batchVerifier: () => null, coordinator: () => COORDINATOR,

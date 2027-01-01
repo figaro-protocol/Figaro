@@ -16,8 +16,9 @@
  *     checkoutHash by a pasted inclusion proof.
  *
  *   • Mode C — Search: paste any hex hash (e.g. from the audit-bundle
- *     PDF's hash appendix); the component searches a set of orders and their
- *     agreements and reports which event field / clause / leaf matches it.
+ *     PDF's hash appendix); the component looks it up among the hashes that
+ *     appendix lists (`hashAnchorsOf`), over a set of orders, their agreements
+ *     and their attestations, and reports what it anchors to.
  *     On `/audit/view?process=<processId>` the page hands it the orders of
  *     the process it read from the chain (`processOrders`), and the search
  *     needs no wallet. On `/audit`, with no process, it searches the orders
@@ -28,11 +29,10 @@
  * uses internally — verifiability follows from using the canonical
  * functions, not a re-implementation.
  */
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
+import { useChainId } from "wagmi";
 import {
     computeCheckoutHash,
-    computeProvenanceLeaf,
-    computeTopologyLeaf,
     computeClauseLeaf,
     verifyInclusionProof,
     type Agreement,
@@ -42,15 +42,18 @@ import {
 import { useWalletOrders } from "@/hooks/useProcessOrders";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
 import type { Order } from "@/lib/core/store";
-import type { NetworkRead } from "@/lib/shared/networkRead";
+import { getAllAttestationRecords } from "@/lib/core/attestationIndexer";
+import { presentValue, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual, isBytes32Hex } from "@/lib/shared/evm";
 import { plural } from "@/lib/shared/utils";
-import { orderHashSourceLocation, processIdSourceLocation } from "@/lib/data/audit/hashAppendix";
+import { hashAnchorsOf } from "@/lib/data/audit/hashAppendix";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { ErrorBox } from "@/components/ui/ErrorBox";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Tabs } from "@/components/ui/Tabs";
-import { presentValue } from "@/lib/shared/networkRead";
 
 type Mode = "agreement" | "clause" | "search";
 
@@ -99,15 +102,19 @@ export function HashVerifier({ processOrders }: { processOrders?: NetworkRead<Or
 
 // ── Result display ─────────────────────────────────────────────────────────
 
-/** One labelled field a hash, a proof or a document is pasted into: a text
- *  area when it is given rows, else one line. */
-function PasteField({ label, value, onChange, testId, rows, placeholder = "0x…" }: {
+/** What a paste field says of itself, apart from its value. */
+interface PasteFieldLabels {
     label: string;
-    value: string;
-    onChange: (value: string) => void;
     testId: string;
     rows?: number;
     placeholder?: string;
+}
+
+/** One labelled field a hash, a proof or a document is pasted into: a text
+ *  area when it is given rows, else one line. */
+function PasteField({ label, value, onChange, testId, rows, placeholder = "0x…" }: PasteFieldLabels & {
+    value: string;
+    onChange: (value: string) => void;
 }) {
     const field = {
         value,
@@ -149,14 +156,6 @@ function HashResult({ computed, expected, label }: {
                     {match ? "✓ Matches expected hash" : "✗ Does not match expected hash"}
                 </div>
             )}
-        </div>
-    );
-}
-
-function ErrorBox({ message }: { message: string }) {
-    return (
-        <div className="rounded border border-error/30 bg-error/10 p-4 text-xs text-error-fg" data-testid="verify-error">
-            {message}
         </div>
     );
 }
@@ -207,26 +206,51 @@ function agreementHashOf(parsed: Agreement): Hex | Refused {
     return computeCheckoutHash(parsed);
 }
 
-function AgreementMode() {
+/** A mode that recomputes one hash from a pasted document: the document's
+ *  field, the field of the hash it should give, and the recomputed hash or the
+ *  refusal. `children` adds what the mode asks of the recomputed hash, which is
+ *  undefined until the document gives one. */
+function PastedDocumentMode<T>({ testId, intro, documentField, expectedField, hashOf, resultLabel, children }: {
+    testId: string;
+    intro: ReactNode;
+    documentField: PasteFieldLabels;
+    expectedField: PasteFieldLabels;
+    hashOf: (parsed: T) => Hex | Refused;
+    resultLabel: string;
+    children?: (hash: Hex | undefined) => ReactNode;
+}) {
     const [json, setJson] = useState("");
     const [expected, setExpected] = useState("");
-
-    const result = useMemo(() => readPastedJson(json, agreementHashOf), [json]);
+    const result = useMemo(() => readPastedJson(json, hashOf), [json, hashOf]);
 
     return (
-        <div className="space-y-4" data-testid="verify-agreement-mode">
-            <p className="text-xs text-ink-body">
+        <div className="space-y-4" data-testid={testId}>
+            <p className="text-xs text-ink-body">{intro}</p>
+            <PasteField {...documentField} value={json} onChange={setJson} />
+            <PasteField {...expectedField} value={expected} onChange={setExpected} />
+            {result.kind === "error" && <ErrorBox data-testid="verify-error">{result.message}</ErrorBox>}
+            {result.kind === "ok" && (
+                <HashResult computed={result.hash} expected={expected.trim()} label={resultLabel} />
+            )}
+            {children?.(result.kind === "ok" ? result.hash : undefined)}
+        </div>
+    );
+}
+
+function AgreementMode() {
+    return (
+        <PastedDocumentMode
+            testId="verify-agreement-mode"
+            intro={<>
                 Paste an `Agreement` JSON (the off-chain document referenced by `checkoutHash`).
                 The recomputed merkle root is shown below — compare to the on-chain
                 `OrderCommitted.checkoutHash` event field.
-            </p>
-            <PasteField label="Agreement JSON" value={json} onChange={setJson} testId="verify-agreement-input" rows={12} placeholder='{"version":"a1","buyer":"0x...","seller":"0x...","clauses":[...]}' />
-            <PasteField label="Expected checkoutHash (optional)" value={expected} onChange={setExpected} testId="verify-agreement-expected" />
-            {result.kind === "error" && <ErrorBox message={result.message} />}
-            {result.kind === "ok" && (
-                <HashResult computed={result.hash} expected={expected.trim()} label="Recomputed agreement merkle root" />
-            )}
-        </div>
+            </>}
+            documentField={{ label: "Agreement JSON", testId: "verify-agreement-input", rows: 12, placeholder: '{"version":"a1","buyer":"0x...","seller":"0x...","clauses":[...]}' }}
+            expectedField={{ label: "Expected checkoutHash (optional)", testId: "verify-agreement-expected" }}
+            hashOf={agreementHashOf}
+            resultLabel="Recomputed agreement merkle root"
+        />
     );
 }
 
@@ -279,36 +303,39 @@ function readInclusion(leaf: string | undefined, checkoutHash: string, proofText
 }
 
 function ClauseMode() {
-    const [json, setJson] = useState("");
-    const [expected, setExpected] = useState("");
-    const [checkoutHash, setCheckoutHash] = useState("");
-    const [proof, setProof] = useState("");
-
-    const result = useMemo(() => readPastedJson(json, clauseLeafOf), [json]);
-    const inclusion = useMemo(
-        () => readInclusion(result.kind === "ok" ? result.hash : undefined, checkoutHash, proof),
-        [result, checkoutHash, proof],
-    );
-
     return (
-        <div className="space-y-4" data-testid="verify-clause-mode">
-            <p className="text-xs text-ink-body">
+        <PastedDocumentMode
+            testId="verify-clause-mode"
+            intro={<>
                 Paste a single `AgreementClause` JSON (one clause from an
                 agreement), with its `data`, or with only its `dataHash` where
                 that is what you hold: both give the same leaf. The recomputed
                 leaf hash is shown below — compare to the clause&apos;s leaf in
                 the audit-bundle hash appendix, or check it against the
                 order&apos;s `checkoutHash` with the leaf&apos;s inclusion proof.
-            </p>
-            <PasteField label="Clause JSON" value={json} onChange={setJson} testId="verify-clause-input" rows={8} placeholder='{"clause":"0x<clause key>","data":{"<field>":"<value>"}} or {"clause":"0x<clause key>","dataHash":"0x…"}' />
-            <PasteField label="Expected leaf hash (optional)" value={expected} onChange={setExpected} testId="verify-clause-expected" />
-            {result.kind === "error" && <ErrorBox message={result.message} />}
-            {result.kind === "ok" && (
-                <HashResult computed={result.hash} expected={expected.trim()} label="Recomputed clause leaf hash" />
-            )}
+            </>}
+            documentField={{ label: "Clause JSON", testId: "verify-clause-input", rows: 8, placeholder: '{"clause":"0x<clause key>","data":{"<field>":"<value>"}} or {"clause":"0x<clause key>","dataHash":"0x…"}' }}
+            expectedField={{ label: "Expected leaf hash (optional)", testId: "verify-clause-expected" }}
+            hashOf={clauseLeafOf}
+            resultLabel="Recomputed clause leaf hash"
+        >
+            {(leaf) => <InclusionCheck leaf={leaf} />}
+        </PastedDocumentMode>
+    );
+}
+
+/** The check of a recomputed leaf against an order's checkoutHash, by the
+ *  inclusion proof pasted. */
+function InclusionCheck({ leaf }: { leaf: Hex | undefined }) {
+    const [checkoutHash, setCheckoutHash] = useState("");
+    const [proof, setProof] = useState("");
+    const inclusion = useMemo(() => readInclusion(leaf, checkoutHash, proof), [leaf, checkoutHash, proof]);
+
+    return (
+        <>
             <PasteField label="The order's checkoutHash (optional)" value={checkoutHash} onChange={setCheckoutHash} testId="verify-clause-checkout-hash" />
             <PasteField label="The leaf's inclusion proof: its sibling hashes, as a JSON array or one per line" value={proof} onChange={setProof} testId="verify-clause-proof" rows={4} placeholder='["0x…","0x…"]' />
-            {inclusion.kind === "error" && <ErrorBox message={inclusion.message} />}
+            {inclusion.kind === "error" && <ErrorBox data-testid="verify-error">{inclusion.message}</ErrorBox>}
             {inclusion.kind === "ok" && (
                 <div
                     className={`rounded border border-default bg-subtle p-4 text-xs font-semibold ${inclusion.included ? "text-success-fg" : "text-error-fg"}`}
@@ -319,17 +346,11 @@ function ClauseMode() {
                         : "✗ This leaf and proof do not rebuild this checkoutHash"}
                 </div>
             )}
-        </div>
+        </>
     );
 }
 
 // ── Mode C — Hash search ───────────────────────────────────────────────────
-
-interface HashHit {
-    kind: "checkoutHash" | "clause-leaf" | "provenance-leaf" | "topology-leaf" | "orderHash" | "processId";
-    label: string;
-    location: string;
-}
 
 /** The search over every order the connected wallet is a party to. */
 function WalletSearchMode() {
@@ -342,85 +363,42 @@ function SearchMode({ ordersRead, scope }: { ordersRead: NetworkRead<Order[]>; s
     const [hash, setHash] = useState("");
     const orders = useMemo(() => presentValue(ordersRead) ?? [], [ordersRead]);
     const agreements = useAgreementsOfOrders(orders);
+    const chainId = useChainId();
 
-    const hits = useMemo<HashHit[]>(() => {
-        const target = hash.trim().toLowerCase();
+    const attestationsRead = useNetworkRead(
+        chainId ? [chainId] : null,
+        () => readNetwork("HashVerifier.attestations", () => getAllAttestationRecords(chainId)),
+    );
+
+    // The same hashes the evidence file's appendix lists, one order at a time.
+    const hits = useMemo(() => {
+        const target = hash.trim();
         if (!target) return [];
-
-        const found: HashHit[] = [];
-        for (const order of orders) {
-            if (hexEqual(order.orderHash, target)) {
-                found.push({
-                    kind: "orderHash",
-                    label: `Order hash for buyer ${order.buyer} ↔ seller ${order.seller}`,
-                    location: `${orderHashSourceLocation(order.path)} (state ${order.state})`,
-                });
-            }
-            if (hexEqual(order.processId, target)) {
-                found.push({
-                    kind: "processId",
-                    label: `Process id (root buyer: ${order.buyer})`,
-                    location: processIdSourceLocation(order.path),
-                });
-            }
-            if (hexEqual(order.checkoutHash, target)) {
-                found.push({
-                    kind: "checkoutHash",
-                    label: `Agreement merkle root (order ${order.orderHash})`,
-                    location: `OrderCommitted.checkoutHash event field`,
-                });
-            }
-            // Walk each order's hydrated agreement and see if any clause leaf matches.
-            const agreement = order.checkoutHash
-                ? (agreements.get(order.checkoutHash) ?? null)
-                : null;
-            if (agreement) {
-                for (const clauseEntry of agreement.clauses) {
-                    if (hexEqual(computeClauseLeaf(clauseEntry), target)) {
-                        found.push({
-                            kind: "clause-leaf",
-                            label: `Clause leaf — ${clauseEntry.clause}`,
-                            location: `Merkle leaf under checkoutHash ${order.checkoutHash} (order ${order.orderHash})`,
-                        });
-                    }
-                }
-                // The agreement format's provenance leaf — a leaf of the same
-                // tree, under the reserved key, never a clause.
-                if (agreement.provenance !== undefined
-                    && hexEqual(computeProvenanceLeaf(agreement.provenance.agreementHash, agreement.provenance.processDesignHash), target)) {
-                    found.push({
-                        kind: "provenance-leaf",
-                        label: `Provenance leaf — agreement ${agreement.provenance.agreementHash} in process design ${agreement.provenance.processDesignHash}`,
-                        location: `Merkle leaf under checkoutHash ${order.checkoutHash} (order ${order.orderHash})`,
-                    });
-                }
-                // The agreement format's topology leaf — the orders this order
-                // follows, in a leaf shape of its own, never a clause.
-                if (agreement.follows !== undefined && hexEqual(computeTopologyLeaf(agreement.follows), target)) {
-                    found.push({
-                        kind: "topology-leaf",
-                        label: `Topology leaf — the ${agreement.follows.length} order(s) this order follows`,
-                        location: `Merkle leaf under checkoutHash ${order.checkoutHash} (order ${order.orderHash})`,
-                    });
-                }
-            }
-        }
-        return found;
-    }, [hash, orders, agreements]);
+        const attestations = presentValue(attestationsRead) ?? [];
+        return orders.flatMap((order) =>
+            hashAnchorsOf(order, agreements.get(order.checkoutHash ?? "") ?? null, attestations)
+                .filter((anchor) => hexEqual(anchor.hash, target))
+                .map((anchor) => ({ anchor, order })));
+    }, [hash, orders, agreements, attestationsRead]);
+    const failed = ordersRead.status === "failed" || attestationsRead.status === "failed";
+    const searched = ordersRead.status === "present" && attestationsRead.status === "present";
 
     return (
         <div className="space-y-4" data-testid="verify-search-mode">
             <p className="text-xs text-ink-body">
                 Paste any hex hash from an audit bundle. The search walks the
-                orders {scope === "process" ? "of this process" : "the connected wallet is a party to"} and
-                their agreements, and reports what each match anchors to. Use this
+                orders {scope === "process" ? "of this process" : "the connected wallet is a party to"},
+                their agreements and their attestations, and reports what each match anchors to. Use this
                 to chase a hash from the bundle PDF&apos;s hash appendix to its
                 on-chain source.
             </p>
             <PasteField label="Hash to look up" value={hash} onChange={setHash} testId="verify-search-input" />
-            {hash.trim() && ordersRead.status === "present" && hits.length === 0 && (
+            {hash.trim() && failed && hits.length === 0 && (
+                <NetworkReadFailedNotice what="the orders and attestations to search" testId="verify-search-unread" />
+            )}
+            {hash.trim() && searched && hits.length === 0 && (
                 <div className="rounded border border-default bg-subtle p-4 text-xs text-ink-body" data-testid="verify-search-no-hits">
-                    No match in locally-loaded orders + agreements. Try modes A or B
+                    No match in the orders, attestations and agreements this page read. Try modes A or B
                     with the hash&apos;s source content{scope === "wallet"
                         ? ", or open the relevant process audit first with the process-ID field above"
                         : ""}.
@@ -431,15 +409,16 @@ function SearchMode({ ordersRead, scope }: { ordersRead: NetworkRead<Order[]>; s
                     <p className="text-[11px] font-semibold text-ink-muted">
                         {plural(hits.length, "match", "matches")}
                     </p>
-                    {hits.map((hit, i) => (
+                    {hits.map(({ anchor, order }, i) => (
                         <div
                             key={i}
                             className="rounded border border-success/30 bg-success/10 p-4 space-y-1"
                             data-testid={`verify-search-hit-${i}`}
                         >
-                            <p className="text-[10px] font-semibold text-success-fg">{hit.kind}</p>
-                            <p className="text-xs font-semibold text-ink-primary">{hit.label}</p>
-                            <p className="text-[11px] text-ink-body">{hit.location}</p>
+                            <p className="text-[10px] font-semibold text-success-fg">{anchor.kind}</p>
+                            <p className="text-xs font-semibold text-ink-primary">{anchor.label}</p>
+                            <p className="text-[11px] text-ink-body break-all">Order {order.orderHash}, buyer {order.buyer}, seller {order.seller}</p>
+                            <p className="text-[11px] text-ink-body break-words">{anchor.sourceLocation}</p>
                         </div>
                     ))}
                 </div>

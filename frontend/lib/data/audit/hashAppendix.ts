@@ -48,7 +48,7 @@ type HashAnchorKind =
     | "order-hash"
     | "process-id";
 
-interface HashAnchor {
+export interface HashAnchor {
     kind: HashAnchorKind;
     /** Display label for the appendix table row. */
     label: string;
@@ -72,7 +72,7 @@ export interface HashAppendixDocument extends ExtractedDocument {
  *  `processes`; `FigaroBatchVerifier` stores no mapping, only one `stateRoot`
  *  over every batched process, rebuilt from its `BatchOperations` events.
  *  An order whose path was not read is told on both paths. */
-export function processIdSourceLocation(path: ResolutionUniverse | undefined): string {
+function processIdSourceLocation(path: ResolutionUniverse | undefined): string {
     const direct = "OrderCommitted.processId, emitted by FigaroCore; FigaroCore.processes[processId] stores the process's buyer, token, running total and count of open orders";
     const batch = "OrderCommitted.processId, emitted by FigaroBatchVerifier; the verifier keeps no mapping per process, only one stateRoot over every batched process, which a reader rebuilds from its BatchOperations events";
     if (path === "direct") return direct;
@@ -83,7 +83,7 @@ export function processIdSourceLocation(path: ResolutionUniverse | undefined): s
 /** Where an order's hash stands on chain, on the order's path. `FigaroCore`
  *  stores each order's status in `orderStatus`; `FigaroBatchVerifier`
  *  stores none and emits the order under its own EIP-712 domain. */
-export function orderHashSourceLocation(path: ResolutionUniverse | undefined): string {
+function orderHashSourceLocation(path: ResolutionUniverse | undefined): string {
     const direct = "OrderCommitted.orderHash, emitted by FigaroCore; FigaroCore.orderStatus[orderHash] stores its status (1 committed, 2 resolved)";
     const batch = "OrderCommitted.orderHash, emitted by FigaroBatchVerifier under its own EIP-712 domain; the verifier keeps no mapping per order";
     if (path === "direct") return direct;
@@ -118,11 +118,15 @@ function attestationSource(path: ResolutionUniverse | undefined): string {
     return `emitted by AttestationCoordinator on the direct path, or by FigaroBatchVerifier for a batched order. Each takes and emits only this hash, ${held}`;
 }
 
-export function buildHashAppendix(
+/** Every hash an order leaves: the evidence file's appendix prints them and
+ *  the audit page's search looks a pasted hash up among them. An order whose
+ *  agreement the reader does not hold (`null`) gives the hashes its events
+ *  carry, without the leaves of the agreement's tree. */
+export function hashAnchorsOf(
     order: Order,
-    agreement: Agreement,
+    agreement: Agreement | null,
     attestations: readonly AttestationRecord[],
-): HashAppendixDocument {
+): HashAnchor[] {
     const anchors: HashAnchor[] = [];
 
     // 1. Top-level identifiers.
@@ -150,7 +154,7 @@ export function buildHashAppendix(
     // 3. Each agreement clause's leaf, recomputed from the clause as this
     //    file holds it: its data, or, where the public form withheld a
     //    private clause, its dataHash. Both give the same leaf.
-    for (const clauseEntry of agreement.clauses) {
+    for (const clauseEntry of agreement?.clauses ?? []) {
         anchors.push({
             kind: "agreement-clause-leaf",
             label: `Clause leaf — ${clauseEntry.clause}`,
@@ -163,7 +167,7 @@ export function buildHashAppendix(
     //     the order instantiated and the process design hash of its process design,
     //     under the reserved key. A leaf of the same tree: without it the
     //     listed leaves do not rebuild the root.
-    if (agreement.provenance !== undefined) {
+    if (agreement?.provenance !== undefined) {
         const { agreementHash, processDesignHash } = agreement.provenance;
         anchors.push({
             kind: "agreement-provenance-leaf",
@@ -176,7 +180,7 @@ export function buildHashAppendix(
     // 3c. The agreement FORMAT's topology leaf — the order hashes of the
     //     orders this order follows, in a leaf shape of its own. A leaf of
     //     the same tree: without it the listed leaves do not rebuild the root.
-    if (agreement.follows !== undefined) {
+    if (agreement?.follows !== undefined) {
         anchors.push({
             kind: "agreement-topology-leaf",
             label: `Topology leaf — the ${agreement.follows.length} order(s) this order follows`,
@@ -197,9 +201,17 @@ export function buildHashAppendix(
         });
     }
 
+    return anchors;
+}
+
+export function buildHashAppendix(
+    order: Order,
+    agreement: Agreement,
+    attestations: readonly AttestationRecord[],
+): HashAppendixDocument {
     return {
         ...documentHeader(order, "Hash appendix — verification anchors"),
-        anchors,
+        anchors: hashAnchorsOf(order, agreement, attestations),
     };
 }
 

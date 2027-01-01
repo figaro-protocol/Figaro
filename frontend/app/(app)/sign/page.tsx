@@ -34,6 +34,7 @@ import { useSearchParams } from "next/navigation";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { ErrorBox } from "@/components/ui/ErrorBox";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { chainStanding, chooseReceivedOrder, deriveSignState, pageReadsChain, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
@@ -97,9 +98,6 @@ import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
-
-/** The box a refusal of the order stands in. */
-const REFUSAL_BOX = "rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg";
 
 /** The reasons a sealed order that reached the wallet was not opened, in
  *  the order /sign states them. */
@@ -739,7 +737,7 @@ function SignPageContent() {
                     </h2>
 
                     {agreementCheck && !agreementCheck.ok && (
-                        <div className={REFUSAL_BOX} data-testid="sign-agreement-invalid">
+                        <ErrorBox className="px-3 py-2" data-testid="sign-agreement-invalid">
                             {agreementCheck.unreadDesign !== null && (agreementCheck.refusedDesign ? (
                                 <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-design-refused">
                                     {processDesignRefusedText(agreementCheck.unreadDesign, agreementCheck.refusedDesign)} Do not proceed.
@@ -765,7 +763,7 @@ function SignPageContent() {
                                     </ul>
                                 </>
                             )}
-                        </div>
+                        </ErrorBox>
                     )}
                     {agreementCheck?.ok && (
                         <p className="text-xs text-success-fg" data-testid="sign-agreement-verified">
@@ -940,9 +938,9 @@ function SignPageContent() {
 
                     {/* Payment authorization before counter-signing */}
                     {needsMySignature && sellerBinding && !sellerBinding.ok && (
-                        <p className={`${REFUSAL_BOX} break-all`} data-testid="sign-binding-refused">
+                        <ErrorBox className="px-3 py-2 break-all" data-testid="sign-binding-refused">
                             {sellerBinding.reason}
-                        </p>
+                        </ErrorBox>
                     )}
                     {needsMySignature && !isPublicForm && <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-counter-sign" />}
                     {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalToken && orderPath && orderContract && (
