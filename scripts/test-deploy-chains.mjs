@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { DEPLOYMENT_LINKS } from "../sdk/src/releaseCode.ts";
+import { NEVER_RECORDED } from "./release-code-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wrapper = path.join(root, "scripts/deploy-sepolia.sh");
@@ -92,10 +93,6 @@ test("a chain whose table entry names no router names the swap coordinator absen
         assert.equal(absent.includes("witnessSwapAndCommitCoordinator"), vars.ROUTER_REQUIRED !== "1", `${id}: witnessSwapAndCommitCoordinator`);
     }
 });
-
-/** What Figaro's deploy did not deploy, and an endpoint: no deployment record
- *  names them (deployments/README.md). */
-const NEVER_RECORDED = ["permit2", "swapRouter", "swapQuoter", "multisender", "rpcUrl"];
 
 test("no deploy script writes into a record a contract Figaro did not deploy, or an endpoint", () => {
     const scripts = ["deploy-sepolia.sh", "deploy-mainnet.sh", "deploy-local.sh", "deploy-swap-coordinator.sh"];

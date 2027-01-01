@@ -17,6 +17,7 @@
 
 import fs from "node:fs";
 import { isProgram } from "./run-as-program.mjs";
+import { errorText } from "../ecosystem-agents/runtime/errorText.mjs";
 
 /** The scheme and host of `url` (the port kept, the user and password left
  *  out), or "(an unreadable URL)" when it does not parse. */
@@ -35,8 +36,8 @@ export function withUrlHosts(text) {
     return String(text).replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()]+/gi, (u) => urlHost(u));
 }
 
-/** What was thrown, as text: an error's message, or the value itself. */
-export const errorText = (thrown) => (thrown instanceof Error ? thrown.message : String(thrown));
+/** What was thrown, as text: the runtime's one wording. */
+export { errorText };
 
 /** The end of a script that failed: the error on standard error under the
  *  script's name, every URL in it cut to its scheme and host, and exit
