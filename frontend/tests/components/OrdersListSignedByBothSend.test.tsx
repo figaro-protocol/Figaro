@@ -46,18 +46,8 @@ vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).orders
 }));
 // Nothing is pending but the order a test hands the channel for submission,
 // which stays pending while the chain read says it is not committed.
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>();
-    const quiet = (await import("../support/ordersListQuiet")).nothingPendingMock(actual);
-    return {
-        ...quiet,
-        usePendingSellerSignature: (awaits: unknown) => {
-            const { isUncommitted } = actual.useIsUncommitted();
-            const pending = awaits === actual.awaitsMyBroadcast && m.ready && isUncommitted(m.ready as CommitmentPayload) ? [m.ready] : [];
-            return { pending, dismiss: () => { m.ready = null; } };
-        },
-    };
-});
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
+    (await import("../support/ordersListQuiet")).readyPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>(), () => m.ready));
 vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock({
     commitOrder: (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => {
         m.calls.push({ payload, opts });
