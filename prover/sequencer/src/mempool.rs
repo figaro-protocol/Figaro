@@ -55,6 +55,11 @@ pub struct PendingOp {
     pub payment: Option<OrderPayment>,
 }
 
+/// The ids `/submit` answered for `ops`, in their order.
+pub fn ids_of(ops: &[PendingOp]) -> Vec<u64> {
+    ops.iter().map(|p| p.id).collect()
+}
+
 /// What an operation names, whichever way it is authorized: the commitment a
 /// commit brings, the process a resolve closes with the orders it lists, the
 /// order an attestation targets.

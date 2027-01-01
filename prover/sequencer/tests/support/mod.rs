@@ -132,10 +132,7 @@ pub fn pending(id: u64, op: KernelOp) -> PendingOp {
 /// payment through it.
 pub const MULTICALL3: Address = address!("cA11bde05977b3631167028862bE2a173976CA11");
 
-/// The ids of `ops`, in their order.
-pub fn ids_of(ops: &[PendingOp]) -> Vec<u64> {
-    ops.iter().map(|p| p.id).collect()
-}
+pub use figaro_sequencer::mempool::ids_of;
 
 /// The commitment `op` commits.
 pub fn commitment_of(op: &KernelOp) -> &Commitment {

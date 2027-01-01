@@ -16,7 +16,7 @@ use figaro_kernel::types::{BatchInput, KernelStateSnapshot};
 use crate::api::{self, FailureLog};
 use crate::assembler::{self, AssemblerConfig};
 use crate::gas;
-use crate::mempool::{Mempool, PendingOp};
+use crate::mempool::{ids_of, Mempool, PendingOp};
 use crate::payment::{self, PaymentGate};
 use crate::prover::{self, ProveResult};
 use crate::state::{self, Held, NextState, StateMirror, StateStore};
@@ -212,44 +212,49 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // shortfall is dead-lettered and re-submittable, never proved; a
     // commit whose funding could not be read is deferred, and read again
     // when it is next drained.
-    let (valid, unfunded, unread) = submitter::filter_funded_commits(funding.as_ref(), valid).await;
-    for (p, reason, _) in &unfunded {
-        api::record_drop(failures, p, reason, "batch formation").await;
-    }
-    let unread: Vec<PendingOp> = unread
-        .into_iter()
-        .map(|(p, reason, _)| {
-            info!(id = p.id, %reason, "Deferred at batch formation — funding could not be read");
-            p
-        })
-        .collect();
+    //
     // A wallet-code operation whose party's code does not validate it, as
     // the verifier will ask, reverts the whole batch on chain, a resolve
-    // and an attestation alike: dropped here, alone.
-    let (valid, unvalidated) = submitter::filter_wallet_code_ops(funding.as_ref(), valid).await;
-    api::record_dropped(failures, &unvalidated, "batch formation").await;
+    // and an attestation alike: dropped here, alone, and so is one whose
+    // party's code could not be asked.
+    //
     // Every order pays its fee and its share of the gas in the transaction
     // that lands it: a commit whose payment fails would revert the whole
     // batch, or be carried unpaid. Judged before anything is proved, as its
     // bonds are, and dead-lettered alone; one that could not be asked of the
     // chain is deferred.
-    let paid = payment::filter_paid_commits(payments.as_ref(), valid).await;
-    let mut valid = paid.kept;
-    let unpaid = paid.unpaid;
+    let Asked {
+        kept: mut valid,
+        unfunded,
+        funding_unread,
+        code_dropped,
+        unpaid,
+        payment_unread,
+    } = ask_the_chain(funding.as_ref(), payments.as_ref(), valid).await;
+    for (p, reason, _) in &unfunded {
+        api::record_drop(failures, p, reason, "batch formation").await;
+    }
+    api::record_dropped(failures, &code_dropped, "batch formation").await;
     for (p, reason, _) in &unpaid {
         api::record_drop(failures, p, reason, "batch formation").await;
     }
-    let mut unread = unread;
-    unread.extend(paid.unread.into_iter().map(|(p, reason)| {
+    let mut unread: Vec<PendingOp> =
+        Vec::with_capacity(funding_unread.len() + payment_unread.len());
+    for (p, reason, _) in funding_unread {
+        info!(id = p.id, %reason, "Deferred at batch formation — funding could not be read");
+        unread.push(p);
+    }
+    for (p, reason) in payment_unread {
         info!(id = p.id, %reason, "Deferred at batch formation — its payment could not be asked");
-        p
-    }));
+        unread.push(p);
+    }
     // What was filtered into an order behind a dropped commit or
     // attestation is filtered again without it, as after a capacity
     // drop: left in the batch, it would fail the Core's rules at planning and
     // cost the whole tick's batch. What applies once the deferred commits
     // are restored moves with them; the rest is dead-lettered.
-    if !unfunded.is_empty() || !unvalidated.is_empty() || !unpaid.is_empty() || !unread.is_empty() {
+    if !unfunded.is_empty() || !code_dropped.is_empty() || !unpaid.is_empty() || !unread.is_empty()
+    {
         // Each that follows a deferred operation rides behind what it was
         // filtered behind, and is dead-lettered with it.
         let crate::mempool::Refiltered {
@@ -392,11 +397,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             // (`gas::trim_ops_to_budget`). The first passed the mirror's
             // trial on its own, so this is no operation's fault.
             Err(e) => {
-                let n = valid.len();
-                error!(%e, ops = n, "Batch failed to execute while being planned — dead-lettered");
-                failures
-                    .record(&ids_of(&valid), format!("planning failed: {e}"))
-                    .await;
+                dead_letter_batch(failures, &valid, "planning", &e).await;
                 valid.clear();
                 break None;
             }
@@ -449,10 +450,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             // to prove as a whole — a filter/mirror divergence, not a
             // normal poison op. Re-queuing would loop forever, so
             // dead-letter the batch instead.
-            error!(%e, ops = op_count, "Batch failed to prove after filtering — dead-lettered");
-            failures
-                .record(&ids_of(&valid), format!("prove failed: {e}"))
-                .await;
+            dead_letter_batch(failures, &valid, "prove", &e).await;
             return Ok(());
         }
     };
@@ -535,23 +533,17 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // retry keeps it, so no operation is tried before one
                 // it was built on.
                 let order: Vec<B256> = valid.iter().map(|p| p.key).collect();
+                let asked = ask_the_chain(funding.as_ref(), payments.as_ref(), valid).await;
                 // Only a VERIFIED shortfall names a revoker; a wallet
                 // whose read failed is re-queued below
-                // and must not be logged as one.
-                let (mut still_funded, mut revoked, unverifiable) =
-                    submitter::filter_funded_commits(funding.as_ref(), valid).await;
-                let mut unverifiable: Vec<PendingOp> =
-                    unverifiable.into_iter().map(|(op, _, _)| op).collect();
-                // So is a payment withdrawn, spent or expired since: its
-                // redemption reverts the batch the same way.
-                let paid = payment::filter_paid_commits(
-                    payments.as_ref(),
-                    std::mem::take(&mut still_funded),
-                )
-                .await;
-                still_funded = paid.kept;
-                revoked.extend(paid.unpaid);
-                unverifiable.extend(paid.unread.into_iter().map(|(op, _)| op));
+                // and must not be logged as one. A payment withdrawn,
+                // spent or expired since names its payer the same way: its
+                // redemption reverts the batch as a missing bond does.
+                let mut revoked = asked.unfunded;
+                revoked.extend(asked.unpaid);
+                let funding_unread = asked.funding_unread.into_iter().map(|(op, _, _)| op);
+                let payment_unread = asked.payment_unread.into_iter().map(|(op, _)| op);
+                let unverifiable: Vec<PendingOp> = funding_unread.chain(payment_unread).collect();
                 // The other cause a party controls at no cost to anyone
                 // else's bond: a wallet-code operation whose party's code
                 // answered yes at formation and no at resolution, or
@@ -561,15 +553,11 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // queued again with the rest when the re-reads name someone,
                 // dead-lettered with the batch's other wallet-code
                 // operations when they name nobody.
-                let (kept, code_dropped) = submitter::filter_wallet_code_ops(
-                    funding.as_ref(),
-                    std::mem::take(&mut still_funded),
-                )
-                .await;
-                still_funded = kept;
-                let (code_unread, code_refused): (Vec<_>, Vec<_>) = code_dropped
+                let (code_unread, code_refused): (Vec<_>, Vec<_>) = asked
+                    .code_dropped
                     .into_iter()
                     .partition(|(_, why)| why.starts_with(submitter::WALLET_CODE_UNREAD));
+                let mut still_funded = asked.kept;
                 still_funded.extend(code_unread.into_iter().map(|(op, _)| op));
                 // A named party's operations are dead-lettered and the
                 // rest re-queued; nobody named, a batch carrying a
@@ -654,6 +642,46 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     Ok(())
 }
 
+/// What the chain's latest block answers of a batch's operations
+/// ([`ask_the_chain`]), each one taken out with the reason.
+struct Asked {
+    /// The operations nothing was found against, in their order.
+    kept: Vec<PendingOp>,
+    /// The commits whose bonds would not pull, each with the party.
+    unfunded: submitter::Dropped,
+    /// The commits whose bonds could not be read.
+    funding_unread: submitter::Dropped,
+    /// The wallet-code operations whose party's code refused, or could not
+    /// be asked (`submitter::WALLET_CODE_UNREAD`).
+    code_dropped: Vec<(PendingOp, String)>,
+    /// The commits whose payment fails, each with its payer.
+    unpaid: submitter::Dropped,
+    /// The commits whose payment could not be asked.
+    payment_unread: Vec<(PendingOp, String)>,
+}
+
+/// Ask the chain, at the latest block, what a batch of `ops` needs of it: each
+/// commit's bonds, each wallet-code operation's yes, each commit's payment.
+/// Asked before a batch is proved, and again when the chain refused one. What
+/// each answer then does to its operation is the caller's.
+async fn ask_the_chain(
+    funding: Option<&FundingGate>,
+    payments: Option<&PaymentGate>,
+    ops: Vec<PendingOp>,
+) -> Asked {
+    let (ops, unfunded, funding_unread) = submitter::filter_funded_commits(funding, ops).await;
+    let (ops, code_dropped) = submitter::filter_wallet_code_ops(funding, ops).await;
+    let paid = payment::filter_paid_commits(payments, ops).await;
+    Asked {
+        kept: paid.kept,
+        unfunded,
+        funding_unread,
+        code_dropped,
+        unpaid: paid.unpaid,
+        payment_unread: paid.unread,
+    }
+}
+
 /// Re-queue ops whose batch was not evaluated by the chain; past the
 /// re-queue cap an op is dead-lettered instead.
 async fn requeue_or_dead_letter(mempool: &Mempool, failures: &FailureLog, ops: Vec<PendingOp>) {
@@ -667,6 +695,14 @@ async fn requeue_or_dead_letter(mempool: &Mempool, failures: &FailureLog, ops: V
 async fn dead_letter(failures: &FailureLog, op: &PendingOp, why: String, note: &str) {
     error!(id = op.id, %why, "{note}");
     failures.record(&[op.id], why).await;
+}
+
+/// Dead-letter a batch whole, for a failure of `step` that is no one
+/// operation's: `<step> failed: <error>` on `/status` for each.
+async fn dead_letter_batch(failures: &FailureLog, ops: &[PendingOp], step: &str, e: &str) {
+    let why = api::failed(step, &e);
+    error!(%why, ops = ops.len(), "Batch dead-lettered whole");
+    failures.record(&ids_of(ops), why).await;
 }
 
 /// Filter `valid` again once an operation was taken out of it for good, and
@@ -700,11 +736,6 @@ async fn dead_letter_built_on(
         let why = format!("{built_on}: {reason}");
         dead_letter(failures, p, why, "Dead-lettered").await;
     }
-}
-
-/// The ids `/submit` answered for `ops`, in their order.
-fn ids_of(ops: &[PendingOp]) -> Vec<u64> {
-    ops.iter().map(|p| p.id).collect()
 }
 
 /// Bring the mirror to the held state whose root is `root`, the verifier's.
