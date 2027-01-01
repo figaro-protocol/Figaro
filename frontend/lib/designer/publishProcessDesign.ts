@@ -35,7 +35,7 @@
 import { useAccount, useWriteContract, usePublicClient } from "wagmi";
 import type { Abi } from "viem";
 import { KEY_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit, type RegistrationDepositReader } from "@/lib/registries/registrationDeposit";
-import { requirePresent, simulateWrite, simulateWriteVerify } from "@/lib/shared/contractWrite";
+import { requirePresent, simulateWrite, simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
@@ -67,25 +67,6 @@ const KEY_REGISTRY_UNSET = "The list of keys' address is not configured (NEXT_PU
 
 const AGREEMENT_NOT_CREATED = "The agreement registration was not created.";
 
-/** The `register` call of one agreement under its key, with the stake. */
-function agreementRegistrationCall(
-    registry: `0x${string}`,
-    deposit: bigint,
-    account: `0x${string}`,
-    agreementHash: `0x${string}`,
-    uri: string,
-) {
-    return {
-        address: registry,
-        abi: KEY_REGISTRY_ABI as Abi,
-        functionName: "register",
-        args: [AGREEMENT_KIND, agreementHash, uri],
-        value: deposit,
-        account,
-        revertMessage: agreementRegisterRevertMessage(agreementHash),
-    };
-}
-
 /** The client a registration needs: the stake read, the simulation and the receipt. */
 type RegistrationClient = Parameters<typeof simulateWriteVerify>[0]["client"] & RegistrationDepositReader;
 
@@ -97,47 +78,74 @@ export interface RegisteredAgreementOutcome {
     ipfsURI: string | null;
 }
 
+/** An agreement registration ready to send: its key, its pinned document and the `register` call. */
+interface PreparedAgreement {
+    agreementHash: `0x${string}`;
+    uri: string;
+    call: ContractCall;
+}
+
 /**
- * Pin ONE agreement and register it on the list of keys under the agreement kind under its
- * key with the registry's stake. The pin is public, so a document that carries a
- * value of a private field is refused before it (`assertPublicClauseValues`) — the one registration path, whether a
- * designer registers an agreement on its own from the drawer or a process design's
- * publish registers each agreement's new agreement. A key the registry
- * already binds is skipped and reported as such: the same clauses always key
- * to one registration. Every check (the pin, the simulation) passes before
- * the wallet opens; the write waits for a `success` receipt.
+ * The first half of registering ONE agreement: refuse a value of a private
+ * field or of a clause whose spec cannot be read (the pin is public), skip a
+ * key the registry already binds (null: the same clauses always key to one
+ * registration), pin the document, and build the `register` call with the
+ * registry's stake. Nothing is sent, so a publish prepares and simulates
+ * every registration before it sends one.
  */
-export async function registerAgreement(args: {
+async function prepareAgreement(args: {
     client: RegistrationClient;
-    writeContractAsync: Parameters<typeof simulateWriteVerify>[0]["writeContractAsync"];
     address: `0x${string}`;
     doc: RegisteredAgreement;
     agreementHash: `0x${string}`;
     ipfs?: Pick<typeof DEFAULT_IPFS_SERVICE, "publishJSON">;
     readBinding?: typeof readAgreementBinding;
     specs?: SpecSource;
-}): Promise<RegisteredAgreementOutcome> {
-    const { client, writeContractAsync, address, doc, agreementHash } = args;
-    // The document is pinned in public: no value of a private field, and no
-    // value of a clause whose spec cannot be read, goes into it.
+}): Promise<PreparedAgreement | null> {
+    const { client, address, doc, agreementHash, ipfs = DEFAULT_IPFS_SERVICE, readBinding = readAgreementBinding } = args;
     assertPublicClauseValues(doc.clauses, args.specs ?? specSource(), "the agreement");
-    const ipfs = args.ipfs ?? DEFAULT_IPFS_SERVICE;
-    const readBinding = args.readBinding ?? readAgreementBinding;
-    const agreementRegistry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
-    if (await readBinding(agreementHash, client as never)) {
-        return { agreementHash, hash: null, ipfsURI: null };
-    }
-    const agreementDeposit = await readRegistrationDeposit(client, agreementRegistry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
+    const registry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
+    if (await readBinding(agreementHash, client as never)) return null;
+    const deposit = await readRegistrationDeposit(client, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
     // The pinned document carries the designer's words beside the clauses;
     // the key is over the clauses alone.
-    const pinned = await ipfs.publishJSON(JSON.parse(canonicalize(doc)));
-    const hash = await simulateWriteVerify({
-        client,
-        writeContractAsync,
-        ...agreementRegistrationCall(agreementRegistry, agreementDeposit, address, agreementHash, pinned.uri),
-        failureMessage: AGREEMENT_NOT_CREATED,
-    });
-    return { agreementHash, hash, ipfsURI: pinned.uri };
+    const { uri } = await ipfs.publishJSON(JSON.parse(canonicalize(doc)));
+    return {
+        agreementHash,
+        uri,
+        call: {
+            address: registry,
+            abi: KEY_REGISTRY_ABI as Abi,
+            functionName: "register",
+            args: [AGREEMENT_KIND, agreementHash, uri],
+            value: deposit,
+            account: address,
+            revertMessage: agreementRegisterRevertMessage(agreementHash),
+        },
+    };
+}
+
+/** The second half: simulate, send and wait for a `success` receipt. */
+async function sendAgreement(
+    { agreementHash, uri, call }: PreparedAgreement,
+    { client, writeContractAsync }: Pick<Parameters<typeof simulateWriteVerify>[0], "client" | "writeContractAsync">,
+): Promise<{ agreementHash: `0x${string}`; hash: `0x${string}`; ipfsURI: string }> {
+    const hash = await simulateWriteVerify({ ...call, client, writeContractAsync, failureMessage: AGREEMENT_NOT_CREATED });
+    return { agreementHash, hash, ipfsURI: uri };
+}
+
+/**
+ * Pin ONE agreement and register it in the list of keys, as a designer does
+ * from the drawer: the two halves a process design's publish takes for each of
+ * its new agreements. A key the registry already binds is reported as such,
+ * and nothing is sent.
+ */
+export async function registerAgreement(args: Parameters<typeof prepareAgreement>[0] & {
+    writeContractAsync: Parameters<typeof simulateWriteVerify>[0]["writeContractAsync"];
+}): Promise<RegisteredAgreementOutcome> {
+    const prepared = await prepareAgreement(args);
+    if (!prepared) return { agreementHash: args.agreementHash, hash: null, ipfsURI: null };
+    return sendAgreement(prepared, args);
 }
 
 /**
@@ -265,40 +273,24 @@ export function usePublishProcessDesign() {
         // is readable the moment the process design anchors. A key the registry
         // already binds is skipped — the same clauses always key to one
         // registration.
-        const toRegister: { agreementHash: `0x${string}`; uri: string; call: Parameters<typeof simulateWrite>[1] }[] = [];
-        const newKeys = Object.keys(built.agreements) as `0x${string}`[];
-        if (newKeys.length > 0) {
-            const agreementRegistry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
-            const agreementDeposit = await readRegistrationDeposit(client, agreementRegistry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
-            for (const agreementHash of newKeys) {
-                if (await readAgreementBinding(agreementHash, client)) continue;
-                const index = processDesign.agreements.findIndex((s) => hexEqual(s.agreementHash, agreementHash));
-                // The pinned document carries the designer's words beside the
-                // clauses; the key is over the clauses alone.
-                const doc: RegisteredAgreement = {
-                    ...(processDesign.name ? { name: `${processDesign.name} · order ${index + 1}` } : {}),
-                    clauses: built.agreements[agreementHash].clauses,
-                };
-                const pinned = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(canonicalize(doc)));
-                const call = agreementRegistrationCall(agreementRegistry, agreementDeposit, address, agreementHash, pinned.uri);
-                await simulateWrite(client, call);
-                toRegister.push({ agreementHash, uri: pinned.uri, call });
-            }
+        const toRegister: PreparedAgreement[] = [];
+        for (const agreementHash of Object.keys(built.agreements) as `0x${string}`[]) {
+            const index = processDesign.agreements.findIndex((s) => hexEqual(s.agreementHash, agreementHash));
+            const doc: RegisteredAgreement = {
+                ...(processDesign.name ? { name: `${processDesign.name} · order ${index + 1}` } : {}),
+                clauses: built.agreements[agreementHash].clauses,
+            };
+            const prepared = await prepareAgreement({ client: client as never, address, doc, agreementHash, specs });
+            if (!prepared) continue;
+            await simulateWrite(client, prepared.call);
+            toRegister.push(prepared);
         }
 
         // The writes: agreements first, then the process design. Each waits for a
         // `success` receipt (`simulateWriteVerify`), so the UI never declares
         // success on a transaction the chain rejected.
         const agreements: PublishOutcome["agreements"] = [];
-        for (const { agreementHash, uri, call } of toRegister) {
-            const agreementTx = await simulateWriteVerify({
-                ...call,
-                client,
-                writeContractAsync,
-                failureMessage: AGREEMENT_NOT_CREATED,
-            });
-            agreements.push({ agreementHash, hash: agreementTx, ipfsURI: uri });
-        }
+        for (const prepared of toRegister) agreements.push(await sendAgreement(prepared, { client, writeContractAsync }));
 
         const txHash = await simulateWriteVerify({
             ...processDesignCall,
