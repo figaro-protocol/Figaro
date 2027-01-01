@@ -37,12 +37,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-    createPublicClient, createWalletClient, http, keccak256, parseAbi, parseEther, toHex,
+    createPublicClient, createWalletClient, http, keccak256, parseEther, toHex,
 } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 // The SDK by its build output: the workspace is not linked at the repo root.
-import { buildCommitment, buildDomain, computeDeadline, readChainTimestamp } from "../sdk/dist/index.js";
+import { KEY_REGISTRY_ABI, buildCommitment, buildDomain, computeDeadline, readChainTimestamp } from "../sdk/dist/index.js";
+import { CLAUSE_KIND } from "../sdk/dist/registries/abis.js";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
 import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
@@ -127,18 +128,12 @@ async function main() {
     check("no alert on a clean devnet", clean.alerts?.length === 0, clean.failed ?? JSON.stringify(keysOf(clean)));
 
     console.log("\nThree stake withdrawals requested in the window");
-    const clauses = parseAbi([
-        "function register(bytes32 kind, bytes32 key, string contentURI) payable",
-        "function requestWithdrawal(bytes32 kind, bytes32 key)",
-        "function registrationDeposit() view returns (uint256)",
-    ]);
-    const deposit = await pub.readContract({ address: base.keyRegistry, abi: clauses, functionName: "registrationDeposit" });
-    const kind = keccak256(toHex("figaro:clause"));
+    const deposit = await pub.readContract({ address: base.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
     const stamp = Date.now();
     for (let i = 0; i < 3; i++) {
         const id = `monitor-test-${stamp}-${i}`;
-        await send(KEYS.registrant, base.keyRegistry, clauses, "register", [kind, keccak256(toHex(id)), `ipfs://${id}`], deposit);
-        await send(KEYS.registrant, base.keyRegistry, clauses, "requestWithdrawal", [kind, keccak256(toHex(id))]);
+        await send(KEYS.registrant, base.keyRegistry, KEY_REGISTRY_ABI, "register", [CLAUSE_KIND, keccak256(toHex(id)), `ipfs://${id}`], deposit);
+        await send(KEYS.registrant, base.keyRegistry, KEY_REGISTRY_ABI, "requestWithdrawal", [CLAUSE_KIND, keccak256(toHex(id))]);
     }
     const withdrawn = await watch("withdrawals", base);
     check("withdrawal-burst-… raised", keysOf(withdrawn).some((k) => k.startsWith("withdrawal-burst-")), withdrawn.failed ?? JSON.stringify(keysOf(withdrawn)));

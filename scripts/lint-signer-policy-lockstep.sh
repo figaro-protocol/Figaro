@@ -25,6 +25,7 @@ cd "$(dirname "$0")/.."
 check_dir() {
     node - "$1" <<'JS'
 const fs = require("fs"), path = require("path");
+const { isAddressHex } = require("./scripts/same-hex.mjs");
 const dir = process.argv[2];
 let fail = 0, pairs = 0;
 for (const f of fs.readdirSync(dir)) {
@@ -36,7 +37,7 @@ for (const f of fs.readdirSync(dir)) {
     const policy = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
     const recordAddrs = new Set(Object.values(record)
-        .filter((v) => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v)).map((v) => v.toLowerCase()));
+        .filter(isAddressHex).map((v) => v.toLowerCase()));
     const token = String(policy.token || "").toLowerCase();
     const named = [...(policy.verifyingContracts || []), ...Object.keys(policy.contracts || {})];
     // A verifier the record lists as replaced is named by the policy's list

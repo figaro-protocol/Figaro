@@ -73,10 +73,12 @@ EVM=$(foundry_setting evm_version)
 echo "deploy settings: via-IR, optimizer $RUNS runs, $EVM"
 foundry_remappings > "$O/remappings.txt"
 python3 -I - "$ROOT" "$STEPS" "$O" "$RUNS" "$EVM" <<'PY'
-import json, sys, glob, os
+import json, sys, os
 root, steps, out, runs, evm = sys.argv[1:6]
-files = sorted(f for f in glob.glob(root + "/src/**/*.sol", recursive=True)
-               if "/mocks/" not in f and "/echidna/" not in f)
+sys.path.insert(0, root + "/scripts")
+sys.dont_write_bytecode = True
+from solidity_sources import sources
+files = sources(root)
 d = {"language": "Solidity",
      "sources": {os.path.relpath(f, root): {"urls": [os.path.relpath(f, root)]} for f in files},
      "settings": {"viaIR": True, "optimizer": {"enabled": True, "runs": int(runs)}, "evmVersion": evm,

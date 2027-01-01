@@ -53,6 +53,8 @@ import { sepolia } from "viem/chains";
 import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, fetchLogsChunked } from "../sdk/dist/index.js";
 import { SequencerClient } from "../sdk/dist/agent/index.js";
 import { noCode } from "./no-code.mjs";
+import { requireChain } from "./chain-of.mjs";
+import { rpcRetry } from "./rpc-retry.mjs";
 import { errorText } from "./url-host.mjs";
 import { PUBLIC_SEPOLIA_RPC_URL } from "./public-rpc.mjs";
 
@@ -75,15 +77,8 @@ const abiOf = (name) => {
 const chain = CHAIN_ID === sepolia.id ? sepolia : { ...sepolia, id: CHAIN_ID };
 // A keyed node throttles a burst of reads (429). Every request waits its turn
 // at one gate, PACE_MS apart, so the reads never arrive as a burst; a throttle
-// that comes anyway is met by the transport's own backoff and retries.
-let nextSlot = 0;
-const pace = async () => {
-    const now = Date.now();
-    const at = Math.max(now, nextSlot);
-    nextSlot = at + PACE_MS;
-    if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
-};
-const client = createPublicClient({ chain, transport: http(RPC_URL, { onFetchRequest: pace, retryCount: 6, retryDelay: 1000 }) });
+// that comes anyway is met by the scripts' one retry rule.
+const client = createPublicClient({ chain, transport: http(RPC_URL, rpcRetry({ paceMs: PACE_MS })) });
 
 // Each chunk is read through the SDK's reader (`fetchLogsChunked`), which
 // asks again on pruned history or a rate limit and refuses a log from any
@@ -100,7 +95,7 @@ const alert = (severity, key, title, body) => alerts.push({ severity, key, title
 
 const head = await client.getBlockNumber();
 const chainId = await client.getChainId();
-if (chainId !== CHAIN_ID) throw new Error(`node is chain ${chainId}, record is chain ${CHAIN_ID}`);
+requireChain(chainId, CHAIN_ID, "the record");
 const deployBlock = BigInt(record.deploymentBlock);
 
 // Every address the watch reads must hold code: a wrong address in the record

@@ -1,6 +1,7 @@
 import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
 import vitest from "@vitest/eslint-plugin";
 import playwright from "eslint-plugin-playwright";
+import { vitestRules } from "../scripts/vitest-rules.mjs";
 
 // The calls that count as a test's assertion: the runner's own, and the
 // tests' helpers that call `expect` themselves and stand as a case's
@@ -221,15 +222,7 @@ const eslintConfig = [
         files: ["tests/**/*.test.{ts,tsx}"],
         ignores: ["tests/e2e/**"],
         plugins: { vitest },
-        rules: {
-            "vitest/expect-expect": ["error", { assertFunctionNames: VITEST_ASSERTIONS }],
-            "vitest/no-conditional-expect": "error",
-            // Vitest's expect takes the value and an optional message.
-            "vitest/valid-expect": ["error", { maxArgs: 2 }],
-            "vitest/no-identical-title": "error",
-            "vitest/no-focused-tests": "error",
-            "vitest/no-commented-out-tests": "error",
-        },
+        rules: vitestRules(VITEST_ASSERTIONS),
     },
     {
         files: ["tests/e2e/**/*.ts"],

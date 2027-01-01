@@ -30,6 +30,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { fingerprintFields, fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
+import { NEVER_RECORDED } from "./release-code-lib.mjs";
+import { same } from "./same-hex.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const helper = fs.readFileSync(path.join(root, "frontend/lib/shared/deploymentFingerprint.ts"), "utf8");
@@ -37,6 +39,12 @@ const readExpected = (chainId) => JSON.parse(fs.readFileSync(path.join(root, "de
 const ADDRESS = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 
 const recordWith = (fields) => Object.fromEntries(fields.map((f) => [f, ADDRESS]));
+/** A record holding every fingerprinted field but `field`. */
+const recordWithout = (field) => {
+    const record = recordWith(fingerprintFields(helper));
+    delete record[field];
+    return record;
+};
 
 test("the field set is the helper's, read between its markers", () => {
     const fields = fingerprintFields(helper);
@@ -67,16 +75,14 @@ const COORDINATOR = "witnessSwapAndCommitCoordinator";
 
 test("the helper hashes only Figaro's own contracts, never an outside contract or an endpoint", () => {
     const fields = fingerprintFields(helper);
-    for (const key of ["permit2", "swapRouter", "swapQuoter", "multisender", "rpcUrl"]) {
+    for (const key of NEVER_RECORDED) {
         assert.ok(!fields.includes(key), `the fingerprint hashes ${key}`);
     }
 });
 
 test("a field the expectations name as absent is reported when absent, and fails when malformed", () => {
-    const fields = fingerprintFields(helper);
     const expected = { fingerprintAbsent: [COORDINATOR] };
-    const record = recordWith(fields);
-    delete record[COORDINATOR];
+    const record = recordWithout(COORDINATOR);
     assert.deepEqual(fingerprintCheck(helper, record, expected), { failures: [], withheld: [COORDINATOR] });
     record[COORDINATOR] = "";
     assert.deepEqual(fingerprintCheck(helper, record, expected), { failures: [], withheld: [COORDINATOR] });
@@ -87,9 +93,7 @@ test("a field the expectations name as absent is reported when absent, and fails
 });
 
 test("a field absent and not named by the expectations still fails", () => {
-    const fields = fingerprintFields(helper);
-    const record = recordWith(fields);
-    delete record[COORDINATOR];
+    const record = recordWithout(COORDINATOR);
     delete record.keyRegistry;
     const { failures, withheld } = fingerprintCheck(helper, record, { fingerprintAbsent: [COORDINATOR] });
     assert.deepEqual(failures.map((b) => b.field), ["keyRegistry"]);
@@ -99,9 +103,7 @@ test("a field absent and not named by the expectations still fails", () => {
 test("the devnet's and the public networks' expectations require the whole set", () => {
     for (const chainId of [31337, 11155111, 1]) {
         assert.equal(readExpected(chainId).fingerprintAbsent, undefined, `${chainId}.expected.json names no absent field`);
-        const fields = fingerprintFields(helper);
-        const record = recordWith(fields);
-        delete record[COORDINATOR];
+        const record = recordWithout(COORDINATOR);
         assert.deepEqual(fingerprintCheck(helper, record, readExpected(chainId)).failures.map((b) => b.field), [COORDINATOR]);
     }
 });
@@ -109,9 +111,7 @@ test("the devnet's and the public networks' expectations require the whole set",
 test("Hoodi's expectations name the swap coordinator, which its deploy does not create", () => {
     const hoodi = readExpected(560048);
     assert.deepEqual(hoodi.fingerprintAbsent, [COORDINATOR]);
-    const fields = fingerprintFields(helper);
-    const record = recordWith(fields);
-    delete record[COORDINATOR];
+    const record = recordWithout(COORDINATOR);
     const { failures, withheld } = fingerprintCheck(helper, record, hoodi);
     assert.deepEqual(failures, []);
     assert.deepEqual(withheld, [COORDINATOR]);
@@ -138,4 +138,14 @@ test("a contract is stated absent only when the record holds nothing there and t
     for (const chainId of [31337, 11155111, 1]) {
         assert.equal(statedAbsent({}, readExpected(chainId), "witnessSwapAndCommitCoordinator"), false, `${chainId} requires the coordinator`);
     }
+});
+
+test("a value that is missing equals nothing, itself included", () => {
+    for (const missing of [undefined, null]) {
+        assert.equal(same(missing, missing), false, String(missing));
+        assert.equal(same(missing, ADDRESS), false, String(missing));
+        assert.equal(same(ADDRESS, missing), false, String(missing));
+    }
+    assert.equal(same(ADDRESS, ADDRESS.toLowerCase()), true);
+    assert.equal(same(10n, "10"), true, "a number the chain reads equals the one a file states");
 });

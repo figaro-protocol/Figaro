@@ -16,6 +16,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { encodeAbiParameters, encodeEventTopics, toEventSelector, toFunctionSelector } from "viem";
 import { SHAPES, describePlan, identifying, planReclaim, shapeOf } from "./reclaim-stakes.mjs";
 import { codePushes } from "../sdk/dist/index.js";
@@ -164,4 +170,30 @@ test("a registry of unknown code is not read, and nothing is planned for it", as
     assert.equal(plan[0].steps.length, 0);
     assert.match(plan[0].unread, /matches no registry shape/);
     assert.match(describePlan(plan, WALLET), /not read/);
+});
+
+test("a busy node is waited for before it is asked again", async (t) => {
+    const asked = [];
+    const server = createServer((req, res) => {
+        req.resume();
+        req.on("end", () => {
+            asked.push(Date.now());
+            if (asked.length === 1) return res.writeHead(429).end();
+            res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x1" }));
+        });
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reclaim-busy-"));
+    t.after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    const record = path.join(dir, "record.json");
+    fs.writeFileSync(record, JSON.stringify({ chainId: 2 }));
+    const script = fileURLToPath(new URL("./reclaim-stakes.mjs", import.meta.url));
+    const child = spawn("node", [script, record], { env: { PATH: process.env.PATH, RPC_URL: `http://127.0.0.1:${server.address().port}` } });
+    let stderr = "";
+    child.stderr.on("data", (d) => { stderr += d; });
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    assert.equal(status, 1);
+    assert.match(stderr, /the node is on chain 1; the record is chain 2/);
+    assert.equal(asked.length, 2);
+    assert.ok(asked[1] - asked[0] >= 1500, `asked again after ${asked[1] - asked[0]} ms`);
 });

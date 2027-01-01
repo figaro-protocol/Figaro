@@ -38,3 +38,7 @@ export const CONTRACTS = {
  *  names no outside contract, so it names the coordinator exactly where the
  *  deploy created one. */
 export const OPTIONAL_CONTRACTS = ["witnessSwapAndCommitCoordinator"];
+
+/** What Figaro's deploy did not deploy, and an endpoint: no deployment record
+ *  names them (deployments/README.md). */
+export const NEVER_RECORDED = ["permit2", "swapRouter", "swapQuoter", "multisender", "rpcUrl"];

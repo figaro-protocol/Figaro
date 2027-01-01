@@ -5,14 +5,13 @@
  * design it accepts, and the run over a real socket that the HTTP and A2A
  * proofs differ from each other in by one channel.
  *
- * It reads `frontend/.env.local`, which `scripts/deploy-local.sh` writes.
+ * It reads `frontend/.env.local`, which `scripts/deploy-local.sh` writes. RPC_URL
+ * names the local chain when it is not at its usual address.
  */
 import { createServer } from "node:http";
 import { createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
 import { FigaroContext, originateProcess, makeSellerOfferHandler } from "@figaro-protocol/sdk/agent";
 import {
     anchorProcessDesign, clauseSpecView, computeDeadline, hexEqual, hydrateProcessDesign, readChainTimestamp, agreementClauses,
@@ -20,13 +19,13 @@ import {
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
+import { ENV_LOCAL_PATH, readEnvLocal } from "../../frontend/scripts/env-local.mjs";
+import { DEVNET_RPC_URL } from "../../scripts/devnet-rpc.mjs";
+import { mined } from "../../scripts/mined.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-export const env = Object.fromEntries(
-    readFileSync(resolve(here, "../../frontend/.env.local"), "utf8").split("\n")
-        .filter((l) => l.includes("=")).map((l) => { const i = l.indexOf("="); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }),
-);
-const RPC = process.env.FIGARO_DEVNET_RPC_URL || "http://127.0.0.1:8545";
+if (!existsSync(ENV_LOCAL_PATH)) throw new Error(`${ENV_LOCAL_PATH} is missing: deploy the local chain first (scripts/devup.sh).`);
+export const env = readEnvLocal();
+const RPC = process.env.RPC_URL || DEVNET_RPC_URL;
 const GATEWAY = "http://127.0.0.1:8080/ipfs/";
 const IPFS_API = env.NEXT_PUBLIC_IPFS_API_URL || "http://127.0.0.1:5001";
 export const addresses = {
@@ -153,8 +152,8 @@ export const originatedWith = (ctx, seller) => ctx.getProcessesAsBuyer(BUYER.add
 export async function checkOriginated(ctx, result, seller) {
     check("origination returned a tx (seller counter-signed, commit submitted)", !!result?.hash);
     if (result?.hash) {
-        const receipt = await pub.waitForTransactionReceipt({ hash: result.hash });
-        check("initiate-process commit landed on chain (status success)", receipt.status === "success");
+        await mined(pub, result.hash, "the initiate-process commit");
+        check("initiate-process commit landed on chain (status success)", true);
     }
     await ctx.sync();
     check("the originated process is discoverable on chain with the right seller + payment", originatedWith(ctx, seller).length > 0);

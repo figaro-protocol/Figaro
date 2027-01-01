@@ -23,6 +23,7 @@ import fs from "node:fs";
 import { parseArgs } from "node:util";
 import { isProgram } from "./run-as-program.mjs";
 import { githubHeaders } from "./github-headers.mjs";
+import { failed } from "./url-host.mjs";
 
 const BLOG = "https://blog.ethereum.org/feed.xml";
 
@@ -112,8 +113,5 @@ async function main() {
 }
 
 if (isProgram(import.meta.url)) {
-    main().catch((err) => {
-        console.error(`watch-cryptography: ${err.message}`);
-        process.exit(1);
-    });
+    main().catch(failed("watch-cryptography"));
 }

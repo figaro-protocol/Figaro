@@ -74,9 +74,12 @@ expected_of() {
 # Writes the mutant of the contract at $2 in place. The text it replaces must
 # stand in the contract exactly once.
 mutate() {
-    python3 - "$1" "$2" <<'PY'
+    python3 - "$1" "$2" "$ROOT/scripts" <<'PY'
 import sys
 mutant, path = sys.argv[1], sys.argv[2]
+sys.path.insert(0, sys.argv[3])
+sys.dont_write_bytecode = True
+from replace_once import replace_once
 src = open(path).read()
 PULL = "if (p.deposit > p.payout) _pullExact(IERC20(p.token), p.user, p.deposit - p.payout);"
 TWO_PASSES = """        for (uint256 i = 0; i < positions.length; i++) {
@@ -106,9 +109,11 @@ edits = {
 if mutant not in edits:
     sys.exit(f"unknown mutant {mutant}")
 old, new = edits[mutant]
-if src.count(old) != 1:
-    sys.exit(f"mutant {mutant}: its text stands {src.count(old)} times in the contract, not once")
-open(path, "w").write(src.replace(old, new))
+try:
+    mutated = replace_once(src, old, new)
+except ValueError as e:
+    sys.exit(f"mutant {mutant}: {e}")
+open(path, "w").write(mutated)
 PY
 }
 

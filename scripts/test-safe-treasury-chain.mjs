@@ -57,9 +57,9 @@ import {
     concatHex, createPublicClient, createWalletClient, encodeFunctionData, http, keccak256, pad, parseAbi, parseEther, toHex, zeroAddress,
 } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
-import { SAFE_1_4_1, SAFE_ABI, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
+import { FACTORY_ABI, SAFE_1_4_1, SAFE_ABI, SENTINEL, predictSafeAddress, resolveSafeSpec, setupInitializer } from "./safe-treasury.mjs";
 import { safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
-import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
+import { ANVIL_MNEMONIC as MNEMONIC, DEVNET_CHAIN_ID as CHAIN_ID } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
 import { chainOf } from "./chain-of.mjs";
 import { proxyCreationCode } from "./fixtures/safe-proxy-creation-code.mjs";
@@ -75,7 +75,6 @@ const owners = [account(1), account(2), account(3)];
 const stranger = account(4);
 const recipient = account(9).address;
 const CREATOR_KEY = toHex(creator.getHdKey().privateKey);
-const CHAIN_ID = 31337;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "figaro-safe-treasury-test-"));
 const EXPECTED = path.join(work, `${CHAIN_ID}.expected.json`);
@@ -194,7 +193,7 @@ test("3. a second `ensure` sends nothing, and the factory refuses a second creat
     await assert.rejects(pub.simulateContract({
         account: creator.address,
         address: SAFE_1_4_1.proxyFactory,
-        abi: parseAbi(["function createProxyWithNonce(address _singleton, bytes initializer, uint256 saltNonce) returns (address proxy)"]),
+        abi: FACTORY_ABI,
         functionName: "createProxyWithNonce",
         args: [SAFE_1_4_1.singleton, setupInitializer(spec), spec.saltNonce],
     }), /Create2 call failed/, "a second creation with the same setup and salt reverts");
@@ -238,8 +237,7 @@ test("5. a module the owners enable makes `check` and `ensure` refuse the Safe",
     const data = encodeFunctionData({ abi: parseAbi(["function enableModule(address module)"]), functionName: "enableModule", args: [module] });
     await vaultExecute({ publicClient: pub, vault: derived, ownerClients: [wallet(owners[1]), wallet(owners[2])], to: derived, value: 0n, data, log: () => {} });
     const [modules] = await pub.readContract({
-        address: derived, abi: parseAbi(["function getModulesPaginated(address start, uint256 pageSize) view returns (address[] array, address next)"]),
-        functionName: "getModulesPaginated", args: ["0x0000000000000000000000000000000000000001", 10n],
+        address: derived, abi: SAFE_ABI, functionName: "getModulesPaginated", args: [SENTINEL, 10n],
     });
     assert.deepEqual(modules, [module]);
 

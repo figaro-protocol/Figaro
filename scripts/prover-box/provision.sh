@@ -78,7 +78,9 @@ git -C "$FIGARO_DIR" submodule update --init --recursive
 # pull is by tag, to have the layers on the box; build-guest.sh pulls the
 # image by its pinned digest and points the tag at that image before it
 # builds, so the guest is compiled by the pinned image.
-docker pull "ghcr.io/succinctlabs/sp1:$SP1_TAG"
+# shellcheck source=sp1-env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sp1-env.sh"
+docker pull "$SP1_IMAGE:$SP1_TAG"
 
 # What a Groth16 proof fetches when it is made, fetched now so that the
 # first real proof waits on no download: the gnark image, which SP1 names by

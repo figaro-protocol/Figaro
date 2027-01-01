@@ -11,6 +11,9 @@
  *   [4] 0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
  */
 
+/** Anvil's default chain id, the devnet's. */
+export const DEVNET_CHAIN_ID = 31337;
+
 /** Anvil's default mnemonic. */
 export const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 

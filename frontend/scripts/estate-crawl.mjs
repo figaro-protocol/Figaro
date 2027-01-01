@@ -40,6 +40,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { contentUrl } from "../../scripts/check-deployment-held-values.mjs";
 import { PUBLIC_SEPOLIA_RPC_URL } from "../../scripts/public-rpc.mjs";
+import { rpcRetry } from "../../scripts/rpc-retry.mjs";
 
 // The canonical ABIs, never hand-written fragments: a fabricated ABI never
 // errors — it just sees nothing (lint-no-handwritten-kernel-abis.sh).
@@ -123,10 +124,7 @@ if (process.env.ESTATE_SKIP_PINS !== "1") {
     const record = JSON.parse(fs.readFileSync(RECORD, "utf8"));
     const client = createPublicClient({
         // 429 backoff: Infura throttles the chunked scan.
-        transport: http(process.env.RPC_URL ?? PUBLIC_SEPOLIA_RPC_URL, {
-            retryCount: 6,
-            retryDelay: 1500,
-        }),
+        transport: http(process.env.RPC_URL ?? PUBLIC_SEPOLIA_RPC_URL, rpcRetry()),
     });
     const fromBlock = BigInt(record.deploymentBlock);
     const toBlock = await client.getBlockNumber();

@@ -13,11 +13,12 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_ROOT/scripts/deploy-common.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 stand_in_record() { # <chainId> <path>
-  node -e '
-const keys = ["figaroCore","attestationCoordinator","witnessSwapAndCommitCoordinator","keyRegistry","membersRegistry","batchVerifier"];
-const r = { chainId: Number(process.argv[1]) };
-keys.forEach((k, i) => { r[k] = "0x" + (i + 1).toString(16).padStart(40, "0"); });
-require("fs").writeFileSync(process.argv[2], JSON.stringify(r));' "$1" "$2"
+  node --input-type=module -e '
+const [chainId, path, lib] = process.argv.slice(1);
+const { CONTRACTS } = await import(lib);
+const r = { chainId: Number(chainId) };
+Object.keys(CONTRACTS).forEach((k, i) => { r[k] = "0x" + (i + 1).toString(16).padStart(40, "0"); });
+(await import("node:fs")).writeFileSync(path, JSON.stringify(r));' "$1" "$2" "$REPO_ROOT/scripts/release-code-lib.mjs"
 }
 stand_in_record 11155111 "$tmp/11155111.json"
 published="$REPO_ROOT/deployments/signer-policy.11155111.json"
@@ -74,7 +75,7 @@ grep -q "keyed.invalid" "$tmp/alone.out" && { echo "FAIL: the generator wrote th
 grep -q "POLICY_RPC_URL" "$tmp/alone.err" || { cat "$tmp/alone.err"; echo "FAIL: the generator's refusal does not ask for POLICY_RPC_URL"; exit 1; }
 stand_in_record 31337 "$tmp/devnet.json"
 (unset POLICY_RPC_URL PREVIOUS_POLICY; RPC_URL=http://127.0.0.1:9545 POLICY_TOKEN=0x00000000000000000000000000000000000000aa \
-    node "$gen" "$tmp/devnet.json") > "$tmp/devnet.out" 2>&1 || { cat "$tmp/devnet.out"; echo "FAIL: the generator refused the devnet's RPC_URL"; exit 1; }
+    node "$gen" "$tmp/devnet.json") > "$tmp/devnet.out" 2> "$tmp/devnet.err" || { cat "$tmp/devnet.err"; echo "FAIL: the generator refused the devnet's RPC_URL"; exit 1; }
 [ "$(jq -r .rpcUrl "$tmp/devnet.out")" = "http://127.0.0.1:9545" ] || { echo "FAIL: the devnet policy does not name RPC_URL"; exit 1; }
 # 7. A record that names no chain is refused: it is never read as the devnet's.
 jq 'del(.chainId)' "$tmp/alone.json" > "$tmp/nochain.json"

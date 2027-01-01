@@ -29,7 +29,10 @@ reached through a modifier, an inherited function of a file its own file does
 not import itself, or a call with options in braces, which it reports as missing. A branch that reverts
 changes no state.
 """
-import glob, os, re, sys, tempfile
+import os, re, sys, tempfile
+
+sys.dont_write_bytecode = True
+from solidity_sources import sources, strip
 
 def close(text, i):
     """From the bracket opened just before `i`: the index after the one that
@@ -45,7 +48,7 @@ def functions(path):
     """Each function of the file with a body: its name, its number of
     parameters, whether it is a state-changing entry point, and its body without
     comments."""
-    text = re.sub(r'/\*.*?\*/', '', re.sub(r'//[^\n]*', '', open(path).read()), flags=re.S)
+    text = strip(open(path).read())
     out = []
     for m in re.finditer(r'(?<![.\w])(?:function\s+(\w+)|(receive|fallback))\s*\(', text):
         after, arity = close(text, m.end())
@@ -60,7 +63,7 @@ def functions(path):
 
 def scan(root):
     """The state-changing entry points under root/src, and those without an event."""
-    files = sorted(f for f in glob.glob(root + '/src/**/*.sol', recursive=True) if '/mocks/' not in f and '/echidna/' not in f)
+    files = sources(root)
     defs = [(f, *d) for f in files for d in functions(f)]
     groups = {}
     for i, (f, name, arity, _, _) in enumerate(defs):
@@ -113,6 +116,9 @@ def self_test():
             function inherits(uint256 a) external { held = a; _always(a); }
         }''',
         'B.sol': '''contract B {
+            /* see http://example.invalid */
+            function behindALink() external { held = 1; }
+            /* two slashes inside a block comment open no line comment */
             function unimported(uint256 a) external { _always(a); }
             function relay(A a) external returns (uint256) { return a.set(2); }
             function drops(A a) external { a.set(2, 3); }
@@ -124,7 +130,7 @@ def self_test():
             with open(root + '/src/' + name, 'w') as out:
                 out.write(text)
         found = sorted((name, arity) for _, name, arity in scan(root)[2])
-    expected = [('drops', 1), ('fallback', 0), ('late', 1), ('receive', 0), ('set', 2), ('unimported', 1), ('viaHelper', 1)]
+    expected = [('behindALink', 0), ('drops', 1), ('fallback', 0), ('late', 1), ('receive', 0), ('set', 2), ('unimported', 1), ('viaHelper', 1)]
     if found != expected:
         print(f"self-test failed: listed {found}, expected {expected}")
         return 1

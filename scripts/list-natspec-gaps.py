@@ -10,10 +10,11 @@ functions and events only.
 
 It reads only a comment block placed directly above a declaration.
 """
-import re,sys,os,glob
+import re,sys,os
+sys.dont_write_bytecode = True
+from solidity_sources import sources
 root=sys.argv[1] if len(sys.argv)>1 else '.'
 failed=0
-files=[f for f in glob.glob(root+'/src/**/*.sol',recursive=True) if '/mocks/' not in f and '/echidna/' not in f]
 def doc_before(lines,i):
     j=i-1; block=[]
     while j>=0:
@@ -23,7 +24,7 @@ def doc_before(lines,i):
         elif s=='' : break
         else: break
     return '\n'.join(block)
-for f in sorted(files):
+for f in sources(root):
     L=open(f).read().split('\n')
     i=0
     while i<len(L):
