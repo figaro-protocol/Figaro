@@ -19,7 +19,6 @@ import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicCl
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sdk";
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
-import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
 import { useCurrentMemberProfile } from "@/lib/registries/useMemberProfileDocument";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
@@ -115,7 +114,8 @@ export function useMemberProfile(address: `0x${string}` | undefined, opts: { own
 // receipt-fetched, which is true even when the transaction reverted.
 
 /** The `MembersRegistry` revert table, by error name — shared by these hooks
- *  and the onboarding publish (`usePublishMemberProfile`). */
+ *  and the onboarding publish (`usePublishMemberProfile`). A name it has no
+ *  words for takes the default table's (`FIGARO_ERROR_MESSAGES`). */
 export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
     switch (errorName) {
         case "AlreadyRegistered":
@@ -126,12 +126,6 @@ export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
             return "Registration stake mismatch — the value sent differs from the registry's `registrationDeposit`. Reload and try again.";
         case "NothingPending":
             return "No withdrawal is pending for this wallet.";
-        case "CooldownActive":
-            return "The stake is still locked: the withdrawal cooldown has not elapsed.";
-        case "ZeroRecipient":
-            return "The stake cannot be paid to the zero address.";
-        case "TransferFailed":
-            return STAKE_REFUSED;
         default:
             return null;
     }

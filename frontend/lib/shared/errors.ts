@@ -14,6 +14,17 @@ import { BaseError, ContractFunctionRevertedError } from "viem";
  *  wording of that rule, shown wherever a typed amount or a quote of zero is refused. */
 export const ZERO_PAYMENT_MESSAGE = "The payment must be more than zero.";
 
+/**
+ * What a claim says when a registry's transfer of the stake was refused
+ * (`TransferFailed`). An account controlled by a key alone always receives
+ * the native token, so the refusal comes from code: the wallet's own, or
+ * that of the address the wallet entered after a first refusal. The line
+ * holds for both. The claim surfaces read this exact line to offer the field for another
+ * recipient (`useStakeRecipient`).
+ */
+export const STAKE_REFUSED =
+    "The stake was refused where the registry sent it. Nothing changed. Sent to your own wallet, it was refused by the code your wallet carries: enter another wallet of yours to receive it, or change that code and claim again. Sent to an address you entered, it was refused by that address: enter another.";
+
 export const FIGARO_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     // FigaroCore
     DeadlineExpired: "The deadline in the signed commitment has passed, so it can no longer be submitted.",
@@ -60,7 +71,7 @@ export const FIGARO_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     NotRegistered: "Nothing is registered at this key, or this wallet is not a member.",
     NotRegisteredBy: "Only the wallet that made the registration can withdraw its stake.",
     AlreadyWithdrawn: "This registration was already withdrawn.",
-    TransferFailed: "Sending the deposit back failed.",
+    TransferFailed: STAKE_REFUSED,
     WrongDeposit: "The value sent is not the registry's registration stake.",
     WrongStake: "The value sent is not the registration stake.",
     EmptyContentURI: "The content address is empty.",
@@ -68,7 +79,7 @@ export const FIGARO_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     ZeroKind: "The kind must not be zero.",
     NothingPending: "No withdrawal is pending: none was requested, or its stake was already paid.",
     ZeroRecipient: "The stake cannot be paid to the zero address.",
-    CooldownActive: "The withdrawal cooldown has not ended yet.",
+    CooldownActive: "The stake is still locked: the withdrawal cooldown has not elapsed.",
     // Swap-funded bond (composability)
     NothingToFund: "Neither party chose to fund its bond by a swap.",
     SwapCallFailed: "The swap call failed.",

@@ -50,23 +50,14 @@ export function keyRegisterRevertMessage(alreadyRegistered: string, zeroKey: str
 }
 
 /**
- * What a claim says when the registry's transfer of the stake was refused
- * (`TransferFailed`). An account controlled by a key alone always receives
- * the native token, so the refusal comes from code: the wallet's own, or
- * that of the address the wallet entered after a first refusal. The line
- * holds for both. The claim surfaces read this exact line to offer the field for another
- * recipient (`useStakeRecipient`).
- */
-export const STAKE_REFUSED =
-    "The stake was refused where the registry sent it. Nothing changed. Sent to your own wallet, it was refused by the code your wallet carries: enter another wallet of yours to receive it, or change that code and claim again. Sent to an address you entered, it was refused by that address: enter another.";
-
-/**
  * The shared revert table of the two withdrawal steps, `requestWithdrawal`
  * and `withdraw` — the on-chain guards only (registeredBy-only, once-only,
  * must-exist, the wait; the commits==resolves gate is off-chain/advisory via
  * `useWithdrawGate`). The kinds' tables differ only
  * by noun, so the noun is the parameter: the word a visitor reads for the
- * kind (`docs/LEXICON.md`).
+ * kind (`docs/LEXICON.md`). A refusal that names no noun (the cooldown, the
+ * zero recipient, the refused transfer) is the default table's
+ * (`FIGARO_ERROR_MESSAGES`), and null here.
  */
 export function withdrawRevertMessage(noun: "clause" | "agreement" | "process design") {
     return (errorName: string | undefined): string | null => {
@@ -75,16 +66,10 @@ export function withdrawRevertMessage(noun: "clause" | "agreement" | "process de
                 return `This ${noun} has already been withdrawn.`;
             case "NothingPending":
                 return `No stake is held for this ${noun}: it was never requested, or it has already been paid.`;
-            case "CooldownActive":
-                return "The stake is still locked: the withdrawal cooldown has not elapsed.";
-            case "ZeroRecipient":
-                return "The stake cannot be paid to the zero address.";
             case "NotRegisteredBy":
                 return `Only the wallet that registered this ${noun} can reclaim its registration stake.`;
             case "NotRegistered":
                 return `No registration binding exists for this ${noun}.`;
-            case "TransferFailed":
-                return STAKE_REFUSED;
             default:
                 return null;
         }
