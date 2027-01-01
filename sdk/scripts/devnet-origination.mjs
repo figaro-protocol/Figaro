@@ -19,7 +19,7 @@ import {
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
-import { ENV_LOCAL_PATH, readEnvLocal } from "../../frontend/scripts/env-local.mjs";
+import { ENV_LOCAL_PATH, readEnvLocal } from "../../scripts/env-local.mjs";
 import { DEVNET_RPC_URL } from "../../scripts/devnet-rpc.mjs";
 import { mined } from "../../scripts/mined.mjs";
 

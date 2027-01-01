@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { readEnvLines } from './scripts/env-lines.mjs';
+import { readEnvLines } from '../scripts/env-lines.mjs';
 import { E2E_CHAIN, E2E_SEPOLIA_RPC_URL } from './scripts/e2e-chain.mjs';
 
 // Load .env.local into process.env so devnet specs that read

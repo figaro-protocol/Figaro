@@ -12,9 +12,8 @@
 import { MEMBERS_REGISTRY_ABI, bindingIdOf, hexEqual, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 import { mined } from "../../scripts/mined.mjs";
-// The seeding scripts' publish: the site's own publisher and its check of the
-// address against the bytes sent.
-import { pinJSON } from "../../frontend/scripts/populate-clauses.mjs";
+// The seeding scripts' publish, which checks the address against the bytes sent.
+import { pinJSON } from "../../scripts/publish-content.mjs";
 
 /** The seller's OWN profile, read at acceptance time: MembersRegistry's
  *  latest metadataURI for the member (folded from the registry's events by a

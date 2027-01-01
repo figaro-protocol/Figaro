@@ -2,7 +2,7 @@
  * Shared IPFS transport and URI resolution.
  *
  * Owns the publish of JSON, blobs and files through the visitor's own node
- * or pinning service (the publishers of `contentPublishers.ts`), the one check
+ * or pinning service (the SDK's publishers, `sdk/src/contentPublishers.ts`), the one check
  * of each address they report, URI construction, and gateway fetch resolution,
  * so runtime surfaces do not duplicate any of it.
  */
@@ -16,7 +16,7 @@ import {
     pinServiceInterface,
     type AddressPinner,
     type ContentPublisher,
-} from "@/lib/shared/contentPublishers";
+} from "@figaro-protocol/sdk";
 import { MAX_IPFS_DOCUMENT_BYTES, readCappedBytes } from "@figaro-protocol/sdk";
 import { sleep } from "@figaro-protocol/sdk";
 
@@ -34,7 +34,7 @@ const IPFS_GATEWAY_URL =
  *   when that service takes uploads; else to the node the build names
  *   (`NEXT_PUBLIC_IPFS_API_URL`: the devnet's local Kubo; a public build
  *   names none).
- * - A pinning service that pins an address (`contentPublishers.ts`) takes no
+ * - A pinning service that pins an address (`sdk/src/contentPublishers.ts`) takes no
  *   bytes. It pins, beside the node that took them, the address that node
  *   provides. With no node it cannot serve, and the publish is refused with
  *   `ADDRESS_SERVICE_NEEDS_NODE_LINE`.

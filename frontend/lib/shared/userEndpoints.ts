@@ -39,7 +39,7 @@ export interface UserEndpointOverrides {
     ipfsApiUrl?: string;
     /** A pinning service the user chose: the base URL of its API, reached
      *  under a bearer token through the interface `pinServiceInterface` names
-     *  (`contentPublishers.ts`). Used only with `pinServiceToken`. A service
+     *  (`sdk/src/contentPublishers.ts`). Used only with `pinServiceToken`. A service
      *  that takes uploads serves when no node is set; a service that pins an
      *  address serves beside a node, which provides the content. */
     pinServiceUrl?: string;

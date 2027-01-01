@@ -1,12 +1,13 @@
 // frontend/.env.local, read as the scripts read it: `KEY=value` lines to a
-// flat map (`env-lines.mjs`), for the seeding scripts and the devnet preflight.
+// flat map (`env-lines.mjs`), for the seeding scripts, the devnet preflight and
+// the SDK's devnet proofs.
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEnvLines } from './env-lines.mjs';
 
 /** Where the local deployment writes the site's environment. */
-export const ENV_LOCAL_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env.local');
+export const ENV_LOCAL_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../frontend/.env.local');
 
 /** `readEnvLines` of the site's `.env.local`. */
 export function readEnvLocal(envPath = ENV_LOCAL_PATH) {

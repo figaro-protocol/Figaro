@@ -22,7 +22,7 @@ vi.mock("@/lib/shared/userEndpoints", () => ({
 }));
 
 import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpointsForm";
-import { registerPinServiceInterface } from "@/lib/shared/contentPublishers";
+import { registerPinServiceInterface } from "@figaro-protocol/sdk";
 
 beforeEach(() => {
     m.mounted = true;

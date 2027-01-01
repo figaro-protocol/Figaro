@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { ENV_LOCAL_PATH, readEnvLocal } from './env-local.mjs';
+import { ENV_LOCAL_PATH, readEnvLocal } from '../../scripts/env-local.mjs';
 import { isAddressHex } from '../../scripts/same-hex.mjs';
 import { errorMessage } from '../../sdk/src/errorMessage.ts';
 import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';

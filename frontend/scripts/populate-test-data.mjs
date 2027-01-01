@@ -30,11 +30,12 @@ import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
 // identity (processDesignHash). Nothing is re-implemented here.
 import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
-    AGREEMENTS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs, pinJSON,
+    AGREEMENTS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs,
     deployedProcessDesignHash, loadAuthoredAgreements,
     populateClauses, populateReferenceProcessDesigns, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
-import { readSeedSettings } from './env-local.mjs';
+import { readSeedSettings } from '../../scripts/env-local.mjs';
+import { pinJSON } from '../../scripts/publish-content.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 

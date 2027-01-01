@@ -9,7 +9,7 @@ import { OnboardingLoadingCard } from "@/components/members/OnboardingStepChrome
 import { HintedFieldList, type HintedFieldDef } from "@/components/ui/HintedFieldList";
 import { FormField } from "@/components/ui/FormField";
 import { Select } from "@/components/ui/Select";
-import { DEFAULT_PIN_SERVICE_INTERFACE, pinServiceInterfaces } from "@/lib/shared/contentPublishers";
+import { DEFAULT_PIN_SERVICE_INTERFACE, pinServiceInterfaces } from "@figaro-protocol/sdk";
 import { useMounted } from "@/lib/shared/useMounted";
 import {
     readUserEndpoints,
@@ -28,7 +28,7 @@ import {
  * public build: the IPFS node, or a pinning service with the user's own token,
  * is where this browser pins, and with neither set it publishes nothing. The
  * user picks the interface its service speaks from the interfaces registered
- * in `contentPublishers.ts`; each option says what that interface needs.
+ * in `sdk/src/contentPublishers.ts`; each option says what that interface needs.
  *
  * Used by the onboarding wizard step (`/members/endpoints`, save & continue)
  * and by `/endpoints` (save in place), the route any visitor reaches with no

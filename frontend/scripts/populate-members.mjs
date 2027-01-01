@@ -55,10 +55,11 @@ import { failed } from '../../scripts/url-host.mjs';
 import { DEVNET_RPC_URL } from '../../scripts/devnet-rpc.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
-    loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, registrarSetup, resolveAuthoredProcessDesigns,
+    loadAuthoredSpecs, readDeploymentRecordEnv, registrarSetup, resolveAuthoredProcessDesigns,
     resolveChain, sendCall,
 } from './populate-clauses.mjs';
-import { readSeedSettings } from './env-local.mjs';
+import { readSeedSettings } from '../../scripts/env-local.mjs';
+import { pinJSON, pinService } from '../../scripts/publish-content.mjs';
 
 const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
 

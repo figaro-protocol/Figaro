@@ -49,7 +49,7 @@ import { mined } from '../../scripts/mined.mjs';
 import { noCode } from '../../scripts/no-code.mjs';
 import { same } from '../../scripts/same-hex.mjs';
 import { resolveChain } from './populate-clauses.mjs';
-import { commaList } from './env-lines.mjs';
+import { commaList } from '../../scripts/env-lines.mjs';
 
 const RPC_URL = process.env.RPC_URL;
 if (!RPC_URL) throw new Error('RPC_URL is required');

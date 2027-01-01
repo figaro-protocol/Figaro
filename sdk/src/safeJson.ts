@@ -54,3 +54,44 @@ export function strippedKeyPath(value: unknown, path = "$"): string | null {
     }
     return null;
 }
+
+/**
+ * Parse a JSON string with prototype-pollution defenses. Returns `null`
+ * on parse failure or if the input is not a string.
+ */
+export function safeJsonParse<T = unknown>(text: unknown): T | null {
+    if (typeof text !== "string") return null;
+    try {
+        return JSON.parse(text, strippingReviver) as T;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Minimal Response duck-type — accepts the standard Fetch `Response` plus
+ * any test stub or fetcher abstraction that exposes the same OK/text shape.
+ */
+export interface SafeJsonResponse {
+    ok: boolean;
+    text(): Promise<string>;
+}
+
+/**
+ * Read a response body as text and pipe through `safeJsonParse`. Returns
+ * `null` if the response is not OK or the body fails to parse. Use this
+ * instead of `await res.json()` for any network-fetched, attacker-influenceable
+ * content (IPFS pins, registry endpoints, external APIs, postMessage payloads).
+ *
+ * Accepts the standard Fetch `Response` plus any duck-typed `{ ok, text }`
+ * stub for testing or alternate fetcher abstractions.
+ */
+export async function safeJsonFromResponse<T = unknown>(res: SafeJsonResponse): Promise<T | null> {
+    if (!res.ok) return null;
+    try {
+        const text = await res.text();
+        return safeJsonParse<T>(text);
+    } catch {
+        return null;
+    }
+}

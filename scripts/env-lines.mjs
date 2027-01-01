@@ -1,6 +1,5 @@
 // An env file's `KEY=value` lines as a flat map, and a comma-separated value's
-// entries. No `import.meta` here, so a
-// Playwright helper can load it as well as Node (`env-local.mjs`).
+// entries. No `import.meta` here, so a Playwright helper can load it as well as Node (`env-local.mjs`).
 
 import fs from 'node:fs';
 

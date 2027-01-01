@@ -125,8 +125,8 @@
  *                           token, so seed specs outlive any one laptop)
  *   IPFS_PIN_SERVICE_API  — that service's endpoint, required with the token
  *   IPFS_PIN_SERVICE_INTERFACE — the interface it speaks, by its registered
- *                           role name (`lib/shared/contentPublishers.ts`);
- *                           unset, the app's default (`scripts/contentPublish.mjs`)
+ *                           role name (`sdk/src/contentPublishers.ts`);
+ *                           unset, the default (`scripts/publish-content.mjs`)
  *   IPFS_WARM_GATEWAY_URL — after every pin-service pin, fetch the CID once
  *                           through this public gateway so it resolves and
  *                           caches the content BEFORE a visitor asks (a fresh
@@ -134,10 +134,9 @@
  *                           provider record propagates). Default https://ipfs.io
  *                           when a pin service is used; empty disables.
  */
-import { loadAppPublishing } from './contentPublish.mjs';
-import { readSeedSettings } from './env-local.mjs';
-import { commaList } from './env-lines.mjs';
-import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
+import { readSeedSettings } from '../../scripts/env-local.mjs';
+import { commaList } from '../../scripts/env-lines.mjs';
+import { pinFile, pinJSON, pinService } from '../../scripts/publish-content.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -558,68 +557,6 @@ async function pinAndRegister({ publicClient, walletClient, registry, ipfsApiUrl
         nonce: BigInt(key), what: `the registration of ${what}`, log,
     });
     return contentURI;
-}
-
-/** The pinning service the environment names (`IPFS_PIN_SERVICE_JWT` with
- *  `IPFS_PIN_SERVICE_API`), or null when it names none and the bytes go to
- *  the node alone. Public seeding pins under the DAO's own token, so seed
- *  specs outlive any one laptop; the devnet leaves it unset and pins to local
- *  Kubo. The publish itself goes through the app's own publishers
- *  (`scripts/contentPublish.mjs`). */
-export function pinService() {
-    if (!(process.env.IPFS_PIN_SERVICE_JWT ?? '')) return null;
-    return { api: (process.env.IPFS_PIN_SERVICE_API ?? '').replace(/\/$/, '') };
-}
-
-/** Publish `bytes` through the app's publishers, at the target the
- *  environment names over the node at `apiUrl`; warm the gateway for content
- *  that sits at a service. Returns the checked address. */
-async function pinBytes(apiUrl, bytes) {
-    const { publishers, checkContentAddress } = await loadAppPublishing();
-    const target = publishTargetFromEnv(publishers, apiUrl);
-    const cid = await publishBytesWith(target, checkContentAddress, bytes).catch((err) => {
-        throw new Error(target.service ? err.message : `${err.message} (is Kubo running at ${apiUrl}?)`);
-    });
-    if (target.service) await warmGateway(cid);
-    return cid;
-}
-
-/** The public gateway a pin is warmed through (pin-service runs only). */
-function warmGatewayUrl() {
-    if (!pinService()) return null;
-    const url = process.env.IPFS_WARM_GATEWAY_URL ?? 'https://ipfs.io';
-    return url ? url.replace(/\/$/, '') : null;
-}
-
-/** Ask the public gateway for the CID once so it fetches + caches it now.
- *  Best-effort: a gateway timeout is logged, never fatal — the pin itself is
- *  already durable and any gateway serves it once the record propagates. */
-export async function warmGateway(cid, log = console.log) {
-    const base = warmGatewayUrl();
-    if (!base) return false;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 90_000);
-    try {
-        const res = await fetch(`${base}/ipfs/${cid}`, { signal: controller.signal });
-        if (res.ok) { log(`  · warmed ${base}/ipfs/${cid}`); return true; }
-        log(`  · warm ${cid} via ${base}: HTTP ${res.status} (gateway will fetch on first visit)`);
-    } catch (err) {
-        log(`  · warm ${cid} via ${base}: ${err?.name === 'AbortError' ? 'timed out' : err?.message} (gateway will fetch on first visit)`);
-    } finally {
-        clearTimeout(timer);
-    }
-    return false;
-}
-
-/** Pin an already-serialized JSON string; return the ipfs:// URI. */
-export async function pinJSON(apiUrl, json) {
-    return `ipfs://${await pinBytes(apiUrl, new TextEncoder().encode(json))}`;
-}
-
-/** Pin a file's RAW BYTES (byte-exact — an affixed document's keccak and CID
- *  must reproduce wherever it pins). Returns the bare CID. */
-export async function pinFile(apiUrl, filePath) {
-    return pinBytes(apiUrl, new Uint8Array(fs.readFileSync(filePath)));
 }
 
 /** Resolve the signing account on chain `chainId`: REGISTRAR_PRIVATE_KEY,

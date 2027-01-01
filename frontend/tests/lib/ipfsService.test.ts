@@ -5,7 +5,7 @@ import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
 import { MAX_IPFS_DOCUMENT_BYTES } from "@figaro-protocol/sdk";
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
-import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
+import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@figaro-protocol/sdk";
 import { clearUserEndpoints, setUserEndpoints } from "../support/browserState";
 import { treeSourceFiles } from "./__fixtures__/sourceTree";
 import { cidOf, IMAGE_CID, RAW_BLOCK_CID as CID } from "../support/contentAddress";

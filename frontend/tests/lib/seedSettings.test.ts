@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SCRIPT_TEST_ADDRESS } from "@/tests/support/seedScripts";
-import { readSeedSettings } from "@/scripts/env-local.mjs";
+import { readSeedSettings } from "../../../scripts/env-local.mjs";
 
 const SCRIPTS = path.resolve(__dirname, "../../scripts");
 
