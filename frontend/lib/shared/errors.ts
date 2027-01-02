@@ -118,6 +118,12 @@ export function contractRevertMessage(errorName: string | undefined): string | n
     return FIGARO_ERROR_MESSAGES[errorName] ?? errorName;
 }
 
+/** The decoded revert a viem error carries, if any. */
+function revertOf(err: BaseError): ContractFunctionRevertedError | undefined {
+    const found = err.walk((e) => e instanceof ContractFunctionRevertedError);
+    return found instanceof ContractFunctionRevertedError ? found : undefined;
+}
+
 /**
  * The ONE viem revert-extraction preamble: walk to the decoded
  * `ContractFunctionRevertedError`, hand its errorName + args to the caller's
@@ -127,9 +133,7 @@ export function contractRevertMessage(errorName: string | undefined): string | n
  */
 export function translateContractRevert(err: unknown, message: RevertMessage): Error {
     if (err instanceof BaseError) {
-        const revert = err.walk(
-            (e) => e instanceof ContractFunctionRevertedError,
-        ) as ContractFunctionRevertedError | undefined;
+        const revert = revertOf(err);
         const translated = message(revert?.data?.errorName, revert?.data?.args);
         if (translated) return Object.assign(new Error(translated), { cause: err });
     }
@@ -156,6 +160,15 @@ function normalize(value: unknown, maxLength: number | undefined): string | null
 }
 
 /**
+ * Coerce an unknown caught value to an `Error`. Replaces the
+ * `err instanceof Error ? err : new Error(String(err))` pattern reinvented
+ * across the seller + process design hooks.
+ */
+export function toError(value: unknown): Error {
+    return value instanceof Error ? value : new Error(String(value));
+}
+
+/**
  * Convert any thrown value into a user-facing message string.
  *
  * Priority:
@@ -170,15 +183,6 @@ function normalize(value: unknown, maxLength: number | undefined): string | null
  *     classifies.
  *  4. Fallback string.
  */
-/**
- * Coerce an unknown caught value to an `Error`. Replaces the
- * `err instanceof Error ? err : new Error(String(err))` pattern reinvented
- * across the seller + process design hooks.
- */
-export function toError(value: unknown): Error {
-    return value instanceof Error ? value : new Error(String(value));
-}
-
 export function extractErrorMessage(
     cause: unknown,
     fallback: string,
@@ -187,35 +191,19 @@ export function extractErrorMessage(
     const maxLength = options?.maxLength;
 
     if (cause instanceof BaseError) {
-        const revertError = cause.walk(
-            (err) => err instanceof ContractFunctionRevertedError,
-        );
-        if (revertError instanceof ContractFunctionRevertedError) {
-            const message = contractRevertMessage(revertError.data?.errorName);
-            if (message) return clamp(message, maxLength);
-        }
+        const message = contractRevertMessage(revertOf(cause)?.data?.errorName);
+        if (message) return clamp(message, maxLength);
 
         const short = cause.shortMessage ?? "";
         const msg = cause.message ?? "";
         if (short.includes("User rejected") || msg.includes("rejected")) {
             return "Transaction was rejected";
         }
-
-        const extracted = normalize(cause.shortMessage, maxLength)
-            ?? normalize(cause.message, maxLength);
-        return extracted ?? fallback;
-    }
-
-    if (cause instanceof Error) {
-        const message = normalize((cause as ErrorLike).shortMessage, maxLength)
-            ?? normalize(cause.message, maxLength);
-        return message ?? fallback;
     }
 
     if (typeof cause === "object" && cause !== null) {
-        const message = normalize((cause as ErrorLike).shortMessage, maxLength)
-            ?? normalize((cause as ErrorLike).message, maxLength);
-        return message ?? fallback;
+        const { shortMessage, message } = cause as ErrorLike;
+        return normalize(shortMessage, maxLength) ?? normalize(message, maxLength) ?? fallback;
     }
 
     return fallback;

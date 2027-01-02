@@ -28,10 +28,10 @@ import {
 
 
 /** Fresh modules, imported after this, with `contracts` as the deployment record. */
-function withContracts(contracts: { core: string; batchVerifier: string }) {
+function withContracts(contracts: { core: string; batchVerifier: string }, batchVerifier?: () => null) {
     vi.resetModules();
     vi.doMock('@/lib/core/contracts', async (importOriginal) =>
-        (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts }));
+        (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts, batchVerifier }));
 }
 
 describe('the order readers fold both emitters', () => {
@@ -69,8 +69,12 @@ describe('the order readers fold both emitters', () => {
         expect(committedLogs.map((l) => l.transactionHash)).toEqual(['0xbatch-early', '0xbatch-same-block', '0xcore']);
     });
 
-    it('a network with no verifier configured reads the Core alone', async () => {
-        withContracts({ core: CORE, batchVerifier: '' });
+    it.each([
+        ['names no verifier', null],
+        // The record's own text, which the resolver refuses.
+        ['names a verifier that is not an address', '0xnot-an-address'],
+    ])('a network whose record %s reads the Core alone', async (_case, written) => {
+        withContracts({ core: CORE, batchVerifier: written ?? '' }, () => null);
         const { getAllOrderCommitted: read } = await import('@/lib/core/indexer');
         await read(31337);
         expect(cachedGetLogsMock.mock.calls.map((c) => c[1].address)).toEqual([CORE]);

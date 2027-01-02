@@ -11,18 +11,13 @@
  * A profile that cannot be read is named in `missing`; it is never shown as a
  * party with no tax number.
  */
+import type { MemberRegisteredEvent } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { TaxNumberOf } from "@/lib/data/audit/documentProjection";
-import { hexEqual } from "@/lib/shared/evm";
+import { latestRows } from "@/lib/registries/membersRegistryIndexer";
 
-/** One `MemberRegistered` row, a registration or a profile update, as the
- *  registry's indexer gives it. */
-export interface ProfileRow {
-    member: string;
-    metadataURI: string;
-    blockNumber?: number | bigint;
-    logIndex?: number;
-}
+/** One row of the registry's events, a registration or a profile update. */
+export type ProfileRow = Pick<MemberRegisteredEvent, "member" | "metadataURI" | "blockNumber" | "logIndex">;
 
 /** The fields of an order this module reads. */
 interface PartyOrder {
@@ -35,16 +30,7 @@ interface PartyOrder {
 /** The URI of the profile the registry held for `member` at `atBlock`: its
  *  last row at or before that block, or null when it had none yet. */
 export function profileUriInForce(rows: readonly ProfileRow[], member: string, atBlock: number): string | null {
-    let found: ProfileRow | null = null;
-    for (const row of rows) {
-        if (!hexEqual(row.member, member) || row.blockNumber === undefined) continue;
-        if (Number(row.blockNumber) > atBlock) continue;
-        const later = found === null
-            || Number(row.blockNumber) > Number(found.blockNumber)
-            || (Number(row.blockNumber) === Number(found.blockNumber) && (row.logIndex ?? 0) >= (found.logIndex ?? 0));
-        if (later) found = row;
-    }
-    return found?.metadataURI ?? null;
+    return latestRows(rows.filter((row) => row.blockNumber <= atBlock)).get(member.toLowerCase())?.metadataURI ?? null;
 }
 
 const key = (orderHash: string, party: "buyer" | "seller") => `${orderHash.toLowerCase()}:${party}`;

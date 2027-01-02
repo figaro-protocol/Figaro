@@ -16,11 +16,7 @@ export default function OnboardingBuyerPage() {
         <OnboardingShell
             stepId="buyer"
             title="Process designs you buy through"
-            description={
-                <p>
-                    {DESCRIPTION}
-                </p>
-            }
+            description={DESCRIPTION}
         >
             <OnboardingBuyerForm />
         </OnboardingShell>

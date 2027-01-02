@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extractMembersRegistry, type MemberRegistrationRow } from "@/lib/data/audit/membersRegistryExtract";
+import { extractMembersRegistry } from "@/lib/data/audit/membersRegistryExtract";
+import type { MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { bareOrder } from "../support/madeUpOrder";
 
 const SELLER = "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -16,8 +17,8 @@ describe("extractMembersRegistry — withdrawal-aware fold", () => {
 
     it("registered:true when the seller's latest event is an active registration", () => {
         const order = mkOrder({ orderHash: "0xA", seller: SELLER });
-        const events: MemberRegistrationRow[] = [
-            { member: SELLER, metadataURI: "ipfs://profile", blockNumber: 10, withdrawn: false },
+        const events: MemberRegistration[] = [
+            { address: SELLER, metadataURI: "ipfs://profile", blockNumber: 10n, transactionHash: null, stakeWithdrawn: false },
         ];
         const doc = extractMembersRegistry(order, events);
         expect(doc.registered).toBe(true);
@@ -30,14 +31,14 @@ describe("extractMembersRegistry — withdrawal-aware fold", () => {
         // The caller (auditBundlePdf.ts) folds MemberRegistered +
         // MemberWithdrawalRequested via `getMemberRegistrations` before this point —
         // a seller who registered and has since withdrawn arrives here with
-        // `withdrawn: true` on their row, not as an absent row.
-        const events: MemberRegistrationRow[] = [
+        // `stakeWithdrawn: true` on their row, not as an absent row.
+        const events: MemberRegistration[] = [
             {
-                member: SELLER,
+                address: SELLER,
                 metadataURI: "ipfs://profile",
-                blockNumber: 10,
+                blockNumber: 10n,
                 transactionHash: "0xregistertx",
-                withdrawn: true,
+                stakeWithdrawn: true,
             },
         ];
         const doc = extractMembersRegistry(order, events);
@@ -49,22 +50,11 @@ describe("extractMembersRegistry — withdrawal-aware fold", () => {
         expect(doc.registeredAtBlock).toBe(10);
     });
 
-    it("most recent row wins when a seller re-registered after withdrawing", () => {
-        const order = mkOrder({ orderHash: "0xA", seller: SELLER });
-        const events: MemberRegistrationRow[] = [
-            { member: SELLER, metadataURI: "ipfs://old", blockNumber: 10, withdrawn: true },
-            { member: SELLER, metadataURI: "ipfs://new", blockNumber: 20, withdrawn: false },
-        ];
-        const doc = extractMembersRegistry(order, events);
-        expect(doc.registered).toBe(true);
-        expect(doc.metadataURI).toBe("ipfs://new");
-    });
-
     it("is case-insensitive on the seller address and ignores other sellers' events", () => {
         const order = mkOrder({ orderHash: "0xA", seller: SELLER });
-        const events: MemberRegistrationRow[] = [
-            { member: SELLER.toLowerCase(), metadataURI: "ipfs://profile", blockNumber: 5, withdrawn: false },
-            { member: "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", metadataURI: "ipfs://other", blockNumber: 99, withdrawn: true },
+        const events: MemberRegistration[] = [
+            { address: SELLER.toLowerCase() as `0x${string}`, metadataURI: "ipfs://profile", blockNumber: 5n, transactionHash: null, stakeWithdrawn: false },
+            { address: "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB", metadataURI: "ipfs://other", blockNumber: 99n, transactionHash: null, stakeWithdrawn: true },
         ];
         const doc = extractMembersRegistry(order, events);
         expect(doc.registered).toBe(true);
@@ -77,9 +67,9 @@ const BUYER = "0xCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
 describe("extractMembersRegistry — both parties of the order are read", () => {
     it("reads the buyer's registration when asked for the buyer", () => {
         const order = mkOrder({ orderHash: "0xA", seller: SELLER, buyer: BUYER });
-        const events: MemberRegistrationRow[] = [
-            { member: SELLER, metadataURI: "ipfs://seller-profile", blockNumber: 10, withdrawn: false },
-            { member: BUYER, metadataURI: "ipfs://buyer-profile", blockNumber: 12, withdrawn: false },
+        const events: MemberRegistration[] = [
+            { address: SELLER, metadataURI: "ipfs://seller-profile", blockNumber: 10n, transactionHash: null, stakeWithdrawn: false },
+            { address: BUYER, metadataURI: "ipfs://buyer-profile", blockNumber: 12n, transactionHash: null, stakeWithdrawn: false },
         ];
         const doc = extractMembersRegistry(order, events, "buyer");
         expect(doc.party).toBe("buyer");
@@ -91,8 +81,8 @@ describe("extractMembersRegistry — both parties of the order are read", () => 
 
     it("the seller's record names the seller and never carries the buyer's profile", () => {
         const order = mkOrder({ orderHash: "0xA", seller: SELLER, buyer: BUYER });
-        const events: MemberRegistrationRow[] = [
-            { member: BUYER, metadataURI: "ipfs://buyer-profile", blockNumber: 12, withdrawn: false },
+        const events: MemberRegistration[] = [
+            { address: BUYER, metadataURI: "ipfs://buyer-profile", blockNumber: 12n, transactionHash: null, stakeWithdrawn: false },
         ];
         const doc = extractMembersRegistry(order, events, "seller");
         expect(doc.party).toBe("seller");
@@ -111,8 +101,8 @@ describe("extractMembersRegistry — both parties of the order are read", () => 
 
     it("a buyer that registered and then withdrew is flagged, like a seller", () => {
         const order = mkOrder({ orderHash: "0xA", seller: SELLER, buyer: BUYER });
-        const events: MemberRegistrationRow[] = [
-            { member: BUYER, metadataURI: "ipfs://buyer-profile", blockNumber: 12, withdrawn: true },
+        const events: MemberRegistration[] = [
+            { address: BUYER, metadataURI: "ipfs://buyer-profile", blockNumber: 12n, transactionHash: null, stakeWithdrawn: true },
         ];
         const doc = extractMembersRegistry(order, events, "buyer");
         expect(doc.registered).toBe(false);

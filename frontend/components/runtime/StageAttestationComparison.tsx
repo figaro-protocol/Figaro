@@ -12,23 +12,21 @@
  * the latest per attester per order — and each row names its party and order. The comparison is
  * derived at read time (`lib/core/stageAttestationComparison`) from
  * the process's attestation log and the content each fingerprint resolves to
- * — the same read path the audit's clause evidence uses: `resolveHeldWitnessContent`
- * reads the copy this browser kept of a private filing (the copy is read for
- * the connected wallet on this chain, so none is read with no wallet
- * connected), else derives the keccak-CID from the event's `contentRef`; either way
- * it verifies the bytes hash back to it, and `decodeContentFromSpec` decodes
- * them through the stage's declared fields (`{ stage }`, the SDK's one rule). Content that does not resolve (another party's
- * private filing, withheld, erased) compares nothing. Content no gateway
- * answered for is said as a failed read and read again. Nothing is stored.
+ * — the one read the audit's clause evidence uses too (`readWitnessValues`):
+ * the copy this browser kept of a private filing (read for the connected
+ * wallet on this chain, so none is read with no wallet connected), else the
+ * public pin. Content that does not resolve (another party's private filing,
+ * withheld, erased) compares nothing. Content no gateway answered for is said
+ * as a failed read and read again. Nothing is stored.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { ABSENT, FAILED, applyUntilCleanup, present, presentValue, readNetworkDocument, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, applyUntilCleanup, presentValue } from "@/lib/shared/networkRead";
 import { useContentRetry } from "@/lib/shared/useContentRetry";
-import { decodeContentFromSpec, declaredStageFields } from "@figaro-protocol/sdk/clauses";
+import { declaredStageFields } from "@figaro-protocol/sdk/clauses";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
-import { resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import { readWitnessValues, witnessValuesKey, type WitnessValuesRead } from "@/lib/data/witnessValues";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import {
     compareStageContent,
@@ -42,10 +40,6 @@ import { truncateHex } from "@/lib/shared/formatHex";
 interface Props {
     attestations: readonly RuntimeAttestation[];
 }
-
-/** The content key: the same bytes decode differently under different field
- *  sets, so a decode is keyed by (clause, stage, fingerprint). */
-const contentKey = (att: RuntimeAttestation) => `${att.clauseId.toLowerCase()}:${att.stage}:${att.contentRef.toLowerCase()}`;
 
 /** Shorten every long hex token in a rendered value (hashes, wallets). */
 const shortenHex = (value: string) =>
@@ -77,36 +71,13 @@ export function StageAttestationComparison({ attestations }: Props) {
         [attestations, clauseSpecsVersion],
     );
 
-    // Each content's read by its key: the decoded fields once read, absent once it is
-    // known not to resolve, failed when no gateway answered; none while it is in flight.
-    const [contents, setContents] = useState<Map<string, NetworkRead<Record<string, unknown>>>>(new Map());
+    // Each content's read by its key; none while it is in flight.
+    const [contents, setContents] = useState<Map<string, WitnessValuesRead>>(new Map());
     const attempt = useContentRetry([...contents.values()].includes(FAILED));
-    useEffect(() => {
-        const reading = async () => {
-            const next = new Map<string, NetworkRead<Record<string, unknown>>>();
-            await Promise.all(groups.flatMap((group) => group.filings).map(async (att) => {
-                const key = contentKey(att);
-                if (next.has(key)) return;
-                next.set(key, ABSENT);
-                const spec = getClauseSpec(att.clauseId);
-                // The copy the holder kept of a private filing, else
-                // the public pin; a filing neither holds shows nothing.
-                if (!spec) return;
-                const read = await readNetworkDocument("StageAttestationComparison", () => resolveHeldWitnessContent(holder, att));
-                if (read.status !== "present") {
-                    next.set(key, read);
-                    return;
-                }
-                try {
-                    next.set(key, present(decodeContentFromSpec(spec, read.value, { stage: att.stage })));
-                } catch {
-                    // Bytes that do not decode under the declared fields read as not available.
-                }
-            }));
-            return next;
-        };
-        return applyUntilCleanup(reading(), setContents);
-    }, [groups, holder, attempt]);
+    useEffect(
+        () => applyUntilCleanup(readWitnessValues(holder, groups.flatMap((group) => group.filings)), setContents),
+        [groups, holder, attempt],
+    );
 
     if (groups.length === 0) return null;
 
@@ -122,7 +93,7 @@ export function StageAttestationComparison({ attestations }: Props) {
                 const spec = getClauseSpec(group.clauseKey);
                 const fields = (spec && declaredStageFields(spec, group.stage)) ?? [];
                 const labelOf = (name: string) => fields.find((f) => f.name === name)?.label ?? name;
-                const readOf = (att: RuntimeAttestation) => contents.get(contentKey(att)) ?? null;
+                const readOf = (att: RuntimeAttestation) => contents.get(witnessValuesKey(att)) ?? null;
                 const contentOf = (att: RuntimeAttestation) => {
                     const read = readOf(att);
                     return read && presentValue(read);

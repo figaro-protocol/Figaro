@@ -50,20 +50,20 @@ import {
     type Order,
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
-import { getRetiredBatchVerifiers } from "@/lib/core/batchVerifiers";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { projectProcessGraph, walletRecord, type ReadScope } from "@figaro-protocol/sdk/derive";
-
-/** Every contract that emits the Core's order and process events: the Core,
- *  the batch verifier, and each verifier the deployment replaced, which still
- *  holds the processes committed through it. */
-export const ORDER_EMITTERS = (): string[] => [CONTRACTS.core, CONTRACTS.batchVerifier, ...getRetiredBatchVerifiers()];
 
 /** The order emitters of each path. Every emitter sends one set of topics,
  *  so the address of a log is what says which path a row is on. */
 const EMITTER_PATHS = (): ReadonlyArray<readonly [ResolutionUniverse, readonly string[]]> => [
     ["direct", [CONTRACTS.core]],
-    ["batch", [CONTRACTS.batchVerifier, ...getRetiredBatchVerifiers()]],
+    ["batch", getBatchVerifiers()],
 ];
+
+/** Every contract that emits the Core's order and process events: the Core,
+ *  the batch verifier, and each verifier the deployment replaced, which still
+ *  holds the processes committed through it. */
+export const ORDER_EMITTERS = (): string[] => EMITTER_PATHS().flatMap(([, emitters]) => emitters);
 
 /** Whether one of `emitters` sent a log at `address`. */
 const sentBy = (emitters: readonly string[], address: string | undefined): boolean =>

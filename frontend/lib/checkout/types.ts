@@ -1,9 +1,6 @@
 /**
- * Commerce service types — the abstraction boundary between UI and chain.
- *
- * Components consume `useCommerce()` for identity and `useCheckout(token)` for
- * the full checkout lifecycle. Nothing downstream of these hooks imports from
- * wagmi directly.
+ * Commerce service types: what `useCommerce()` answers (the connected wallet's
+ * address) and the handle `useCheckout(token, spender)` gives the checkout.
  */
 
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -15,8 +12,6 @@ import type { OrderFlowStep, useOrderCommitmentFlow } from "@/lib/checkout/order
 
 export interface CommerceIdentity {
     address: `0x${string}` | undefined;
-    isConnected: boolean;
-    chainId: number;
 }
 
 // ── Token state ─────────────────────────────────────────────────

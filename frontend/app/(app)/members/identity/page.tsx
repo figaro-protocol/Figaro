@@ -16,11 +16,7 @@ export default function OnboardingProfilePage() {
         <OnboardingShell
             stepId="profile"
             title="Your identity"
-            description={
-                <p>
-                    {DESCRIPTION}
-                </p>
-            }
+            description={DESCRIPTION}
         >
             <OnboardingProfileForm />
         </OnboardingShell>

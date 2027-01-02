@@ -11,6 +11,7 @@ import { MAX_SEALED_ORDER_MESSAGE_BYTES } from "@figaro-protocol/sdk/handoff";
 import { hexToBytes, keccak256 } from "viem";
 import { toError } from "@/lib/shared/errors";
 import { safeJsonParse } from "@/lib/shared/safeJson";
+import { ecdhPubkeyMessage, ecdhWrappedKeyMessage } from "./ecdhMessages";
 import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
 import { sleep } from "@figaro-protocol/sdk";
 
@@ -365,9 +366,7 @@ export async function createXmtpChannel(
 
     /** Generic listener for typed channel messages over XMTP.
      *
-     *  `once` stops after the first match (single-shot exchanges). The
-     *  authenticated ECDH listeners pass `once: false` and deliver EVERY
-     *  match: order hashes are public, so any inbox can inject a matching
+     *  It delivers EVERY match: order hashes are public, so any inbox can inject a matching
      *  envelope — the CONSUMER verifies each message's wallet signature and
      *  skips failures, and a listener that stopped at the first match would
      *  hand garbage a denial-of-ceremony win. `senderInboxId` is passed
@@ -377,21 +376,29 @@ export async function createXmtpChannel(
         type: T["type"],
         orderId: string,
         onMatch: (msg: T, senderInboxId: string) => void,
-        { once = true }: { once?: boolean } = {},
     ): () => void {
-        let done = false;
-        const unsubscribe = subscribe(({ parsed, senderInboxId }) => {
-            if (done) return;
+        return subscribe(({ parsed, senderInboxId }) => {
             // A sealed order names no order id; it reaches its readers
             // through `onAnySealedOrder`, never here.
             if (parsed.type === "SEALED_COMMITMENT_PAYLOAD" || parsed.type !== type || parsed.orderId !== orderId) return;
             onMatch(parsed as T, senderInboxId);
-            if (once) {
-                done = true;
-                unsubscribe();
-            }
         });
-        return unsubscribe;
+    }
+
+    /** Subscribe `take`, which answers what to do with a message it wants and
+     *  null for one it does not, and do that once per message. The pump's own
+     *  dedup is by the transport's message id; this one, kept for each
+     *  subscriber on the message's content (`contentKey`), makes one logical
+     *  message fire once even if it was relayed twice. */
+    function subscribeOnce(take: (message: Parameters<PumpSubscriber>[0]) => (() => void) | null): () => void {
+        const seen = new Set<string>();
+        return subscribe((message) => {
+            const hand = take(message);
+            const key = contentKey(message.parsed);
+            if (!hand || seen.has(key)) return;
+            seen.add(key);
+            hand();
+        });
     }
 
     async function sendDm(recipientAddress: string, payload: unknown): Promise<void> {
@@ -402,48 +409,22 @@ export async function createXmtpChannel(
     return {
         // ── ECDH pubkey exchange via XMTP DM ──
 
-        async sendEcdhPubkey({ recipientAddress, orderId, pubKeyHex, senderAddress, sig, ts }) {
-            const payload: EcdhPubkeyMessage = {
-                type: "ECDH_PUBKEY",
-                orderId,
-                pubKeyHex,
-                senderAddress,
-                sig,
-                ts,
-            };
-            await sendDm(recipientAddress, payload);
+        async sendEcdhPubkey(params) {
+            await sendDm(params.recipientAddress, ecdhPubkeyMessage(params));
         },
 
         onEcdhPubkey(orderId, callback) {
-            return listenForMessage<EcdhPubkeyMessage>(
-                "ECDH_PUBKEY",
-                orderId,
-                (msg, senderInboxId) => callback(msg, senderInboxId),
-                { once: false },
-            );
+            return listenForMessage<EcdhPubkeyMessage>("ECDH_PUBKEY", orderId, callback);
         },
 
         // ── ECDH wrapped key via XMTP DM ──
 
-        async sendWrappedKey({ recipientAddress, orderId, wrappedKeyB64, senderAddress, sig, ts }) {
-            const payload: EcdhWrappedKeyMessage = {
-                type: "ECDH_WRAPPED_KEY",
-                orderId,
-                wrappedKeyB64,
-                senderAddress,
-                sig,
-                ts,
-            };
-            await sendDm(recipientAddress, payload);
+        async sendWrappedKey(params) {
+            await sendDm(params.recipientAddress, ecdhWrappedKeyMessage(params));
         },
 
         onWrappedKey(orderId, callback) {
-            return listenForMessage<EcdhWrappedKeyMessage>(
-                "ECDH_WRAPPED_KEY",
-                orderId,
-                (msg, senderInboxId) => callback(msg, senderInboxId),
-                { once: false },
-            );
+            return listenForMessage<EcdhWrappedKeyMessage>("ECDH_WRAPPED_KEY", orderId, callback);
         },
 
         // ── Unsealed commitment payloads, received only, via XMTP DM ──
@@ -452,25 +433,17 @@ export async function createXmtpChannel(
             return listenForMessage<CommitmentSignatureMessage>(
                 "COMMITMENT_PAYLOAD",
                 orderId,
-                (msg, senderInboxId) => callback(msg.payload, senderInboxId),
                 // Every match: the sender's own relayed draft echoes on the
                 // same key ahead of the counterparty's reply, and the
                 // CONSUMER decides which payload answers (relayChannel).
-                { once: false },
+                (msg, senderInboxId) => callback(msg.payload, senderInboxId),
             );
         },
 
         onAnyCommitmentPayload(callback) {
-            // Per-subscriber dedup on (orderId, ts): the pump's message-id
-            // dedup is transport-level; this keeps the consumer contract that
-            // one logical payload fires once even if relayed twice.
-            const seen = new Set<string>();
-            return subscribe(({ parsed }) => {
-                if (parsed.type !== "COMMITMENT_PAYLOAD") return;
-                const messageKey = `${parsed.orderId}:${parsed.ts}`;
-                if (seen.has(messageKey)) return;
-                seen.add(messageKey);
-                callback(parsed.payload, parsed.orderId);
+            return subscribeOnce(({ parsed }) => {
+                if (parsed.type !== "COMMITMENT_PAYLOAD") return null;
+                return () => callback(parsed.payload, parsed.orderId);
             });
         },
 
@@ -482,20 +455,16 @@ export async function createXmtpChannel(
         },
 
         onAnySealedOrder(callback) {
-            // Per-subscriber dedup on (threadId, ts), as for the readable
-            // order: the thread id is random, so the key names no order.
             // The pump delivers this wallet's own sent messages too: one it
             // sealed to its counterparty is no order that reached it, so it
             // is skipped by its sender's inbox.
-            const seen = new Set<string>();
-            return subscribe(({ parsed, senderInboxId }) => {
-                if (parsed.type !== "SEALED_COMMITMENT_PAYLOAD") return;
-                if (client.inboxId !== undefined && senderInboxId === client.inboxId) return;
-                const messageKey = `${parsed.threadId}:${parsed.ts}`;
-                if (seen.has(messageKey)) return;
-                seen.add(messageKey);
-                const message = checkedSealedMessage(parsed);
-                if (message) callback(message);
+            return subscribeOnce(({ parsed, senderInboxId }) => {
+                if (parsed.type !== "SEALED_COMMITMENT_PAYLOAD") return null;
+                if (client.inboxId !== undefined && senderInboxId === client.inboxId) return null;
+                return () => {
+                    const message = checkedSealedMessage(parsed);
+                    if (message) callback(message);
+                };
             });
         },
 

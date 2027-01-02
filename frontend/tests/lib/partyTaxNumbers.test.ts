@@ -6,11 +6,11 @@ const SELLER = "0xSeLLer";
 const BUYER = "0xbuyer";
 
 const rows: ProfileRow[] = [
-    { member: "0xseller", metadataURI: "ipfs://s1", blockNumber: 10 },
+    { member: "0xseller", metadataURI: "ipfs://s1", blockNumber: 10, logIndex: 0 },
     { member: "0xseller", metadataURI: "ipfs://s2", blockNumber: 20, logIndex: 1 },
     { member: "0xseller", metadataURI: "ipfs://s3", blockNumber: 20, logIndex: 4 },
-    { member: "0xseller", metadataURI: "ipfs://s4", blockNumber: 30 },
-    { member: "0xbuyer", metadataURI: "ipfs://b1", blockNumber: 5 },
+    { member: "0xseller", metadataURI: "ipfs://s4", blockNumber: 30, logIndex: 0 },
+    { member: "0xbuyer", metadataURI: "ipfs://b1", blockNumber: 5, logIndex: 0 },
 ];
 
 describe("profileUriInForce", () => {

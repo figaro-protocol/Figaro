@@ -276,22 +276,20 @@ export function MarketFormationSwimlaneFigure({
                     );
                 })}
                 {/* The draft fans to the second leg as well, and the second leg returns. */}
-                <path
-                    d={connector(LANE_A_X + 20, tops[0] + rowHeight(ROWS[0]), LANE_B_X + 20, tops[2] - 2)}
-                    fill="none"
-                    strokeDasharray="3 3"
-                    className="stroke-ink-muted"
-                    strokeWidth="1"
-                    markerEnd={`url(#${idPrefix}-arrow)`}
-                />
-                <path
-                    d={connector(LANE_B_X + 20, tops[2] + rowHeight(ROWS[2]), LANE_A_X + 20, tops[3] - 2)}
-                    fill="none"
-                    strokeDasharray="3 3"
-                    className="stroke-ink-muted"
-                    strokeWidth="1"
-                    markerEnd={`url(#${idPrefix}-arrow)`}
-                />
+                {[
+                    connector(LANE_A_X + 20, tops[0] + rowHeight(ROWS[0]), LANE_B_X + 20, tops[2] - 2),
+                    connector(LANE_B_X + 20, tops[2] + rowHeight(ROWS[2]), LANE_A_X + 20, tops[3] - 2),
+                ].map((d) => (
+                    <path
+                        key={d}
+                        d={d}
+                        fill="none"
+                        strokeDasharray="3 3"
+                        className="stroke-ink-muted"
+                        strokeWidth="1"
+                        markerEnd={`url(#${idPrefix}-arrow)`}
+                    />
+                ))}
 
                 {/* Rows */}
                 {ROWS.map((r, i) => {

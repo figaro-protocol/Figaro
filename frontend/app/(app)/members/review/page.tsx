@@ -17,11 +17,7 @@ export default function OnboardingReviewPage() {
         <OnboardingShell
             stepId="review"
             title="Review and publish"
-            description={
-                <p>
-                    {DESCRIPTION}, <code data-testid="review-seller-page-route">{sellerPageHref("<address>")}</code>. Edit any section, then publish: publishing pins your catalog to IPFS, pins the profile JSON (with the catalog URI embedded), and calls <code>register</code> (or <code>updateProfile</code> for a returning wallet) on <code>MembersRegistry</code> &mdash; one action from your browser, signed by your wallet.
-                </p>
-            }
+            description={<>{DESCRIPTION}, <code data-testid="review-seller-page-route">{sellerPageHref("<address>")}</code>. Edit any section, then publish: publishing pins your catalog to IPFS, pins the profile JSON (with the catalog URI embedded), and calls <code>register</code> (or <code>updateProfile</code> for a returning wallet) on <code>MembersRegistry</code> &mdash; one action from your browser, signed by your wallet.</>}
         >
             <OnboardingReview />
         </OnboardingShell>

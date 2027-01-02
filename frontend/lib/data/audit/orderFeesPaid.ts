@@ -20,11 +20,10 @@
 import { parseEventLogs } from "viem";
 import { EV_ORDER_COMMITTED, batchOrderFeesPaidIn, orderFeePaidIn, type OrderFeePaid } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { hexEqual } from "@/lib/shared/evm";
-import { feeInEther } from "@/lib/fee/orderFee";
+import { nativeAmountWithSymbol } from "@/lib/shared/nativeAmount";
 
 type Hex = `0x${string}`;
 
@@ -112,18 +111,19 @@ export async function readOrderFeePaid(
     }
 }
 
-/** The fee as a timeline's details show it: the amount in ETH, who paid it,
+/** The fee as a timeline's details show it: the amount in the
+ *  chain's native token, who paid it,
  *  and each transfer. Empty for a commit that carried none. */
 export function orderFeeDetails(paid: OrderFeePaid | null): Record<string, string> {
     if (!paid) return {};
     return {
-        orderFee: feeInEther(paid.fee),
+        orderFee: nativeAmountWithSymbol(paid.fee),
         orderFeePaidBy: paid.payer,
-        orderFeePaidTo: paid.transfers.map((t) => `${t.to} ${feeInEther(t.value)}`).join("; "),
+        orderFeePaidTo: paid.transfers.map((t) => `${t.to} ${nativeAmountWithSymbol(t.value)}`).join("; "),
     };
 }
 
-/** What `readOrderFeesPaid` found. */
+/** What a read of several orders' fees found. */
 export interface OrderFeesPaid {
     /** Lowercased order hash → the fee its commit paid. An order whose commit
      *  carried none has no entry. */
@@ -132,11 +132,37 @@ export interface OrderFeesPaid {
     missing: Unread[];
 }
 
+/** One order's commit, as its `OrderCommitted` event gives it: the
+ *  transaction, and the batch verifier that emitted it on the batch path. */
+export interface FeeCommit {
+    orderHash: string;
+    transactionHash?: Hex | null;
+    verifier?: Hex;
+}
+
 /**
- * The fees the commits of `orderHashes` paid, on the page's own deployment.
- * A failed scan of the commit events rejects; a failed read of one
+ * The fee each of `commits` paid. A batched order's landing is read at the
+ * verifier that emitted its commit, the live one or one the deployment
+ * replaced, and each landing transaction is read once. A failed read of one
  * transaction, and a batch landed by a transaction of a layout this report
  * does not read, are named in `missing`.
+ */
+export async function readFeesOfCommits(client: TransactionReader, commits: readonly FeeCommit[]): Promise<OrderFeesPaid> {
+    const landingsBy = new Map<Hex, BatchLandings>();
+    const byOrder = new Map<string, OrderFeePaid>();
+    const missing: Unread[] = [];
+    for (const { orderHash, transactionHash, verifier } of commits) {
+        if (!transactionHash) continue;
+        if (verifier && !landingsBy.has(verifier)) landingsBy.set(verifier, batchLandings(verifier));
+        const paid = await readOrderFeePaid(client, transactionHash, orderHash, missing, verifier && landingsBy.get(verifier));
+        if (paid) byOrder.set(orderHash.toLowerCase(), paid);
+    }
+    return { byOrder, missing };
+}
+
+/**
+ * The fees the commits of `orderHashes` paid, on the page's own deployment
+ * (`readFeesOfCommits`). A failed scan of the commit events rejects.
  */
 export async function readOrderFeesPaid(
     chainId: number,
@@ -145,27 +171,12 @@ export async function readOrderFeesPaid(
 ): Promise<OrderFeesPaid> {
     const view = options.view ?? (await openHistoryView());
     const all = await getAllOrderCommitted(chainId, { view });
-    // A batched order's landing is read at the verifier that emitted its
-    // commit: the live one, or one the deployment replaced.
-    const landingsBy = new Map<string, BatchLandings>();
-    const landingsAt = (emitter: string | undefined): BatchLandings | undefined => {
-        const verifier = getBatchVerifiers().find((v) => hexEqual(v, emitter));
-        if (!verifier) return undefined;
-        const kept = landingsBy.get(verifier) ?? batchLandings(verifier as Hex);
-        landingsBy.set(verifier, kept);
-        return kept;
-    };
-    const byOrder = new Map<string, OrderFeePaid>();
-    const missing: Unread[] = [];
-    for (const orderHash of orderHashes) {
+    return readFeesOfCommits(view.client as unknown as TransactionReader, orderHashes.flatMap((orderHash): FeeCommit[] => {
         const committed = committedOrderLog(all, orderHash);
-        const log = committed?.log;
-        if (!log?.transactionHash) continue;
-        const batched = committed?.path === "batch" ? landingsAt((log as { address?: string }).address) : undefined;
-        const paid = await readOrderFeePaid(view.client as unknown as TransactionReader, log.transactionHash as Hex, orderHash, missing, batched);
-        if (paid) byOrder.set(orderHash.toLowerCase(), paid);
-    }
-    return { byOrder, missing };
+        if (!committed) return [];
+        const { transactionHash, address } = committed.log as { transactionHash?: Hex | null; address?: Hex };
+        return [{ orderHash, transactionHash, verifier: committed.path === "batch" ? address : undefined }];
+    }));
 }
 
 /** `orders` with each one's fee attached, as the statements read it

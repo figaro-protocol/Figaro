@@ -7,9 +7,8 @@ import { summarizeProcesses, type ProcessSummary } from "@/lib/core/walletProces
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 import useTokenApproval from "@/lib/core/useTokenApproval";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { calculateResolution } from "@figaro-protocol/sdk";
-import { tokenFigure } from "@/lib/shared/utils";
 import { CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
 import { committedRow, useOrderStore, type Order } from "@/lib/core/store";
 import { coreResolveCall, useFigaroActions } from "@/lib/core/useFigaroActions";
@@ -96,8 +95,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // The active order's on-chain token, or undefined — never a coined default.
     const approvalTokenAddress = selectedToken;
     // A token figure only once `decimals()` is read; the raw integer until then.
-    const { decimals } = useTokenDecimals(selectedToken);
-    const figure = (amount: bigint) => tokenFigure(amount, decimals);
+    const { figure } = useTokenFigure(selectedToken);
     const [executingCapabilityId, setExecutingCapabilityId] = useState<string | null>(null);
     const [activeActionLabel, setActiveActionLabel] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);

@@ -10,7 +10,7 @@ const WIZARD_STEPS = ONBOARDING_STEPS.map((s) => ({ id: s.id, label: s.label, hr
 interface OnboardingShellProps {
     stepId: OnboardingStep["id"];
     title: string;
-    /** Lead paragraph rendered below the title. */
+    /** The text of the lead paragraph below the title. */
     description?: ReactNode;
     /** Step body. */
     children: ReactNode;
@@ -40,7 +40,7 @@ export function OnboardingShell({
             <header className="space-y-4">
                 <h1 className="text-heading-h1 text-ink-heading">{title}</h1>
                 {description && (
-                    <div className="text-body-lead text-ink-body">{description}</div>
+                    <p className="text-body-lead text-ink-body">{description}</p>
                 )}
                 <p className="text-xs text-ink-muted" data-testid="onboarding-draft-persistence">
                     Saved in this browser as you type, under your wallet address: reload or

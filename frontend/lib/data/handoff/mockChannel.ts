@@ -9,6 +9,7 @@
 
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage, CommitmentSignatureMessage } from "@figaro-protocol/sdk/handoff";
 import { readStorage, writeJsonStorage } from "@/lib/shared/storage";
+import { ecdhPubkeyMessage, ecdhWrappedKeyMessage } from "./ecdhMessages";
 import { checkedSealedMessage, type FigaroHandoffChannel, type SealedOrderWireMessage } from "./sealedOrders";
 
 type StoredEcdhPubkeyMessage = EcdhPubkeyMessage & { senderIdentity: string };
@@ -175,61 +176,43 @@ export function createMockChannel(ownerAddress: string): FigaroHandoffChannel {
         };
     }
 
+    /** Hand `callback` every persisted key message of one order, then each
+     *  that arrives. Both parties send one on the same order id, so replaying
+     *  only the first would starve a late subscriber of the counterparty's,
+     *  as XMTP's whole history of a conversation does not. The whole message
+     *  goes out: the consumer verifies the wallet's signature and skips
+     *  failures. */
+    function listenReplayed<T extends StoredEcdhPubkeyMessage | StoredEcdhWrappedKeyMessage>(
+        isKind: (message: StoredMockMessage) => message is T,
+        type: T["type"],
+        orderId: string,
+        callback: (message: T, senderIdentity: string) => void,
+    ): () => void {
+        for (const message of readPersistedMessages().filter(isKind).filter((m) => m.orderId === orderId)) {
+            queueMicrotask(() => callback(message, message.senderIdentity));
+        }
+        return subscribe(type, (m, s) => callback(m as T, s as string), orderId);
+    }
+
     return {
         // ── ECDH pubkey exchange ──
 
-        async sendEcdhPubkey({ recipientAddress: _, orderId, pubKeyHex, senderAddress, sig, ts }) {
-            const msg: StoredMockMessage = {
-                type: "ECDH_PUBKEY",
-                orderId,
-                pubKeyHex,
-                senderAddress,
-                sig,
-                ts,
-                senderIdentity: ownerAddress,
-            };
-            deliver(msg);
+        async sendEcdhPubkey(params) {
+            deliver({ ...ecdhPubkeyMessage(params), senderIdentity: ownerAddress });
         },
 
         onEcdhPubkey(orderId, callback) {
-            // Replay EVERY persisted message — both parties send a pubkey on
-            // the same orderId (a two-message exchange); replaying only the
-            // first starves a late subscriber of the counterparty's key.
-            // Mirrors XMTP's full-DM-history delivery. Full message out —
-            // the consumer verifies the wallet auth and skips failures.
-            const existing = readPersistedMessages().filter(
-                (message): message is StoredEcdhPubkeyMessage => isStoredEcdhPubkeyMessage(message) && message.orderId === orderId,
-            );
-            for (const message of existing) {
-                queueMicrotask(() => callback(message, message.senderIdentity));
-            }
-            return subscribe("ECDH_PUBKEY", (m, s) => callback(m as StoredEcdhPubkeyMessage, s as string), orderId);
+            return listenReplayed(isStoredEcdhPubkeyMessage, "ECDH_PUBKEY", orderId, callback);
         },
 
         // ── ECDH wrapped key ──
 
-        async sendWrappedKey({ recipientAddress: _, orderId, wrappedKeyB64, senderAddress, sig, ts }) {
-            const msg: StoredMockMessage = {
-                type: "ECDH_WRAPPED_KEY",
-                orderId,
-                wrappedKeyB64,
-                senderAddress,
-                sig,
-                ts,
-                senderIdentity: ownerAddress,
-            };
-            deliver(msg);
+        async sendWrappedKey(params) {
+            deliver({ ...ecdhWrappedKeyMessage(params), senderIdentity: ownerAddress });
         },
 
         onWrappedKey(orderId, callback) {
-            // Replay EVERY persisted message (see onEcdhPubkey).
-            const existing = readPersistedMessages().filter(
-                (message): message is StoredEcdhWrappedKeyMessage => isStoredEcdhWrappedKeyMessage(message) && message.orderId === orderId,
-            );
-            for (const message of existing) {
-                queueMicrotask(() => callback(message, message.senderIdentity));
-            }
-            return subscribe("ECDH_WRAPPED_KEY", (m, s) => callback(m as StoredEcdhWrappedKeyMessage, s as string), orderId);
+            return listenReplayed(isStoredEcdhWrappedKeyMessage, "ECDH_WRAPPED_KEY", orderId, callback);
         },
 
         // ── Unsealed commitment payloads, received only ──

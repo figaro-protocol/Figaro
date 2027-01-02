@@ -56,15 +56,6 @@ export interface CreatedOrder {
 }
 
 /**
- * Clause-field defaults applied to every freshly-spawned synthetic order.
- * No clause is pre-composed: every clause, commerce included, is an explicit
- * designer choice in the drawer.
- */
-function defaultNodeClauseFields(): ClauseFields {
-    return {};
-}
-
-/**
  * The single synthetic display-Order choreography: build the agreement from the
  * order's clauses, hash it, and assemble the display `Order`. Every synthetic-Order producer — the canvas node-spawn paths here
  * and the process design fork/`/view` reconstruction in `processDesignToDraft` —
@@ -127,52 +118,27 @@ export function buildSyntheticOrder(params: {
     return { order, checkoutHash };
 }
 
-export function createSyntheticRootOrder(
-    session: SyntheticProcessSession,
-    /** Per-root clause-field overrides. Merged onto defaultNodeClauseFields().
-     *  Used by `processDesignToDraft` to seed a pinned process design's own clause
-     *  fields into the new draft's root — whatever fields it composed, read
-     *  from the process design; no clause is named here. */
-    clauseFieldOverrides?: ClauseFields,
-): CreatedOrder {
+/**
+ * A freshly drawn order of the session: the root, or a sub-order after
+ * `parent`, which it follows and whose token it takes. No clause is
+ * pre-composed: every clause, commerce included, is an explicit choice of the
+ * designer in the drawer.
+ */
+export function createSyntheticOrder(session: SyntheticProcessSession, parent?: Order): CreatedOrder {
     const orderIndex = session.nextOrderIndex++;
     const sellerIndex = session.nextSellerIndex++;
-    const payment = DISPLAY_PAYMENT;
+    const payment = parent ? parent.payment / 2n : DISPLAY_PAYMENT;
 
     return buildSyntheticOrder({
         orderId: syntheticBytes32(`order${orderIndex}${session.processId.slice(2, 8)}`),
         processId: session.processId,
         buyer: session.buyerAddress,
         seller: syntheticAddress(sellerIndex),
-        token: ZERO_ADDRESS,
-        payment,
+        token: (parent?.token ?? ZERO_ADDRESS) as `0x${string}`,
+        payment: payment > 0n ? payment : 1n,
         salt: BigInt(orderIndex + 1),
-        clauseFields: { ...defaultNodeClauseFields(), ...clauseFieldOverrides },
-    });
-}
-
-export function createSyntheticSubOrder(
-    session: SyntheticProcessSession,
-    parent: Order,
-    /** Optional per-sub-order clause-field overrides, merged onto
-     *  defaultNodeClauseFields(). */
-    clauseFieldOverrides?: ClauseFields,
-): CreatedOrder {
-    const orderIndex = session.nextOrderIndex++;
-    const sellerIndex = session.nextSellerIndex++;
-    const token = (parent.token ?? ZERO_ADDRESS) as `0x${string}`;
-    const payment = parent.payment / 2n > 0n ? parent.payment / 2n : 1n;
-
-    return buildSyntheticOrder({
-        orderId: syntheticBytes32(`order${orderIndex}${session.processId.slice(2, 8)}`),
-        processId: session.processId,
-        buyer: session.buyerAddress,
-        seller: syntheticAddress(sellerIndex),
-        token,
-        payment,
-        salt: BigInt(orderIndex + 1),
-        clauseFields: { ...defaultNodeClauseFields(), ...clauseFieldOverrides },
-        follows: [parent.orderHash],
+        clauseFields: {},
+        follows: parent ? [parent.orderHash] : [],
     });
 }
 
@@ -209,22 +175,8 @@ export function mergeSyntheticParent(
 
     // Cycle check: if walking down from `child` reaches `newParentId`, then
     // making newParentId a parent of child would create a cycle.
-    const topology = draftOrderTopology(allOrders);
-    const visited = new Set<string>();
-    const stack = [child.orderHash];
-    while (stack.length > 0) {
-        const current = stack.pop()!;
-        if (visited.has(current)) continue;
-        visited.add(current);
-        for (const order of allOrders) {
-            const parents = topology.get(order.orderHash) ?? [];
-            if (parents.includes(current)) {
-                if (order.orderHash === newParentId) {
-                    return { ok: false, reason: "would-create-cycle" };
-                }
-                stack.push(order.orderHash);
-            }
-        }
+    if (collectDescendants(child.orderHash, allOrders).has(newParentId)) {
+        return { ok: false, reason: "would-create-cycle" };
     }
 
     return {

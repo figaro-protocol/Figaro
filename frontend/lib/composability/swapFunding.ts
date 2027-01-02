@@ -161,6 +161,15 @@ export async function translateListedPrice(
     return { listedAmount, amount: quote.amountIn, source: { venue: venue.kind, router } };
 }
 
+/** The venue behind `router` and the input of `inputToken` it quotes now for
+ *  exactly `bondAmount` of `token`; null when the router is no venue or the
+ *  venue gives no price. */
+async function venueQuote(publicClient: PublicClient, router: Hex, { inputToken, token, bondAmount }: { inputToken: Hex; token: Hex; bondAmount: bigint }) {
+    const venue = await detectSwapVenue(publicClient, router);
+    const quote = venue && await venue.quote(inputToken, token, bondAmount);
+    return venue && quote ? { venue, quote } : null;
+}
+
 /** What the funding-token chooser shows before the sign: the venue, its own
  *  margin, and the input it quotes now for exactly `bondAmount` of the
  *  denomination. The sign quotes again (`quoteFundingLeg`); this figure lets
@@ -171,10 +180,8 @@ export async function quoteFundingInput(
     router: Hex,
     args: { inputToken: Hex; token: Hex; bondAmount: bigint },
 ): Promise<{ venue: SwapVenue["kind"]; slippageBps: number; quotedInput: bigint } | null> {
-    const venue = await detectSwapVenue(publicClient, router);
-    const quote = venue && await venue.quote(args.inputToken, args.token, args.bondAmount);
-    if (!venue || !quote) return null;
-    return { venue: venue.kind, slippageBps: venue.slippageBps, quotedInput: quote.amountIn };
+    const found = await venueQuote(publicClient, router, args);
+    return found && { venue: found.venue.kind, slippageBps: found.venue.slippageBps, quotedInput: found.quote.amountIn };
 }
 
 /** A quote of one payment in another token: the input of `quoteToken` the
@@ -265,9 +272,9 @@ export async function quoteFundingLeg(
     // exact route the witness binds: input → the process denomination,
     // proceeds to the coordinator (it forwards them to the funded party
     // before FigaroCore pull, and refunds any input the swap did not spend).
-    const venue = await detectSwapVenue(args.publicClient, contracts.router);
-    const quote = venue && await venue.quote(args.inputToken, args.token, args.bondAmount);
-    if (!venue || !quote) throw new Error("The swap venue gives no price for this token now, so the bond cannot be funded through a swap.");
+    const found = await venueQuote(args.publicClient, contracts.router, args);
+    if (!found) throw new Error("The swap venue gives no price for this token now, so the bond cannot be funded through a swap.");
+    const { venue, quote } = found;
     const slippageBps = args.slippageBps ?? venue.slippageBps;
     const maxInput = capWithSlippage(quote.amountIn, slippageBps);
     const swapData = quote.route(maxInput, contracts.coordinator);

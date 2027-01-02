@@ -5,8 +5,8 @@ import { DraftsList } from "./_components/DraftsList";
 import { PublishedList } from "./_components/PublishedList";
 import { RegisteredClausesReclaim } from "@/components/registries/RegisteredClausesReclaim";
 import { RegisteredAgreementsReclaim } from "./_components/RegisteredAgreementsReclaim";
-import { Breadcrumb } from "@/components/shared/Breadcrumb";
-import { ToolSection } from "@/app/(tools)/_components/ToolSection";
+import { MarketingHero } from "@/components/marketing/MarketingHero";
+import { MarketingSection } from "@/components/marketing/MarketingSection";
 
 export const metadata: Metadata = withOg({
     title: "Designer — Figaro",
@@ -16,19 +16,14 @@ export const metadata: Metadata = withOg({
 export default function DesignerLanding() {
     return (
         <div className="min-h-screen bg-canvas">
-            <section className="container mx-auto px-6 pt-24 pb-12 max-w-3xl">
-                <Breadcrumb
-                    items={[
-                        { label: "Process designs", href: "/processes" },
-                        { label: "Designer" },
-                    ]}
-                />
-                <h1 className="text-heading-h1 text-ink-heading mb-6">
-                    Compose a process design.
-                </h1>
-                <p className="text-body-lead text-ink-body max-w-2xl mb-4">
-                    A process design composes agreements into a design anyone can use and reuse; each run of it is a process. It is anchored on the on-chain list of keys, under the process design kind,. Full explanation of how one is composed: <Link href="/processes" className="underline">/process designs</Link>.
-                </p>
+            <MarketingHero
+                breadcrumb={[
+                    { label: "Process designs", href: "/processes" },
+                    { label: "Designer" },
+                ]}
+                title="Compose a process design."
+                lead={<>A process design composes agreements into a design anyone can use and reuse; each run of it is a process. It is anchored on the on-chain list of keys, under the process design kind. Full explanation of how one is composed: <Link href="/processes" className="underline">process designs</Link>.</>}
+            >
                 <div className="mt-8">
                     <Link
                         href="/processes/designer/new?fresh=1"
@@ -37,36 +32,35 @@ export default function DesignerLanding() {
                         Start a blank process design
                     </Link>
                 </div>
-            </section>
+            </MarketingHero>
 
-            <ToolSection title="Your drafts" bottom="pb-12">
+            <MarketingSection title="Your drafts">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Designs you&apos;ve saved from the composition canvas. Drafts are kept in this browser&apos;s local storage; they don&apos;t leave your machine.
                 </p>
                 <DraftsList />
-            </ToolSection>
+            </MarketingSection>
 
-            <ToolSection title="Your published process designs" bottom="pb-12">
+            <MarketingSection title="Your published process designs">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Designs published to the on-chain list of keys, under the process design kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address.
                 </p>
                 <PublishedList />
-            </ToolSection>
+            </MarketingSection>
 
-            <ToolSection title="Your registered agreements" bottom="pb-12">
+            <MarketingSection title="Your registered agreements">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Agreements registered on the on-chain list of keys, under the agreement kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>, reconstructed from <code>Registered</code> events filtered by that address. Only the wallet that registered an agreement reclaims its stake. Reclaiming a stake takes two calls: the request de-surfaces the agreement for new compositions at once, and the stake is paid after a cooldown fixed at deployment; the binding stays anchored, and every process design already composed from it keeps reading it.
                 </p>
                 <RegisteredAgreementsReclaim />
-            </ToolSection>
+            </MarketingSection>
 
-            <ToolSection title="Your clauses" bottom="pb-12">
+            <MarketingSection title="Your clauses" bottomPad="wide">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Clauses registered on the on-chain list of keys, under the clause kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address. Clauses are first-write-wins and immutable once registered: each is keyed by the hash of its pinned spec.
                 </p>
                 <RegisteredClausesReclaim offersReclaim={false} />
-            </ToolSection>
-
+            </MarketingSection>
         </div>
     );
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ModalChrome } from "@/components/ui/ModalChrome";
 import { FieldControl } from "@/components/runtime/FieldControl";
+import { SectionLabel } from "@/components/shared/SectionLabel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { CapabilityExecutionInput, CapabilityModel } from "@/lib/semantic/models";
@@ -67,11 +68,40 @@ export function CapabilityRail({
         return capability.inputFields.some((field) => field.required && !isFilledValue(values[field.name]));
     };
 
+    /** Whether the card with this id can be executed now. */
+    const canExecute = (cardId: string): boolean => !!executableCapabilityIds?.has(cardId) && !executingCapabilityId;
+
+    /** The button that executes a capability or one choice of a card, or
+     *  nothing where the surface executes none. A choice is executable when
+     *  the card that carries it is. */
+    const executeButton = (capability: CapabilityModel, { cardId = capability.id, label = capability.label, incomplete = false, run }: {
+        cardId?: string;
+        label?: string;
+        incomplete?: boolean;
+        run: (execute: NonNullable<Props["onExecute"]>) => void;
+    }) => onExecute && (
+        <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid={`capability-execute-${capability.actionKind}`}
+            data-event-code={capability.eventCode}
+            data-clause-key={attestClauseKey(capability)}
+            disabled={!canExecute(cardId) || incomplete}
+            onClick={() => run(onExecute)}
+        >
+            {executingCapabilityId === capability.id ? "Processing..." : label}
+        </Button>
+    );
+
+    /** The gas cost of the transaction a capability or a choice sends, shown
+     *  while it can be executed. */
+    const gasLine = (capability: CapabilityModel, testId: string, cardId = capability.id) =>
+        onExecute && gasCallFor && canExecute(cardId) && <GasCostLine call={gasCallFor(capability)} testId={testId} />;
+
     return (
         <div className="rounded-lg border border-default bg-paper p-4" data-testid="capability-rail">
-            <p className="text-xs font-semibold text-ink-muted mb-1">
-                What You Can Do
-            </p>
+            <SectionLabel>What You Can Do</SectionLabel>
             {contextLabel && (
                 <p className="mb-3 text-sm font-medium text-ink-body">{contextLabel}</p>
             )}
@@ -114,24 +144,9 @@ export function CapabilityRail({
                                             <div>
                                                 <p className="text-sm text-ink-primary">{choice.label}</p>
                                                 {/* Each choice is its own transaction, so its gas cost shows beside its own button. */}
-                                                {onExecute && gasCallFor && executableCapabilityIds?.has(capability.id) && !executingCapabilityId && (
-                                                    <GasCostLine call={gasCallFor(choice)} testId={`capability-choice-gas-cost-${attestClauseKey(choice) ?? choice.id}`} />
-                                                )}
+                                                {gasLine(choice, `capability-choice-gas-cost-${attestClauseKey(choice) ?? choice.id}`, capability.id)}
                                             </div>
-                                            {onExecute && (
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    data-testid={`capability-execute-${choice.actionKind}`}
-                                                    data-clause-key={attestClauseKey(choice)}
-                                                    // A choice is executable when the card that carries it is.
-                                                    disabled={!executableCapabilityIds?.has(capability.id) || !!executingCapabilityId}
-                                                    onClick={() => onExecute(choice)}
-                                                >
-                                                    {executingCapabilityId === choice.id ? "Processing..." : "Re-assert"}
-                                                </Button>
-                                            )}
+                                            {executeButton(choice, { cardId: capability.id, label: "Re-assert", run: (execute) => void execute(choice) })}
                                         </li>
                                     ))}
                                 </ul>
@@ -161,28 +176,16 @@ export function CapabilityRail({
                             </div>
                         )}
                         <div className="mt-3 flex items-center justify-end gap-3">
-                            {onExecute && (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    data-testid={`capability-execute-${capability.actionKind}`}
-                                    data-event-code={capability.eventCode}
-                                    data-clause-key={attestClauseKey(capability)}
-                                    disabled={!executableCapabilityIds?.has(capability.id) || !!executingCapabilityId || inputsIncomplete(capability)}
-                                    onClick={() => capability.action?.executionType === "choice"
-                                        ? setOpenChooserId(capability.id)
-                                        : onExecute(capability, executionInput(capability))}
-                                >
-                                    {executingCapabilityId === capability.id ? "Processing..." : capability.label}
-                                </Button>
-                            )}
+                            {executeButton(capability, {
+                                incomplete: inputsIncomplete(capability),
+                                run: (execute) => capability.action?.executionType === "choice"
+                                    ? setOpenChooserId(capability.id)
+                                    : void execute(capability, executionInput(capability)),
+                            })}
                         </div>
-                        {onExecute && gasCallFor && executableCapabilityIds?.has(capability.id) && !executingCapabilityId && (
-                            <div className="mt-2 text-right">
-                                <GasCostLine call={gasCallFor(capability)} testId={`capability-gas-cost-${capability.actionKind}`} />
-                            </div>
-                        )}
+                        <div className="mt-2 text-right empty:hidden">
+                            {gasLine(capability, `capability-gas-cost-${capability.actionKind}`)}
+                        </div>
                     </div>
                 ))}
                 {sorted.length === 0 && <p className="text-sm text-ink-muted" data-testid="capability-rail-empty">No capabilities derived.</p>}

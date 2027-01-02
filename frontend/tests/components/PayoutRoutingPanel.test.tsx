@@ -157,11 +157,21 @@ describe("PayoutRoutingPanel", () => {
         const { rerender } = render(<PayoutRoutingPanel token={TOKEN} />);
         fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: "not an address" } });
         fireEvent.click(screen.getByTestId("payout-routing-contract-save"));
-        expect(screen.getByTestId("payout-routing-contract-error").textContent).toMatch(/Not a valid address/);
+        expect(screen.getByTestId("payout-routing-contract-refused").textContent).toMatch(/Not a valid address/);
         fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: ROUTER } });
         fireEvent.click(screen.getByTestId("payout-routing-contract-save"));
         expect(setContract).toHaveBeenLastCalledWith(ROUTER);
         rerender(<PayoutRoutingPanel token={TOKEN} />);
+        expect(screen.getByTestId("payout-routing-contract-address").textContent).toBe(ROUTER);
+    });
+
+    it("Cancel leaves the named contract as it was", () => {
+        Object.assign(decimalsState, { decimals: 6, ready: true });
+        render(<PayoutRoutingPanel token={TOKEN} />);
+        fireEvent.click(screen.getByTestId("payout-routing-contract-change"));
+        fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: RECIPIENT } });
+        fireEvent.click(screen.getByTestId("payout-routing-contract-cancel"));
+        expect(setContract).not.toHaveBeenCalled();
         expect(screen.getByTestId("payout-routing-contract-address").textContent).toBe(ROUTER);
     });
 
@@ -172,7 +182,7 @@ describe("PayoutRoutingPanel", () => {
         setContract.mockReturnValueOnce(false);
         fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: ROUTER } });
         fireEvent.click(screen.getByTestId("payout-routing-contract-save"));
-        const line = screen.getByTestId("payout-routing-contract-error").textContent ?? "";
+        const line = screen.getByTestId("payout-routing-contract-refused").textContent ?? "";
         expect(line).toBe(STORAGE_REFUSED_SETTING);
         expect(line).not.toMatch(/Not a valid address/);
         // Nothing was named: the setting stays open on what was typed.

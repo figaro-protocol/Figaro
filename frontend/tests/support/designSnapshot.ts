@@ -20,8 +20,7 @@
 import type { Order } from "@/lib/core/store";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import {
-    createSyntheticRootOrder,
-    createSyntheticSubOrder,
+    createSyntheticOrder,
     startSyntheticSession,
     type SyntheticProcessSession,
 } from "@/lib/designer/syntheticProcess";
@@ -37,8 +36,8 @@ export interface DrawnCanvas {
  *  `orders` 2 (the default) one sub-order that follows it. */
 export function drawCanvas(orders: 1 | 2 = 2): DrawnCanvas {
     const session = startSyntheticSession();
-    const root = createSyntheticRootOrder(session);
-    const drawn = orders === 2 ? [root.order, createSyntheticSubOrder(session, root.order).order] : [root.order];
+    const root = createSyntheticOrder(session);
+    const drawn = orders === 2 ? [root.order, createSyntheticOrder(session, root.order).order] : [root.order];
     return { session, processId: session.processId, orders: drawn };
 }
 

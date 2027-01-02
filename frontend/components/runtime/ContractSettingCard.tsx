@@ -39,6 +39,48 @@ export function BeforeList({ testId, lines }: { testId: string; lines: readonly 
     );
 }
 
+/** What every setting says of where it is kept. */
+export const KEPT_IN_THIS_BROWSER = "The setting is kept in this browser only.";
+
+/** The row where a setting's value is typed: the input, the button that takes
+ *  the value (`action`), Cancel where there is something to go back to, and
+ *  the reason a value was refused. */
+export function SettingInputRow({ testId, placeholder, draft, onType, action, onCancel, refusal }: {
+    testId: string;
+    placeholder: string;
+    draft: string;
+    onType: (text: string) => void;
+    action: { id: "save" | "check"; label: string; disabled?: boolean; run: () => void };
+    onCancel?: () => void;
+    refusal: string | null;
+}) {
+    return (
+        <>
+            <div className="flex items-center gap-2">
+                <Input
+                    type="text"
+                    value={draft}
+                    onChange={(e) => onType(e.target.value)}
+                    placeholder={placeholder}
+                    data-testid={`${testId}-input`}
+                    className="flex-1 rounded px-2 py-1 text-xs font-mono"
+                />
+                <Button type="button" size="sm" variant="outline" disabled={action.disabled} onClick={action.run} data-testid={`${testId}-${action.id}`}>
+                    {action.label}
+                </Button>
+                {onCancel && (
+                    <Button type="button" size="sm" variant="ghost" onClick={onCancel} data-testid={`${testId}-cancel`}>
+                        Cancel
+                    </Button>
+                )}
+            </div>
+            {refusal && (
+                <p className="text-xs text-error-fg" data-testid={`${testId}-refused`}>{refusal}</p>
+            )}
+        </>
+    );
+}
+
 /**
  * ContractSettingCard — the card where this browser names one contract for the
  * page's chain. What naming it does is said before an address is accepted
@@ -82,25 +124,15 @@ export function ContractSettingCard<Answer extends { status: "answers" }>({
             {form.editing && (
                 <div className="space-y-2" data-testid={`${testId}-form`}>
                     <BeforeList testId={testId} lines={before} />
-                    <div className="flex items-center gap-2">
-                        <Input
-                            type="text"
-                            value={form.draft}
-                            onChange={(e) => form.type(e.target.value)}
-                            placeholder={placeholder}
-                            data-testid={`${testId}-input`}
-                            className="flex-1 rounded px-2 py-1 text-xs font-mono"
-                        />
-                        <Button type="button" size="sm" variant="outline" disabled={form.checking} onClick={() => void form.runCheck()} data-testid={`${testId}-check`}>
-                            {form.checking ? "Checking…" : "Check"}
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={form.cancel} data-testid={`${testId}-cancel`}>
-                            Cancel
-                        </Button>
-                    </div>
-                    {check?.status === "refused" && (
-                        <p className="text-xs text-error-fg" data-testid={`${testId}-refused`}>{check.reason}</p>
-                    )}
+                    <SettingInputRow
+                        testId={testId}
+                        placeholder={placeholder}
+                        draft={form.draft}
+                        onType={form.type}
+                        action={{ id: "check", label: form.checking ? "Checking…" : "Check", disabled: form.checking, run: () => void form.runCheck() }}
+                        onCancel={form.cancel}
+                        refusal={form.refusal}
+                    />
                     {check?.status === "answers" && (
                         <div className="space-y-1 text-xs text-ink-body" data-testid={`${testId}-answers`}>
                             {answer(check)}

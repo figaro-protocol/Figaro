@@ -23,7 +23,7 @@
  */
 
 import { useState } from "react";
-import { replyKeySignaturesLine, type useDispatchRace } from "@/lib/checkout/dispatchRace";
+import { DEFAULT_RACE_WINDOW_MS, replyKeySignaturesLine, type useDispatchRace } from "@/lib/checkout/dispatchRace";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -58,7 +58,7 @@ interface Props {
 // lint-allow-duplicate-symbol: the panel that renders the race state useDispatchRace holds
 export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemptInFlight = false }: Props) {
     const { step, error, candidates, repliedCount, result, quoting, confirming } = race;
-    const [windowSeconds, setWindowSeconds] = useState("120");
+    const [windowSeconds, setWindowSeconds] = useState(String(DEFAULT_RACE_WINDOW_MS / 1000));
     const [maxCandidates, setMaxCandidates] = useState("");
     const [ceiling, setCeiling] = useState("");
 
@@ -79,7 +79,7 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
     );
 
     if (step === "idle") {
-        const windowMs = Math.max(1, Number(windowSeconds) || 120) * 1000;
+        const windowMs = Number(windowSeconds) ? Math.max(1, Number(windowSeconds)) * 1000 : DEFAULT_RACE_WINDOW_MS;
         const k = Number(maxCandidates);
         const policy: Omit<RaceStartPolicy, "ceiling"> = {
             windowMs,

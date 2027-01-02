@@ -350,7 +350,16 @@ interface RaceCandidateState {
     endpoint?: string;
 }
 
-const DEFAULT_RACE_WINDOW_MS = 30_000;
+/** How long a race waits for replies where the buyer names no window. The
+ *  race's panel starts on it too. */
+export const DEFAULT_RACE_WINDOW_MS = 120_000;
+
+/** The salt the race fixed for a node of the process design at draft time. */
+const saltOf = (salts: ReadonlyMap<string, bigint>) => (nodeId: string): bigint => {
+    const salt = salts.get(nodeId);
+    if (salt === undefined) throw new Error(`No race salt for process design node "${nodeId}": the race fixes a salt for every node at draft time.`);
+    return salt;
+};
 
 /**
  * What a race that ends with no winner says. A draft the relay adapter could
@@ -564,11 +573,7 @@ export function useDispatchRace() {
             },
             race: { structHash: hashCommitmentStruct(winner.reply.commitment) as Hex, sellerSig: winner.reply.sellerSig as Hex },
             reply: winner.reply,
-            salt: (nodeId: string) => {
-                const s = ctx.salts.get(nodeId);
-                if (s === undefined) throw new Error(`No race salt for process design node "${nodeId}" — the race fixed a salt for every node at draft time.`);
-                return s;
-            },
+            salt: saltOf(ctx.salts),
             deadline: ctx.deadline,
             blinding: state.blinding,
             endpoint: state.endpoint,
@@ -629,15 +634,10 @@ export function useDispatchRace() {
             const salts = new Map<string, bigint>(
                 hydrated.processDesign.agreements.map((a) => [a.id, generateSalt()]),
             );
-            const saltFn = (nodeId: string) => {
-                const s = salts.get(nodeId);
-                if (s === undefined) throw new Error(`No race salt for process design node "${nodeId}".`);
-                return s;
-            };
             ctxRef.current = { nodeId: racedNodeId, salts, deadline, decimals: checkout.tokenDecimals };
 
             const drafts = await draftRaceCandidates({
-                checkout, racedNodeId, candidates: routed, quote: args.quote, salt: saltFn, deadline, chainId,
+                checkout, racedNodeId, candidates: routed, quote: args.quote, salt: saltOf(salts), deadline, chainId,
             });
             draftsRef.current = drafts;
             setCandidates(drafts.map((d) => ({ address: d.address, itemName: d.item.name, payment: d.payment, replied: false })));

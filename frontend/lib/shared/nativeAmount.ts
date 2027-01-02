@@ -5,3 +5,8 @@ import { formatToken } from "@/lib/shared/utils";
 export function nativeAmount(amount: bigint): string {
     return formatToken(amount, activeChain.nativeCurrency.decimals);
 }
+
+/** The same amount followed by the symbol of the chain's native token, where a unit is wanted (an order fee). */
+export function nativeAmountWithSymbol(amount: bigint): string {
+    return `${nativeAmount(amount)} ${activeChain.nativeCurrency.symbol}`;
+}

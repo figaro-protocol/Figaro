@@ -22,13 +22,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ORDER_FEE_SHARES, type Commitment, type Agreement } from "@figaro-protocol/sdk";
+import { SectionLabel } from "@/components/shared/SectionLabel";
 import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import { ReviewSection } from "@/components/runtime/ReviewSection";
 import type { ConfirmationIntent, SwapConfirmationDetails } from "@/lib/checkout/orderPreview";
-import { feeInEther, type BatchPathCost, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
+import { type BatchPathCost, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
 import useTokenBalance from "@/lib/core/useTokenBalance";
+import { nativeAmountWithSymbol } from "@/lib/shared/nativeAmount";
 import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { signedFieldRows } from "@/lib/checkout/signedCommitmentFields";
 import { formatSlippagePercent } from "@/lib/composability/swapVenue";
@@ -148,8 +150,8 @@ const inMinutes = (secs: number) => `${Math.ceil(secs / 60)} minutes`;
  *  allowance it is asked for next, or paid by an operator that is a party of
  *  the order from its own account. */
 function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost }) {
-    const fee = <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(feeWei)}</span>;
-    const gasShare = <span className="font-mono text-xs" data-testid="preview-order-gas-share">{feeInEther(batch.gasShareWei)}</span>;
+    const fee = <span className="font-mono text-xs" data-testid="preview-order-fee-total">{nativeAmountWithSymbol(feeWei)}</span>;
+    const gasShare = <span className="font-mono text-xs" data-testid="preview-order-gas-share">{nativeAmountWithSymbol(batch.gasShareWei)}</span>;
     // What is drawn, and when it is worked out, are the same whoever pays.
     const measure = <>a third of the gas this order&apos;s commit and resolve would take on the direct path, about {fee} at the current base fee.</>;
     const bound = <>at most {gasShare} at that base fee. Both are worked out again when the batch lands.</>;
@@ -174,7 +176,7 @@ function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost 
                     After you sign, your wallet asks you to allow the operator{" "}
                     <span className="font-mono text-xs text-ink-primary break-all">{batch.operator}</span>{" "}
                     to draw up to{" "}
-                    <span className="font-mono text-xs" data-testid="preview-order-allowance">{feeInEther(batch.allowanceWei)}</span>{" "}
+                    <span className="font-mono text-xs" data-testid="preview-order-allowance">{nativeAmountWithSymbol(batch.allowanceWei)}</span>{" "}
                     for the next {inMinutes(batch.landingSecs)}, which leaves room for the base fee to rise. You
                     can change it there. The relay does not take an order the allowance does not cover.
                 </p>
@@ -202,7 +204,7 @@ function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
             {fee.batch ? <BatchFeeText feeWei={fee.feeWei} batch={fee.batch} /> : <p className="text-sm text-ink-body mb-2">
                 This site sends a fee with the commit, in the same transaction: a third of the
                 gas of this order&apos;s commit and resolve at the current base fee, about{" "}
-                <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(fee.feeWei)}</span>.
+                <span className="font-mono text-xs" data-testid="preview-order-fee-total">{nativeAmountWithSymbol(fee.feeWei)}</span>.
                 It is worked out again from the base fee when the transaction is sent.{" "}
                 {feeSplitText(`${ORDER_FEE_SHARES.designer}%`)}
             </p>}
@@ -213,7 +215,7 @@ function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
                         <div key={check.role} className="contents" data-testid={`preview-order-fee-${check.role}`}>
                             <dt className="text-ink-primary">{FEE_ROLE_NAME[check.role]}</dt>
                             <dd className="text-ink-body">
-                                {share && <span className="font-mono text-xs">{feeInEther(share.value)}</span>}
+                                {share && <span className="font-mono text-xs">{nativeAmountWithSymbol(share.value)}</span>}
                                 {check.address && <span className="block font-mono text-xs text-ink-primary break-all">{check.address}</span>}
                                 <span className="block text-xs text-ink-muted">{check.how}</span>
                             </dd>
@@ -246,9 +248,7 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
         >
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-default bg-subtle">
-                    <p className="text-xs font-semibold text-ink-muted mb-1">
-                        {copy.eyebrow}
-                    </p>
+                    <SectionLabel>{copy.eyebrow}</SectionLabel>
                     <h2 id="agreement-preview-title" className="text-lg font-semibold text-ink-primary">
                         Agreement preview
                     </h2>

@@ -25,7 +25,7 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { forgetKeptWitnessContent, keepPrivateWitnessContent, publishWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
-import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { RelayReceipt } from "@/lib/core/useRelayActions";
@@ -116,6 +116,9 @@ interface AttestationTransports {
 export function useAttestationCoordinatorActions({ attestOnBatchPath }: AttestationTransports = {}) {
     const { address } = useAccount();
     const publicClient = usePublicClient();
+    // Whose kept copies an attestation reads and writes: the attesting wallet,
+    // on the chain the order is read from.
+    const holder = useWitnessHolder();
     const chainId = useChainId();
     const coordinator = getAttestationCoordinator();
     const hasCoordinator = !!coordinator;
@@ -179,7 +182,6 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
      * plaintext never touches calldata.
      */
     const buildReceipt = useCallback(async (targetCheckoutHash: Hex, clauseId: Hex) => {
-        const holder = address && publicClient?.chain ? { address, chainId: publicClient.chain.id } : null;
         const read = await fetchAgreement(targetCheckoutHash, null, { holder });
         if (read.status !== "present") {
             const message = `Agreement unavailable for ${shortHash(targetCheckoutHash)} — `
@@ -193,7 +195,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
             throw new Error(receipt.problem);
         }
         return receipt;
-    }, [address, publicClient]);
+    }, [holder]);
 
     /** File one attestation as either party of the order — the coordinator
      *  entry point (`attestAsSeller` / `attestAsBuyer`) is the only
@@ -222,9 +224,6 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         // returns a hash the copy stays, whether the transaction lands,
         // reverts or its outcome is unknown.
         let keptUnsent: { orderHash: Hex; clauseId: Hex; stage: number; contentRef: Hex } | null = null;
-        // The copy is kept for the attesting wallet on the chain the order
-        // is read from (`loadCommitment` refuses where there is none).
-        let holder: WitnessHolder | null = null;
         try {
             const { target, path } = await loadTarget(orderHash);
             // Each path's sender is known before anything is kept or sent.
@@ -233,7 +232,6 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
                 throw new Error("This order is on the batch path, and no relay that passes the check is known, so nothing was signed or sent.");
             }
             const attestationCoordinator = path === "direct" ? ensureCoordinatorAccess().coordinator : null;
-            holder = publicClient?.chain ? { address: account, chainId: publicClient.chain.id } : null;
             const { clauseDataHash, proof } = await buildReceipt(target.checkoutHash as Hex, clauseId);
             // Re-assert (content omitted) ⇒ contentRef IS the committed clause's
             // fingerprint; otherwise bind the runtime content by its hash. The
@@ -296,7 +294,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
             setError(message);
             throw new Error(message);
         }
-    }, [address, ensureCoordinatorAccess, loadTarget, attestOnBatchPath, buildReceipt, writeContractAsync, publicClient]);
+    }, [address, ensureCoordinatorAccess, loadTarget, attestOnBatchPath, buildReceipt, writeContractAsync, publicClient, holder]);
 
     return {
         submitAttestation,
