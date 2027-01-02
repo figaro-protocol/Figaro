@@ -507,7 +507,9 @@ mod tests {
         let (left, kept) = (unfinished.iter().any(there), others.iter().all(there));
         let folder_kept = folder.is_dir();
         let _ = std::fs::remove_dir_all(&dir);
-        opened.map(|_| ()).expect("unfinished writes do not stop the start");
+        opened
+            .map(|_| ())
+            .expect("unfinished writes do not stop the start");
         assert!(!left, "an unfinished write stays");
         assert!(kept, "a file no write of this store made is removed");
         assert!(folder_kept);
