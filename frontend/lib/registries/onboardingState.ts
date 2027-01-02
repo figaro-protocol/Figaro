@@ -31,22 +31,15 @@ import type {
 
 // ── Shape ────────────────────────────────────────────────────────────────────
 
-/** The fields of a member's profile the wizard fills, none of them required
- *  until the profile is published. */
-export type OnboardingProfileDraft = Partial<Pick<
+/** The profile's fields the draft carries, each typed as the profile types it.
+ *  The draft takes an address before a geohash is known, so its location may
+ *  hold either alone. */
+export interface OnboardingProfileDraft extends Partial<Pick<
     MemberProfileMetadata,
-    | "name"
-    | "description"
-    | "specialty"
-    | "taxNumber"
-    | "branding"
-    | "assets"
-    | "acceptedTokens"
-    | "defaultTokenAddress"
-    | "profileClauseValues"
->> & {
+    "name" | "description" | "specialty" | "taxNumber" | "branding" | "assets" | "acceptedTokens" | "defaultTokenAddress" | "profileClauseValues"
+>> {
     location?: Partial<NonNullable<MemberProfileMetadata["location"]>>;
-};
+}
 
 /** The profile draft an edit form starts from: the fields of a published
  *  profile the draft carries. The one mapping every edit surface seeds with. */

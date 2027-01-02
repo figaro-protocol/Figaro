@@ -21,6 +21,7 @@ import Link from "@/components/shared/Link";
 import { parseClauseSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { Button } from "@/components/ui/Button";
+import { ErrorBox } from "@/components/ui/ErrorBox";
 import { Textarea } from "@/components/ui/Textarea";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
@@ -55,9 +56,6 @@ export function validate(specText: string): Validation {
     // parseClauseSpec succeeds only when `raw` is an object; narrow for the pin.
     return { state: "valid", raw: raw as Record<string, unknown> };
 }
-
-/** The box of a refusal: a spec that does not parse, a registration that failed. */
-const ERROR_BOX = "rounded-lg border border-error/30 bg-error/10 p-4";
 
 export function RegisterClauseForm() {
     const mounted = useMounted();
@@ -107,7 +105,7 @@ export function RegisterClauseForm() {
                             setReceipt(null);
                             setSpecText("");
                         }}
-                        className="py-1.5 rounded border-default hover:bg-paper hover:border-default-strong text-ink-heading"
+                        className="border-default hover:bg-paper hover:border-default-strong text-ink-heading"
                         data-testid="clause-register-again"
                     >
                         Register another
@@ -135,21 +133,13 @@ export function RegisterClauseForm() {
 
             {/* Validation feedback — derived live from the pasted text. */}
             {validation.state === "syntax" && (
-                <div
-                    className={ERROR_BOX}
-                    data-testid="clause-validation-errors"
-                    role="alert"
-                >
+                <ErrorBox data-testid="clause-validation-errors" role="alert">
                     <p className="text-sm font-semibold text-error-fg">Not valid JSON</p>
                     <p className="text-xs text-error-fg mt-1 font-mono break-words">{validation.message}</p>
-                </div>
+                </ErrorBox>
             )}
             {validation.state === "invalid" && (
-                <div
-                    className={ERROR_BOX}
-                    data-testid="clause-validation-errors"
-                    role="alert"
-                >
+                <ErrorBox data-testid="clause-validation-errors" role="alert">
                     <p className="text-sm font-semibold text-error-fg mb-2">
                         Spec is not well-formed — fix {plural(validation.errors.length, "issue", "issues")}:
                     </p>
@@ -165,7 +155,7 @@ export function RegisterClauseForm() {
                             </li>
                         ))}
                     </ul>
-                </div>
+                </ErrorBox>
             )}
             {validation.state === "valid" && (
                 <p className="text-sm text-success-fg" data-testid="clause-validation-ok">
@@ -174,11 +164,11 @@ export function RegisterClauseForm() {
             )}
 
             {submitError && (
-                <div className={ERROR_BOX} role="alert">
+                <ErrorBox role="alert">
                     <p className="text-sm text-error-fg" data-testid="clause-register-error">
                         Registration failed: {submitError}
                     </p>
-                </div>
+                </ErrorBox>
             )}
 
             {mounted && validation.state === "valid" && (

@@ -202,11 +202,11 @@ const PAGES: PageRow[] = [
             fireEvent.click(screen.getByTestId("verify-mode-search"));
             fireEvent.change(screen.getByTestId("verify-search-input"), { target: { value: PROCESS } });
         },
-        emptyState: /No match in locally-loaded orders/,
+        emptyState: /No match in the orders/,
         // The search shows no loading line: in flight, it shows nothing.
         loading: null,
         viewIsThePlace: false,
-        failedNotice: null,
+        failedNotice: "verify-search-unread",
         frame: "audit-generic-page",
         readTestIds: ["verify-search-results"],
     },

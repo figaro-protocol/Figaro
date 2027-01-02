@@ -23,27 +23,16 @@
 
 import { CLAUSE_KIND } from "@/lib/registries/contracts";
 import { isValidAddress } from "@/lib/shared/evm";
-import { keyRegisterRevertMessage, withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
-import { createKeyRegistryScan } from "@/lib/registries/registryEventScan";
+import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
+import { createKeyRegistryScan, type KeyRegistryRow } from "@/lib/registries/registryEventScan";
 
-export interface RegisteredClauseEvent {
+export interface RegisteredClauseEvent extends Omit<KeyRegistryRow, "key"> {
     /** The clause key — `keccak256` of the canonical bytes of the spec pinned
      *  at `contentURI`, without its top-level `block`;
      *  the key every leaf, attestation, usage count and withdrawal names. SDK
-     *  vocabulary (`RegisteredClause.clauseKey`). */
+     *  vocabulary (`RegisteredClause.clauseKey`). `loadClauseSpec` fetches the
+     *  bytes from `contentURI` and checks they hash to it. */
     clauseKey: `0x${string}`;
-    /** IPFS locator for the spec; `loadClauseSpec` fetches the bytes from here
-     *  and checks they hash to `clauseKey`. */
-    contentURI: string;
-    registeredBy: `0x${string}`;
-    blockNumber: bigint;
-    transactionHash: `0x${string}`;
-    /** True when the registeredBy reclaimed the registration stake (K4:
-     *  surfacing derives from the live stake — withdraw = de-surface for
-     *  NEW compositions). The binding is permanent: committed agreements
-     *  keep resolving the clause, so spec-loading NEVER filters on this;
-     *  only offering surfaces (drawer, inventory) do. */
-    stakeWithdrawn: boolean;
 }
 
 /** The one paired (Registered + WithdrawalRequested) cached scan behind
@@ -88,8 +77,3 @@ export function clauseRegisterRevertMessage(
         "Computed a zero clause key — the spec document is empty or malformed.",
     )(errorName, args);
 }
-
-/** The clause noun's binding of the shared withdrawal revert table
- *  (`withdrawRevertMessage` — the on-chain guards only; the commits==resolves
- *  gate is off-chain/advisory via `useWithdrawGate`). */
-export const clauseWithdrawRevertMessage = withdrawRevertMessage("clause");

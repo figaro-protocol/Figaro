@@ -4,8 +4,7 @@ import { calculateResolution, hashClauseData, isOrderOpen, isProcessRoot, orderS
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { attestationContentFields, clauseIsProcessLog, clauseLadderField, clauseWitnessStages, committedModality, labelEnumValue } from "@/lib/shared/clauseSpecSource";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import { attestationContentFields, clauseIsProcessLog, clauseLadderField, clauseWitnessStages, committedModality, labelEnumValue, PROVENANCE_LEAF_TITLE, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { PROVENANCE_LEAF_KEY } from "@figaro-protocol/sdk";
 import { ZERO_BYTES32, hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -28,6 +27,27 @@ function runtimeSource(sourceLabel: string, referenceId?: string) {
         sourceLabel,
         referenceId,
     };
+}
+
+/** What every attestation card of one order carries beside its own act: the
+ *  mechanism, the order it is for, the party it waits on and its source. */
+function attestationCard(orderId: string, precondition: string, id: string, sourceLabel: string) {
+    return {
+        id,
+        mechanismId: "attestation-coordinator",
+        scopeType: "order" as const,
+        scopeId: orderId,
+        preconditions: [precondition],
+        riskLabel: "standard" as const,
+        source: runtimeSource(sourceLabel, id),
+    };
+}
+
+/** Whether `wallet` already re-asserted a leaf: a stage-0 attestation of its
+ *  own under the leaf's key, whose content reference is the leaf's data hash. */
+function reasserted(attestations: readonly RuntimeAttestation[], leafKey: string, dataHash: string, wallet: string): boolean {
+    return attestations.some((a) => hexEqual(a.clauseId, leafKey) && a.stage === 0
+        && hexEqual(a.contentRef, dataHash) && hexEqual(a.attester, wallet));
 }
 
 /** Pre-indexed runtime state, built ONCE per process derivation so the
@@ -150,7 +170,7 @@ function roleCapabilities(
                 const inputs = (attestationContentFields(clauseKey, stage) ?? [])
                     .filter((f) => f.name !== ladder.name && f.blinding !== true);
                 out.push({
-                    id: capId,
+                    ...attestationCard(orderIdStr, precondition, capId, `${party} attests ${clauseKey} ${eventCode}`),
                     label: labelEnumValue(ladder, eventCode),
                     eventCode,
                     actionKind: "submit-clause-attestation",
@@ -165,13 +185,7 @@ function roleCapabilities(
                         party,
                     },
                     ...(inputs.length > 0 ? { inputFields: inputs } : {}),
-                    mechanismId: "attestation-coordinator",
-                    scopeType: "order",
-                    scopeId: orderIdStr,
-                    preconditions: [precondition],
-                    riskLabel: "standard",
                     uiPriority: 75 + rank,
-                    source: runtimeSource(`${party} attests ${clauseKey} ${eventCode}`, capId),
                 });
             }
         }
@@ -205,7 +219,7 @@ function roleCapabilities(
                 for (const { party, precondition, rank } of sides) {
                     const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-stage-${witness.stage}`;
                     out.push({
-                        id: capId,
+                        ...attestationCard(orderIdStr, precondition, capId, `${party} witnesses ${clauseKey} stage ${witness.stage}`),
                         label: title,
                         orderLabel,
                         eventCode: `stage-${witness.stage}`,
@@ -219,13 +233,7 @@ function roleCapabilities(
                             party,
                         },
                         inputFields: witness.fields.filter((f) => f.blinding !== true),
-                        mechanismId: "attestation-coordinator",
-                        scopeType: "order",
-                        scopeId: orderIdStr,
-                        preconditions: [precondition],
-                        riskLabel: "standard",
                         uiPriority: 65 + rank,
-                        source: runtimeSource(`${party} witnesses ${clauseKey} stage ${witness.stage}`, capId),
                     });
                 }
             }
@@ -258,17 +266,11 @@ function roleCapabilities(
                 const clauseKey = clauseEntry.clause;
                 if (clauseIsProcessLog(clauseKey)) continue;
                 if (clauseWitnessStages(clauseKey).some((w) => w.stage === 0)) continue;
-                const leafDataHash = hashClauseData(clauseEntry);
-                const already = orderAttestations.some(
-                    (a) => hexEqual(a.clauseId, clauseKey) && a.stage === 0
-                        && hexEqual(a.contentRef, leafDataHash)
-                        && hexEqual(a.attester, wallet),
-                );
-                if (already) continue;
+                if (reasserted(orderAttestations, clauseKey, hashClauseData(clauseEntry), wallet)) continue;
                 const title = clauseTitleOrKey(clauseKey);
                 const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-reassert`;
                 choices.push({
-                    id: capId,
+                    ...attestationCard(orderIdStr, precondition, capId, `${party} re-asserts ${clauseKey}`),
                     label: title,
                     actionKind: "reassert-committed-clause",
                     action: {
@@ -280,12 +282,6 @@ function roleCapabilities(
                         party,
                         reasserts: true,
                     },
-                    mechanismId: "attestation-coordinator",
-                    scopeType: "order",
-                    scopeId: orderIdStr,
-                    preconditions: [precondition],
-                    riskLabel: "standard",
-                    source: runtimeSource(`${party} re-asserts ${clauseKey}`, capId),
                 });
             }
             // The agreement FORMAT's provenance leaf — the link from this
@@ -294,15 +290,11 @@ function roleCapabilities(
             // format rule, never a clause name).
             if (party === "buyer" && agreement.provenance !== undefined) {
                 const leafDataHash = provenanceContentRef(agreement.provenance.agreementHash, agreement.provenance.processDesignHash);
-                const already = orderAttestations.some(
-                    (a) => hexEqual(a.clauseId, PROVENANCE_LEAF_KEY) && a.stage === 0
-                        && hexEqual(a.contentRef, leafDataHash) && hexEqual(a.attester, order.buyer),
-                );
-                if (!already) {
+                if (!reasserted(orderAttestations, PROVENANCE_LEAF_KEY, leafDataHash, wallet)) {
                     const capId = `${order.processId}:${orderIdStr}:provenance-leaf-buyer-reassert`;
                     choices.push({
-                        id: capId,
-                        label: "Process design provenance",
+                        ...attestationCard(orderIdStr, precondition, capId, "buyer re-asserts the agreement's provenance leaf"),
+                        label: PROVENANCE_LEAF_TITLE,
                         actionKind: "reassert-provenance-leaf",
                         action: {
                             executionType: "transaction",
@@ -312,19 +304,13 @@ function roleCapabilities(
                             processDesignHash: agreement.provenance.processDesignHash,
                             party: "buyer",
                         },
-                        mechanismId: "attestation-coordinator",
-                        scopeType: "order",
-                        scopeId: orderIdStr,
-                        preconditions: ["buyer-of-active-order"],
-                        riskLabel: "standard",
-                        source: runtimeSource("buyer re-asserts the agreement's provenance leaf", capId),
                     });
                 }
             }
             if (choices.length === 0) continue;
             const cardId = `${order.processId}:${orderIdStr}:${party}-reassert-committed-clauses`;
             out.push({
-                id: cardId,
+                ...attestationCard(orderIdStr, precondition, cardId, `${party} re-asserts committed clauseEntries`),
                 label: `Re-assert committed clauses (${choices.length})`,
                 orderLabel,
                 // Its OWN actionKind (→ its own `capability-*` testid): the
@@ -337,13 +323,7 @@ function roleCapabilities(
                     kind: "choose-capability",
                     choices,
                 },
-                mechanismId: "attestation-coordinator",
-                scopeType: "order",
-                scopeId: orderIdStr,
-                preconditions: [precondition],
-                riskLabel: "standard",
                 uiPriority: 55 + rank,
-                source: runtimeSource(`${party} re-asserts committed clauseEntries`, cardId),
             });
         }
     }

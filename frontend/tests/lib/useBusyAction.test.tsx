@@ -65,4 +65,15 @@ describe("useKeyedBusyAction", () => {
         });
         expect(result.current.error).toBeNull();
     });
+
+    it("keeps each row's failure until that row acts again, and takes no line where the caller tells the throw", async () => {
+        const { result } = renderHook(() => useKeyedBusyAction<string>());
+        const refuse = async () => { throw new Error("the wallet refused"); };
+        await act(async () => { await result.current.run("a", "Sending failed", refuse); });
+        await act(async () => { await result.current.run("b", () => null, refuse); });
+        expect(result.current.errors.get("a")).toContain("the wallet refused");
+        expect(result.current.errors.has("b")).toBe(false);
+        await act(async () => { await result.current.run("a", "Sending failed", async () => "ok"); });
+        expect(result.current.errors.size).toBe(0);
+    });
 });

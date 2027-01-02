@@ -95,14 +95,14 @@ import { FieldControl } from "@/components/runtime/FieldControl";
 import { isSiblingFormatSource, type FormatPreset } from "@/components/runtime/fieldFormatInputs";
 import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { calculateBonds, CHECKOUT_QUANTITY_SOURCE } from "@figaro-protocol/sdk";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { extractErrorMessage, SWAP_FUNDED_DIRECT_ONLY } from "@/lib/shared/errors";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useMemberBoundProcessDesigns, withBoundCoSellers } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { displayNameForAddress, findListingByAddress, sellerPageHref } from "@/lib/registries/memberListing";
-import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
+import { DEFAULT_UNIT_SYSTEM, formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
@@ -820,7 +820,7 @@ export function CheckoutView({ sellerAddress }: Props) {
 
     // Mass and volume are declared in grams and millilitres; a seller that
     // declares no unit system has them shown as declared, which is the metric form.
-    const cartUnitSystem = memberCatalog.unitSystem ?? "metric";
+    const cartUnitSystem = memberCatalog.unitSystem ?? DEFAULT_UNIT_SYSTEM;
     const catalogItemOf = (catalogItemId: string) => memberCatalog.items.find((m) => m.id === catalogItemId);
     // A measure is read off the catalog item's own typed property, never by a quoted name.
     const cartMeasure = (measureOf: (catalogItem: NonNullable<typeof memberCatalog>["items"][number]) => number | undefined) =>
@@ -1108,7 +1108,7 @@ export function CheckoutView({ sellerAddress }: Props) {
             return;
         }
         if (orderPath === "batch" && fundingToken) {
-            setCheckoutError("A bond funded by a swap is committed through FigaroCore, so it is offered on the direct path alone. Pick the direct path, or fund the bond in the process token.");
+            setCheckoutError(`${SWAP_FUNDED_DIRECT_ONLY} Pick the direct path, or fund the bond in the process token.`);
             return;
         }
         setCheckoutError(null);
@@ -1182,24 +1182,24 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 <p className="text-xs font-semibold text-ink-muted">Pay in</p>
                                 <div className="flex flex-wrap gap-3 text-sm">
                                     {memberCatalog!.acceptedTokens!.map((t) => (
-                                        <label key={t.address} className="flex items-center gap-1.5 cursor-pointer">
-                                            {/* Raw: a radio, which the Input primitive does not model. */}
-                                            <input
-                                                type="radio"
-                                                name="payment-token"
-                                                data-testid={`payment-token-${t.symbol}`}
-                                                checked={hexEqual(token, t.address)}
-                                                onChange={() => setPaymentPick(
-                                                    sellerDefault && hexEqual(t.address, sellerDefault)
-                                                        ? null
-                                                        : (t.address as `0x${string}`),
-                                                )}
-                                            />
+                                        <ChoiceRow
+                                            key={t.address}
+                                            type="radio"
+                                            name="payment-token"
+                                            testId={`payment-token-${t.symbol}`}
+                                            checked={hexEqual(token, t.address)}
+                                            onChange={() => setPaymentPick(
+                                                sellerDefault && hexEqual(t.address, sellerDefault)
+                                                    ? null
+                                                    : (t.address as `0x${string}`),
+                                            )}
+                                            className="flex items-center gap-1.5 cursor-pointer"
+                                        >
                                             <span>{t.symbol}</span>
                                             {sellerDefault && hexEqual(t.address, sellerDefault) && (
                                                 <span className="text-xs text-ink-muted">(list price)</span>
                                             )}
-                                        </label>
+                                        </ChoiceRow>
                                     ))}
                                 </div>
                             </div>

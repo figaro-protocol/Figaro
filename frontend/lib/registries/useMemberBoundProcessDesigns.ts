@@ -23,7 +23,7 @@ import { processDesignHashOf } from "@figaro-protocol/sdk";
 import { processDesignNameOf } from "@/lib/registries/processDesignChoices";
 import { bindsProcessDesign, findListingByAddress } from "@/lib/registries/memberListing";
 import {
-    useAllPublishedProcessDesigns,
+    usePublishedProcessDesigns,
     fetchHydratedProcessDesign,
 } from "@/lib/registries/useProcessDesignRegistry";
 import { hexEqual } from "@/lib/shared/evm";
@@ -69,7 +69,7 @@ export function useMemberBoundProcessDesigns(
 ): NetworkRead<BoundProcessDesign[]> {
     // `opts.ownAct`: checkout acts on the choice set (`HistoryReadOptions`).
     const { read: registration } = useMemberProfile(sellerAddress, opts);
-    const { read: published } = useAllPublishedProcessDesigns(opts);
+    const { read: published } = usePublishedProcessDesigns(undefined, opts);
     const [result, setResult] = useState<NetworkRead<BoundProcessDesign[]>>(PENDING);
 
     // The reads that end without a fetch are set during render, on the

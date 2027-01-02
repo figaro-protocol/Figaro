@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PAGE_FRAME } from "@/components/shared/pageFrame";
 import Link from "@/components/shared/Link";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { DataExplorer } from "@/components/data/DataExplorer";
@@ -26,7 +27,7 @@ export const metadata: Metadata = withOg({
 
 export default function DataExplorePage() {
     return (
-        <div className="container mx-auto px-6 py-10 max-w-3xl space-y-8" data-testid="data-explore-page">
+        <div className={PAGE_FRAME} data-testid="data-explore-page">
             <header className="space-y-2">
                 <h1 className="text-heading-h2 text-ink-heading">Data explorer</h1>
                 <p className="text-sm text-ink-body max-w-2xl">

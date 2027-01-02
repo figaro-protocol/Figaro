@@ -15,7 +15,12 @@ import { publicClient } from "@/lib/shared/publicClient";
 
 /** The list's `bindings(kind, key)` row: who registered it, when, whether the stake is
  *  withdrawn, and where the document is pinned. */
-type RegistryBinding = readonly [`0x${string}`, bigint, boolean, string];
+export interface RegistryBinding {
+    registeredBy: `0x${string}`;
+    registeredAt: bigint;
+    stakeWithdrawn: boolean;
+    contentURI: string;
+}
 
 /** The list's binding for one key of one kind (whatever its stake: bindings are never
  *  cleared), or null when the entry is unbound or carries no `contentURI`. A read the
@@ -27,11 +32,10 @@ export async function readRegistryBinding(
     key: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,
 ): Promise<RegistryBinding | null> {
-    const binding = (await client.readContract({
+    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = (await client.readContract({
         address: registry, abi, functionName: "bindings", args: [kind, key],
-    })) as RegistryBinding;
-    const [, registeredAt, , contentURI] = binding;
-    return registeredAt === 0n || !contentURI ? null : binding;
+    })) as readonly [`0x${string}`, bigint, boolean, string];
+    return registeredAt === 0n || !contentURI ? null : { registeredBy, registeredAt, stakeWithdrawn, contentURI };
 }
 
 /**

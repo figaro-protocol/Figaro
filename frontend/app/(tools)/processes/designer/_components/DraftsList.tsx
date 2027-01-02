@@ -84,7 +84,7 @@ export function DraftsList() {
                             variant="outline"
                             size="compact"
                             onClick={() => handleDelete(d.slug, d.name)}
-                            className="py-1.5 rounded border-error/40 hover:bg-paper hover:border-error text-error-fg text-center"
+                            className="border-error/40 hover:bg-paper hover:border-error text-error-fg text-center"
                             data-testid={`draft-delete-${d.slug}`}
                         >
                             Delete

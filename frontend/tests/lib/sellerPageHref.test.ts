@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listingClickThroughHref, sellerPageHref } from "@/lib/registries/memberListing";
-import type { Listing } from "@/lib/registries/memberListing";
+import { sellerPageHref } from "@/lib/registries/memberListing";
 
 /**
  * One wallet, one public page, one place the route is written. The wizard's
@@ -18,10 +17,5 @@ describe("sellerPageHref — the public seller page", () => {
 
     it("renders a placeholder in the same shape, for prose that names the route", () => {
         expect(sellerPageHref("<address>")).toBe("/s/view?seller=<address>");
-    });
-
-    it("is the same route a discover-card click goes to", () => {
-        const listing = { address: ADDRESS, name: "Mara Oduya Ceramics" } as Listing;
-        expect(listingClickThroughHref(listing)).toBe(`/s/view?seller=${ADDRESS}`);
     });
 });

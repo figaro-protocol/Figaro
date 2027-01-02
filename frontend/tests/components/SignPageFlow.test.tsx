@@ -104,7 +104,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 // No relay is named: the batch path's acts wait on one.
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
     (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
-        () => ({ member: BUYER, name: "Buyer", key: m.buyerKey }), { profileReaderForChain: () => async () => null }));
+        () => ({ member: BUYER, name: "Buyer", key: m.buyerKey })));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 // One client for every render, as wagmi's hook keeps it.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {

@@ -148,7 +148,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     } | null>(null);
     const { publish } = usePublishProcessDesign();
     const { address } = useAccount();
-    const { withdraw } = useWithdrawProcessDesign();
+    const { requestWithdrawal } = useWithdrawProcessDesign();
     // The reclaim of this published design's stake, the registries' one
     // (`ReclaimStake`): offered to the wallet the binding names as registrant
     // and to no one else. A draft, and a page with nothing read, has no target.
@@ -156,7 +156,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     const reclaim = useReclaimStake({
         target: resolved.kind === "published" ? { kind: "process-design", processDesignHash: resolved.processDesignHash } : null,
         noun: "process design",
-        withdraw,
+        withdraw: requestWithdrawal,
         signerIsRegistrant: !!publishedBinding && !!address && hexEqual(publishedBinding.registeredBy, address),
         stakeWithdrawn: publishedBinding?.stakeWithdrawn === true,
     });
@@ -250,10 +250,8 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
                 // The binding is authoritative for registeredBy + withdrawn
                 // state. A failed read is `failed` — never the event's
                 // registeredBy with a not-withdrawn assumption.
-                const binding = await readNetworkDocument("ViewProcessDesignClient.bindings", async () => {
-                    const b = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, row.processDesignHash, client);
-                    return b && { registeredBy: b[0], stakeWithdrawn: b[2] };
-                });
+                const binding = await readNetworkDocument("ViewProcessDesignClient.bindings", () =>
+                    readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, row.processDesignHash, client));
                 if (canceled) return;
                 // Only a registration whose stake is read surfaces.
                 if (binding.status !== "present") {
@@ -361,7 +359,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
         let canceled = false;
         readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, reviewedHash, client).then((binding) => {
             if (canceled) return;
-            setAnchoredBinding(binding && { registeredBy: binding[0] });
+            setAnchoredBinding(binding);
         }).catch(() => { /* unknown — publish's simulate stays the backstop */ });
         return () => {
             canceled = true;

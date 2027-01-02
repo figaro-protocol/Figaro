@@ -47,7 +47,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
     // with the wallet's service never fails it (`HistoryReadOptions`).
     const { read, refetch } = usePublishedAgreements(subject, { ownAct: !!signer });
     const data = presentValue(read);
-    const { withdraw } = useWithdrawAgreement();
+    const { requestWithdrawal } = useWithdrawAgreement();
     // Re-renders as each document is read and verified (the labels read the
     // session cache).
     useRegisteredAgreementsVersion();
@@ -62,7 +62,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
             read={read}
             rows={own}
             signer={signer}
-            withdraw={withdraw}
+            withdraw={requestWithdrawal}
             refetch={refetch}
             describe={agreementRow}
             empty={signer

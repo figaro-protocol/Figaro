@@ -26,8 +26,10 @@ import {
     clauseProfileFills,
     getClauseSpec,
     specSource,
+    clauseTitleOrKey,
 } from "@/lib/shared/clauseSpecSource";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 
@@ -86,7 +88,7 @@ export function unpriceablePriceRefusal(sellerName: string, itemName: string, pr
  * checkout walk refuses it. Null for a priced row. `name` is the co-seller
  * as the breakdown names it.
  */
-function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
+export function pricingRefusal(name: string, pricing: SubOrderPricing): string | null {
     const unit = pricing.item?.rateUnit ?? "unit";
     switch (pricing.issue) {
         case undefined:
@@ -357,7 +359,8 @@ export function buyerAuthoredFields(clauseKey: string, mechanicalFields: Readonl
     return (getClauseSpec(clauseKey)?.fields ?? []).filter((f) => !sourced.has(f.name) && f.blinding !== true);
 }
 
-const NO_FIELDS: ReadonlySet<string> = new Set();
+/** No field: the set a clause's reading subtracts when the checkout walk fills none. */
+export const NO_FIELDS: ReadonlySet<string> = new Set();
 
 /** The content fields a clause reads from its order's catalog items
  *  (`block.checkout.catalogueMeasures`), from the exact spec its key names. */
@@ -382,6 +385,16 @@ export function withFieldValue(values: Readonly<Record<string, unknown>> | undef
     if (isFilledValue(value)) next[field] = value;
     else delete next[field];
     return next;
+}
+
+/** Clause values with every empty field and every clause left holding nothing
+ *  taken out (`isFilledValue`): what a form of a member's own values holds from
+ *  the moment it loads them, so what it saves needs no second pass. */
+export function filledClauseValues(values: ClauseFields): ClauseFields {
+    return Object.fromEntries(Object.entries(values).flatMap(([clauseKey, data]) => {
+        const kept = Object.entries(data).filter(([, value]) => isFilledValue(value));
+        return kept.length > 0 ? [[clauseKey, Object.fromEntries(kept)]] : [];
+    }));
 }
 
 /** Whether the buyer must fill this field before the order can be signed:
@@ -445,7 +458,7 @@ export function unfilledRequiredFills(
                     clauseKey: clause.clauseKey,
                     clauseTitle: clauseTitleOrKey(clause.clauseKey),
                     fieldName: field.name,
-                    fieldLabel: field.label ?? field.name,
+                    fieldLabel: fieldLabel(field),
                 });
             }
         }

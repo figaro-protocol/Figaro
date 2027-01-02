@@ -47,11 +47,14 @@ interface CompositionAssistProps {
     onImportProcessDesign: (hydrated: HydratedProcessDesign, composeKeys: ReadonlySet<string>) => boolean;
 }
 
+/** What the designer is told when an act needs an order and the canvas holds none. */
+export const EMPTY_CANVAS = "Add at least one order to the canvas first.";
+
 /** The current draft as pretty-printed canonical process design JSON, or an
  *  explanatory fallback. Pretty-printing is display-only — the composition
  *  hash walks the parsed structure, never the string. */
 function serializeDraft(snapshot: DesignSnapshot | null): { json: string | null; error: string | null } {
-    if (!snapshot) return { json: null, error: "Add at least one order to the canvas first." };
+    if (!snapshot) return { json: null, error: EMPTY_CANVAS };
     try {
         // The ONE draft→process design walk publish uses — so the handoff process design
         // is byte-identical to what publish would anchor, the process-design-level
@@ -220,7 +223,7 @@ export function CompositionAssist({ getSnapshot, onImportProcessDesign }: Compos
                             onClick={handleImport}
                             disabled={importText.trim() === ""}
                             data-testid="designer-assist-import"
-                            className="py-1.5 rounded border-ink-heading text-ink-heading font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="border-ink-heading text-ink-heading font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             Import to canvas
                         </Button>

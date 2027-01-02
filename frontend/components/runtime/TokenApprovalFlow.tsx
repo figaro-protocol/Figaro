@@ -9,6 +9,7 @@ import { handleOrderSurfaceFailure } from "@/lib/shared/orderSurfaceActions";
 import useBondToken from "@/lib/core/useBondToken";
 import { tokenFigure } from "@/lib/shared/utils";
 import { Button } from "@/components/ui/Button";
+import { ErrorBox } from "@/components/ui/ErrorBox";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 
 interface TokenApprovalProps {
@@ -103,7 +104,7 @@ export function TokenApprovalFlow({
 
     if (!address) {
         return (
-            <div className="bg-error/10 border border-error/30 rounded-lg p-4">
+            <ErrorBox className="text-base">
                 <h3 className="text-lg font-semibold text-error-fg mb-2">Sign In Required</h3>
                 <p className="text-error-fg mb-4">Sign in to place your order.</p>
                 {onCancel && (
@@ -111,7 +112,7 @@ export function TokenApprovalFlow({
                         Cancel
                     </Button>
                 )}
-            </div>
+            </ErrorBox>
         );
     }
 
@@ -132,7 +133,7 @@ export function TokenApprovalFlow({
             : errorMessage;
 
         return (
-            <div className="bg-error/10 border border-error/30 rounded-lg p-4">
+            <ErrorBox className="text-base">
                 <h3 className="text-lg font-semibold text-error-fg mb-2">Error</h3>
                 <p className="text-error-fg mb-4">{message}</p>
                 <div className="flex gap-3">
@@ -147,7 +148,7 @@ export function TokenApprovalFlow({
                         </Button>
                     )}
                 </div>
-            </div>
+            </ErrorBox>
         );
     }
 

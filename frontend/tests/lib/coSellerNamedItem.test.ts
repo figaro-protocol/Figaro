@@ -124,16 +124,18 @@ describe("the checkout walk for a co-seller's named item", () => {
         expect(JSON.stringify(sub.agreement.clauses)).toContain("ride-long");
     });
 
-    it("named and no longer offered: the walk refuses, naming the item, and commits nothing", async () => {
-        await expect(plan(bound({ [COURIER]: "ride-long" }), [ITEMS[0]!])).rejects.toThrow(
-            `The seller named the item "ride-long" from ${COURIER} for this order, and that catalog no longer offers it.`,
-        );
-    });
-
-    it("no available item: the walk refuses, naming the co-seller, and commits nothing", async () => {
-        await expect(plan(bound(), [])).rejects.toThrow(
-            `The co-seller ${COURIER} offers no available catalog item to price this order, or its catalog could not be read.`,
-        );
+    // The buyer reads one sentence for one fault, whichever of the two refuses.
+    it.each([
+        ["a named item no longer offered", { [COURIER]: "ride-long" }, [ITEMS[0]!]],
+        ["no available item", undefined, []],
+        ["a quantity the buyer has not entered", undefined, [
+            { id: "ride-rate", name: "Ride by the stop", price: "2", available: true, pricingPolicy: "rate", rateUnit: "stop", rateQuantitySource: "checkout-quantity" },
+        ]],
+    ] as const)("%s: the walk refuses in the breakdown's own sentence and commits nothing", async (_fault, itemIds, items) => {
+        const design = bound(itemIds as Record<string, string> | undefined);
+        const [refusal] = breakdown(design, items as never)!.refusals;
+        expect(refusal).toContain("Courier");
+        await expect(plan(design, items as never)).rejects.toThrow(refusal!);
     });
 
     it("unnamed: the sub-order commits the first available item, as before", async () => {

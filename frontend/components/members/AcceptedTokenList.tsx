@@ -1,7 +1,7 @@
 "use client";
 
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { nameOrShortHex } from "@/lib/shared/formatHex";
 import type { SellerAcceptedToken } from "@/lib/registries/sellerAcceptedTokens";
 
 /** A token accepted only through a bound process design's pin: named by the
@@ -11,7 +11,7 @@ function PinnedTokenName({ address }: { address: string }) {
     const { data: symbol } = useTokenSymbol(address);
     return (
         <span title={address} data-testid="accepted-token-pinned">
-            {symbol ?? truncateHex(address)}
+            {nameOrShortHex(symbol, address)}
         </span>
     );
 }

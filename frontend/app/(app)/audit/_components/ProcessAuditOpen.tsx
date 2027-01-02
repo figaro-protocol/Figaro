@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { isBytes32Hex } from "@/lib/shared/evm";
+import { processAuditHref } from "@/lib/shared/processAuditHref";
 
 /** The spectator's front door to the full process audit: paste a process ID,
  *  open `/audit/view?process=<id>` — no wallet, no account, anyone's trade. */
@@ -20,7 +21,7 @@ export function ProcessAuditOpen() {
             data-testid="process-audit-open"
             onSubmit={(e) => {
                 e.preventDefault();
-                if (valid) router.push(`/audit/view?process=${trimmed}`);
+                if (valid) router.push(processAuditHref(trimmed));
             }}
         >
             <label className="grow min-w-64 block text-sm text-ink-body">

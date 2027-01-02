@@ -164,7 +164,6 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
                         size="compact"
                         onClick={handleDownload}
                         data-testid="interaction-content-download"
-                        className="py-1.5 rounded"
                     >
                         Save the artifact
                     </Button>

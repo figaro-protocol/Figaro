@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { useAccount, useChainId, useWalletClient } from "wagmi";
+import { isPartyOf } from "@/lib/core/walletProcessQueries";
 import { hexEqual } from "@/lib/shared/evm";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -38,10 +39,10 @@ import {
 } from "@figaro-protocol/sdk/agent";
 import type { CoreEvents } from "@figaro-protocol/sdk";
 import { signedPath } from "@/lib/core/relayTransport";
-import { CONTRACTS } from "@/lib/core/contracts";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { committedHashes, isCommitted } from "@/lib/checkout/committedOrders";
+import { pageReadsChain } from "@/lib/checkout/signState";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
@@ -62,7 +63,7 @@ import type { Hex } from "viem";
  * the coarse "am I even involved" floor.
  */
 export function isCommitmentParty(p: CommitmentPayload, address: string): boolean {
-    return hexEqual(address, p.commitment.buyer) || hexEqual(address, p.commitment.seller);
+    return isPartyOf(address, p.commitment);
 }
 
 /** The one party whose signature the payload carries alone; null when it
@@ -114,8 +115,7 @@ export function awaitsMyBroadcast(p: CommitmentPayload, address: string): boolea
  */
 export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload) => boolean; known: boolean } {
     const chainId = useChainId();
-    const core = CONTRACTS.core as `0x${string}` | undefined;
-    const enabled = !isE2EMockSession() && !!chainId && !!core;
+    const enabled = pageReadsChain() && !!chainId;
     const [committed, setCommitted] = useState<ReadonlySet<string> | null>(null);
     const committedRef = useRef(committed);
     useEffect(() => {
@@ -174,14 +174,14 @@ export function useIsUncommitted(): { isUncommitted: (payload: CommitmentPayload
 
     const isUncommitted = useCallback(
         (payload: CommitmentPayload) => {
-            if (!committed || watchFailed || !core || !chainId) return false;
+            if (!committed || watchFailed || !enabled) return false;
             try {
                 return !isCommitted(committed, payload.commitment, chainId);
             } catch {
                 return false;
             }
         },
-        [committed, watchFailed, core, chainId],
+        [committed, watchFailed, enabled, chainId],
     );
     // In a mock session nothing is read and nothing is owed: known.
     const known = !enabled || (committed !== null && !watchFailed);

@@ -21,7 +21,7 @@
 import type { ReactNode } from "react";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 import { FieldControl } from "@/components/runtime/FieldControl";
-import { withFieldValue } from "@/lib/checkout/checkoutDerivations";
+import { filledClauseValues } from "@/lib/checkout/checkoutDerivations";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
 /** Clause key, then field name, then the value the member gave. */
@@ -54,13 +54,8 @@ export function ClauseValuesEditor({
                 const fields = fieldsOf(clauseKey);
                 if (fields.length === 0) return null;
                 const data = values[clauseKey] ?? {};
-                const setField = (fieldName: string, next: unknown) => {
-                    const nextData = withFieldValue(data, fieldName, next);
-                    const nextMap = { ...values };
-                    if (Object.keys(nextData).length) nextMap[clauseKey] = nextData;
-                    else delete nextMap[clauseKey];
-                    onChange(nextMap);
-                };
+                const setField = (fieldName: string, next: unknown) =>
+                    onChange(filledClauseValues({ ...values, [clauseKey]: { ...data, [fieldName]: next } }));
                 return (
                     <div key={clauseKey} className="space-y-2" data-testid={`${testIdPrefix}-${clauseKey}`}>
                         <p className="text-xs font-medium text-ink-body">{spec.title}</p>

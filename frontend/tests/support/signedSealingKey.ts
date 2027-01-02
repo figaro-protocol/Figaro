@@ -44,6 +44,20 @@ export function memberProfileUriMock<M extends object>(actual: M, read: () => Pr
     };
 }
 
+/** `profileReaderForChain` over stood-in reads: the members registry's as the
+ *  test mocks it (`getMemberMetadataURI`), then `fetchProfile`. */
+export function profileReaderOver(fetchProfile: (uri: string) => Promise<object>) {
+    // One import for every read: several reads that each import the mocked
+    // registry at once can be handed the real one.
+    let registry: Promise<typeof import("@/lib/registries/membersRegistryIndexer")> | undefined;
+    return (chainId: number) => async (member: `0x${string}`) => {
+        registry ??= import("@/lib/registries/membersRegistryIndexer");
+        const { getMemberMetadataURI } = await registry;
+        const uri = await getMemberMetadataURI(chainId, member);
+        return uri ? fetchProfile(uri) : null;
+    };
+}
+
 /** `profileFetcher` with the pinned profile stood in: `name`, and `key`
  *  signed by `member`'s own account unless the read is "no-key". `more`
  *  replaces further exports. For a `vi.mock` factory, reached by `await import`. */
@@ -52,14 +66,11 @@ export function memberProfileMock<M extends object>(
     profile: () => { member: string; name: string; key: string; read?: ProfileRead },
     more: Record<string, unknown> = {},
 ) {
-    return {
-        ...actual,
-        ...more,
-        fetchMemberProfile: async () => {
-            const { member, name, key, read } = profile();
-            return { name, ...(read === "no-key" ? {} : { handoffSealingKey: await signedKeyFor(member, key) }) };
-        },
+    const fetchMemberProfile = async () => {
+        const { member, name, key, read } = profile();
+        return { name, ...(read === "no-key" ? {} : { handoffSealingKey: await signedKeyFor(member, key) }) };
     };
+    return { ...actual, fetchMemberProfile, profileReaderForChain: profileReaderOver(fetchMemberProfile), ...more };
 }
 
 /** A sealing-key read that finds `member`'s signed key. */

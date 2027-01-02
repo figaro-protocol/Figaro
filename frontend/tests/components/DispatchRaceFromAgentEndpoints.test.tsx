@@ -70,10 +70,10 @@ vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async (uri: string) => {
+    profileReaderForChain: (await import("../support/signedSealingKey")).profileReaderOver(async (uri) => {
         const member = uri.slice("ipfs://".length);
         return { name: member, ...(publishedKeys[member] ? { handoffSealingKey: publishedKeys[member] } : {}) };
-    },
+    }),
 }));
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: { getBlock: async () => ({ timestamp: 1_900_000_000n }) },

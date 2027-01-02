@@ -34,7 +34,8 @@ import {
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { hexEqual } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { BODY_LINK } from "@/components/shared/proseLink";
+import { nameOrShortHex, truncateHex } from "@/lib/shared/formatHex";
 import { mapRead, present } from "@/lib/shared/networkRead";
 import { plural } from "@/lib/shared/utils";
 
@@ -104,6 +105,33 @@ function windowNote(shown: number, total: number, noun: string, order: string): 
     return shown < total ? ` ${shown} of ${total} ${noun} are drawn and listed, in ${order} order.` : "";
 }
 
+/** One of the rosette's two lists: each ring's label, its name as a link to
+ *  the markets it is in, and what this page read of it. */
+function BelongingList({ heading, testId, rows, note }: {
+    heading: ReactNode;
+    testId: string;
+    rows: readonly { id: string; testId: string; label: string | undefined; href: string; name: string; facts: readonly string[] }[];
+    note: string;
+}) {
+    return (
+        <div>
+            {heading}
+            {rows.length === 0 ? <p className="text-ink-muted">None named.</p> : (
+                <ul className="mt-1 space-y-1" data-testid={testId}>
+                    {rows.map((row) => (
+                        <li key={row.id} data-testid={row.testId}>
+                            <span className="font-semibold">{row.label}</span>{" "}
+                            <Link href={row.href} className={BODY_LINK} title={row.id}>{row.name}</Link>
+                            : {row.facts.join("; ")}.
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <p className="text-ink-muted">{note}</p>
+        </div>
+    );
+}
+
 /**
  * The rosette and its lists. `heading` is the level of its own heading on the
  * page that draws it, the lists' headings one below; `children` is a line the
@@ -116,7 +144,7 @@ export function MemberBelongingView({ belonging, heading: Heading = "h2", testId
     const designs = belonging.designs.slice(0, BELONGING_RING_CAP);
     const tokenLabels = new Map(tokens.map((t, i) => [t.token, `T${i + 1}`]));
     const designLabels = new Map(designs.map((d, i) => [d.design, `D${i + 1}`]));
-    const tokenName = (t: { token: string; symbol: string | null }) => t.symbol ?? truncateHex(t.token);
+    const tokenName = (t: { token: string; symbol: string | null }) => nameOrShortHex(t.symbol, t.token);
     const tokenLabel = (token: string) => {
         const known = belonging.tokens.find((t) => t.token === token);
         return [tokenLabels.get(token), known ? tokenName(known) : truncateHex(token)].filter(Boolean).join(" ");
@@ -176,40 +204,26 @@ export function MemberBelongingView({ belonging, heading: Heading = "h2", testId
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
                     <BelongingFigure idPrefix="member-belonging" tokens={tokens.map((t) => ({ label: tokenLabels.get(t.token) ?? "" }))} designs={designRings} />
                     <div className="space-y-4 text-xs text-ink-body">
-                        <div>
-                            <ListHeading className="font-semibold text-ink-primary">Tokens: the heavy rings</ListHeading>
-                            {tokens.length === 0 ? <p className="text-ink-muted">None named.</p> : (
-                                <ul className="mt-1 space-y-1" data-testid="belonging-tokens">
-                                    {tokens.map((t) => (
-                                        <li key={t.token} data-testid={`belonging-token-${t.token}`}>
-                                            <span className="font-semibold">{tokenLabels.get(t.token)}</span>{" "}
-                                            <Link href={tokenMarketHref(t.token)} className="underline hover:text-ink-heading" title={t.token}>
-                                                {tokenName(t)}
-                                            </Link>
-                                            : {tokenFacts(t, belonging, (d) => designLabels.get(d)).join("; ")}.
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                            <p className="text-ink-muted">{windowNote(tokens.length, belonging.tokens.length, "tokens", "address")}</p>
-                        </div>
-                        <div>
-                            <ListHeading className="font-semibold text-ink-primary">Process designs: the light rings</ListHeading>
-                            {designs.length === 0 ? <p className="text-ink-muted">None named.</p> : (
-                                <ul className="mt-1 space-y-1" data-testid="belonging-designs">
-                                    {designs.map((d) => (
-                                        <li key={d.design} data-testid={`belonging-design-${d.design}`}>
-                                            <span className="font-semibold">{designLabels.get(d.design)}</span>{" "}
-                                            <Link href={designMarketHref(d.design)} className="underline hover:text-ink-heading" title={d.design}>
-                                                {d.name ?? truncateHex(d.design)}
-                                            </Link>
-                                            : {designFacts(d, belonging, tokenLabel).join("; ")}.
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                            <p className="text-ink-muted">{windowNote(designs.length, belonging.designs.length, "process designs", "hash")}</p>
-                        </div>
+                        <BelongingList
+                            heading={<ListHeading className="font-semibold text-ink-primary">Tokens: the heavy rings</ListHeading>}
+                            testId="belonging-tokens"
+                            rows={tokens.map((t) => ({
+                                id: t.token, testId: `belonging-token-${t.token}`, label: tokenLabels.get(t.token),
+                                href: tokenMarketHref(t.token), name: tokenName(t),
+                                facts: tokenFacts(t, belonging, (d) => designLabels.get(d)),
+                            }))}
+                            note={windowNote(tokens.length, belonging.tokens.length, "tokens", "address")}
+                        />
+                        <BelongingList
+                            heading={<ListHeading className="font-semibold text-ink-primary">Process designs: the light rings</ListHeading>}
+                            testId="belonging-designs"
+                            rows={designs.map((d) => ({
+                                id: d.design, testId: `belonging-design-${d.design}`, label: designLabels.get(d.design),
+                                href: designMarketHref(d.design), name: nameOrShortHex(d.name, d.design),
+                                facts: designFacts(d, belonging, tokenLabel),
+                            }))}
+                            note={windowNote(designs.length, belonging.designs.length, "process designs", "hash")}
+                        />
                     </div>
                 </div>
             )}

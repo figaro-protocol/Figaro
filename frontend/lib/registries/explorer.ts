@@ -113,18 +113,18 @@ export interface ExplorerRow {
     text: string;
 }
 
-/** Whether a row belongs to a stake view: the live set, the withdrawn set,
- *  or every registration read. The one rule the selection and the count
- *  line's total both read. */
-function inStakeView(row: ExplorerRow, stake: StakeView): boolean {
-    return stake === "all" || isLiveRegistration(row) === (stake === "live");
+/** Whether a registration belongs to a stake view: the live set, the withdrawn
+ *  set, or every registration read. The one rule the selection and the count
+ *  both read. */
+function inStakeView(registration: { stakeWithdrawn: boolean }, stake: StakeView): boolean {
+    return stake === "all" || isLiveRegistration(registration) === (stake === "live");
 }
 
-/** The total the count line names: a family's rows in the stake view, before
- *  any search or facet. The selection is a subset of it, so "N of M" never
- *  reads N above M. */
-export function stakeViewTotal(rows: readonly ExplorerRow[], family: RegistryFamily, stake: StakeView): number {
-    return rows.filter((r) => r.family === family && inStakeView(r, stake)).length;
+/** How many of a family's registrations stand in a stake view: the one count,
+ *  read by the explorer's total and by a concept page's line. It counts what
+ *  the chain registered, whether or not a gateway served the document. */
+export function registrationCount(registrations: readonly { stakeWithdrawn: boolean }[], stake: StakeView): number {
+    return registrations.filter((r) => inStakeView(r, stake)).length;
 }
 
 function matchesQuery(row: ExplorerRow, state: ExplorerQuery): boolean {

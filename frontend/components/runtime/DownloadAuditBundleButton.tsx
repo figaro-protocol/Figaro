@@ -48,7 +48,7 @@ export function DownloadAuditBundleButton({ processId, orders }: DownloadAuditBu
                     saveBlob(blob, `audit-bundle-${processId.slice(0, 10)}.pdf`);
                 })}
                 disabled={disabled}
-                className={`py-1.5 rounded ${disabled ? "text-ink-faint cursor-not-allowed disabled:opacity-100" : ""}`}
+                className={disabled ? "text-ink-faint cursor-not-allowed disabled:opacity-100" : undefined}
                 data-testid="download-audit-bundle-button"
             >
                 {busy ? "Building bundle…" : "Download audit bundle (PDF)"}

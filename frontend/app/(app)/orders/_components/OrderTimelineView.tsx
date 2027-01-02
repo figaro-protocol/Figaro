@@ -31,11 +31,14 @@
  * process is resolved. This page does NOT replace `/audit/view?process=<processId>`.
  */
 
+import { PAGE_FRAME } from "@/components/shared/pageFrame";
+import { processAuditHref } from "@/lib/shared/processAuditHref";
 import Link from "@/components/shared/Link";
 import { buttonVariants } from "@/components/ui/Button";
 import { useCallback, useMemo, useState, type ComponentProps, type LiHTMLAttributes, type ReactNode } from "react";
 import { useAccount } from "wagmi";
 import { ResolutionProceedsPanel } from "@/components/runtime/ResolutionProceedsPanel";
+import { ResolveCapacityFigure } from "@/components/runtime/ResolveCapacityFigure";
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
 import { PartyTransferPanel } from "@/components/runtime/PartyTransferPanel";
 import { CapabilityRail } from "@/components/runtime/CapabilityRail";
@@ -58,8 +61,7 @@ import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
-import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
-import { counterpartyOf, partyRoleOf } from "@/lib/core/walletProcessQueries";
+import { counterpartyOf, isPartyOf, partyRoleOf } from "@/lib/core/walletProcessQueries";
 import { StatusPill, processTone } from "./StatusPill";
 import { PAGE_UNREAD_FRAME, PageEyebrow, PageUnread } from "@/components/shared/PageUnread";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
@@ -162,7 +164,7 @@ export function OrderTimelineView({ processId }: Props) {
     const batchRelayKnown = processModel.onBatchPath && !!workspace.relays.relay;
 
     return (
-        <div data-testid="order-timeline-view" className="container mx-auto px-6 py-10 max-w-3xl space-y-8">
+        <div data-testid="order-timeline-view" className={PAGE_FRAME}>
             <header className="space-y-3">
                 <p className="text-xs font-semibold text-ink-muted">Order</p>
                 <div className="flex flex-wrap items-baseline gap-3">
@@ -194,11 +196,7 @@ export function OrderTimelineView({ processId }: Props) {
                 {!isResolved && resolveCapacity && (
                     <p className="text-xs text-ink-body" data-testid="order-process-capacity">
                         Process orders:{" "}
-                        <span className={nearResolveCeiling(resolveCapacity)
-                            ? "font-medium text-warning-fg"
-                            : "font-medium text-ink-primary"}>
-                            {resolveCapacity.activeOrderCount} / {resolveCapacity.cap} resolvable in one call
-                        </span>
+                        <ResolveCapacityFigure capacity={resolveCapacity} />
                     </p>
                 )}
                 <p className="text-xs text-ink-muted font-mono">
@@ -242,7 +240,7 @@ export function OrderTimelineView({ processId }: Props) {
                 own. Names no clause; the dispatch key is the spec's own
                 declaration. */}
             {role !== "spectator" && processModel.orders
-                .filter((order) => hexEqual(address, order.buyer) || hexEqual(address, order.seller))
+                .filter((order) => isPartyOf(address, order))
                 .map((order) => (
                     <div key={order.orderId} className="space-y-3">
                         <OrderInteractionSurfaces
@@ -400,7 +398,7 @@ export function OrderTimelineView({ processId }: Props) {
             {/* Secondary affordances */}
             <section className="flex flex-wrap gap-3 text-sm">
                 <Link
-                    href={`/audit/view?process=${processId}`}
+                    href={processAuditHref(processId)}
                     className={buttonVariants({ variant: "outline" })}
                     data-testid="link-audit"
                 >

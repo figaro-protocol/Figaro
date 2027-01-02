@@ -7,8 +7,8 @@
 import { describe, expect, it } from "vitest";
 import {
     clauseRegisterRevertMessage,
-    clauseWithdrawRevertMessage,
 } from "@/lib/registries/useClauseRegistry";
+import { withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
 
 describe("clauseRegisterRevertMessage", () => {
     it("AlreadyRegistered names the clause and the first-write-wins rule over the spec's key", () => {
@@ -41,25 +41,27 @@ describe("clauseRegisterRevertMessage", () => {
     });
 });
 
-describe("clauseWithdrawRevertMessage", () => {
+describe("withdrawRevertMessage of a clause", () => {
+    const ofClause = withdrawRevertMessage("clause");
+
     it("AlreadyWithdrawn", () => {
-        expect(clauseWithdrawRevertMessage("AlreadyWithdrawn")).toMatch(/already been withdrawn/i);
+        expect(ofClause("AlreadyWithdrawn")).toMatch(/already been withdrawn/i);
     });
 
     it("NothingPending says no stake is held, never requested or already paid", () => {
-        expect(clauseWithdrawRevertMessage("NothingPending")).toBe("No stake is held for this clause: it was never requested, or it has already been paid.");
+        expect(ofClause("NothingPending")).toBe("No stake is held for this clause: it was never requested, or it has already been paid.");
     });
 
     it("NotRegisteredBy names that only the registeredBy can reclaim", () => {
-        expect(clauseWithdrawRevertMessage("NotRegisteredBy")).toMatch(/only the wallet that registered/i);
+        expect(ofClause("NotRegisteredBy")).toMatch(/only the wallet that registered/i);
     });
 
     it("NotRegistered", () => {
-        expect(clauseWithdrawRevertMessage("NotRegistered")).toMatch(/no registration binding/i);
+        expect(ofClause("NotRegistered")).toMatch(/no registration binding/i);
     });
 
     it("returns null for an unrecognized or absent error name", () => {
-        expect(clauseWithdrawRevertMessage("Nope")).toBeNull();
-        expect(clauseWithdrawRevertMessage(undefined)).toBeNull();
+        expect(ofClause("Nope")).toBeNull();
+        expect(ofClause(undefined)).toBeNull();
     });
 });

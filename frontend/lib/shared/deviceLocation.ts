@@ -64,10 +64,12 @@ export async function getDeviceLocation(): Promise<DeviceLocation | null> {
 /** What a geohash assist tells the party when the device gave no position. */
 export const DEVICE_LOCATION_UNREAD = "Couldn't read device location. Permission denied or unavailable.";
 
-/** The device's position as a geohash of `precision` characters, or null when
- *  the device gave no position (see `getDeviceLocation`). The page sees only
- *  the geohash, never the coordinates. */
-export async function readDeviceGeohash(precision: number): Promise<string | null> {
+/** The device's position as a geohash of `precision` characters. Rejects with
+ *  `DEVICE_LOCATION_UNREAD` when the device gave no position (see
+ *  `getDeviceLocation`), so a field that fills from it shows one line for every
+ *  failure. The page sees only the geohash, never the coordinates. */
+export async function readDeviceGeohash(precision: number): Promise<string> {
     const position = await getDeviceLocation();
-    return position ? encodeGeohash(position.lat, position.lon, precision) : null;
+    if (!position) throw new Error(DEVICE_LOCATION_UNREAD);
+    return encodeGeohash(position.lat, position.lon, precision);
 }
