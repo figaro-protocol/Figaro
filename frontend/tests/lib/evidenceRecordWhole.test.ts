@@ -43,7 +43,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => VERIFIER }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    REGISTRY_CONTRACTS: { membersRegistry: MEMBERS },
+    getMembersRegistry: () => MEMBERS,
 }));
 // The parties' profiles, as the invoice's tax numbers read them: each is the
 // profile in force at the order's commit. One states a tax number.

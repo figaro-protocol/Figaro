@@ -29,11 +29,11 @@ import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import { extractContract, type ContractDocument } from "./contractExtract";
 import { extractProcessLogs, type ProcessLogsDocument, type WITHHELD_FROM_PUBLIC_FILE } from "./processLogsExtract";
 import type { HeldWitnessReader } from "@/lib/core/witnessContent";
+import type { MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { extractClauseData, type ClauseDataDocument } from "./clauseDataExtract";
 import {
     extractMembersRegistry,
     type MembersRegistryDocument,
-    type MemberRegistrationRow,
 } from "./membersRegistryExtract";
 import { buildHashAppendix, type HashAppendixDocument } from "./hashAppendix";
 import type { Unread } from "@figaro-protocol/sdk/derive";
@@ -56,10 +56,10 @@ export interface AuditBundle {
 }
 
 export interface AuditBundleInputs {
-    /** MemberRegistered events. The extractor keeps the rows of the order's
-     *  seller and of its buyer; a party with no row is surfaced as an audit
-     *  notice. */
-    memberRegistrationEvents?: readonly MemberRegistrationRow[];
+    /** The members registry's one fold, a row per address. The extractor takes
+     *  the rows of the order's seller and of its buyer; a party with no row is
+     *  surfaced as an audit notice. */
+    members?: readonly MemberRegistration[];
     /** The private attestation content the file's builder holds (its own,
      *  kept when it attested), checked against each `contentRef`. Absent:
      *  the builder holds none, and each private attestation is named
@@ -83,8 +83,8 @@ export function buildAuditBundle(
         clauseData,
         missing: [...clauseData.missing, ...processLogs.missing],
         membersRegistry: {
-            seller: extractMembersRegistry(order, inputs.memberRegistrationEvents ?? [], "seller"),
-            buyer: extractMembersRegistry(order, inputs.memberRegistrationEvents ?? [], "buyer"),
+            seller: extractMembersRegistry(order, inputs.members ?? [], "seller"),
+            buyer: extractMembersRegistry(order, inputs.members ?? [], "buyer"),
         },
         hashAppendix: buildHashAppendix(order, agreement, attestations),
     };

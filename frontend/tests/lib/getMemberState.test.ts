@@ -7,7 +7,7 @@ import { eventBytes } from "./__fixtures__/coreLogs";
 
 // ── Mock the event cache and contract addresses ───────────────────────────────
 // getMemberState fetches the three MembersRegistry streams through
-// cachedGetLogsMulti, which in turn calls cachedGetLogs from eventCache.
+// cachedGetContractEvents from eventCache.
 // Mocking at that layer lets us inject fake event logs while running the real
 // SDK liveness fold (`reconstructDiscovery`).
 //
@@ -20,17 +20,15 @@ const cachedGetLogsMock = vi.fn();
 
 vi.mock('@/lib/core/eventCache', async () => ({
     ...(await import('../support/historyViewMock')).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
+    cachedGetContractEvents: (...args: unknown[]) => cachedGetLogsMock(...args),
 }));
 
 // Provide a non-null membersRegistry so the event fetchers don't short-circuit.
-// The indexer reads it from the registries' REGISTRY_CONTRACTS (`lib/registries/contracts.ts`).
+// The indexer reads it through the registries' getMembersRegistry (`lib/registries/contracts.ts`).
 // Everything else (MEMBERS_REGISTRY_ABI) passes through from the real barrel.
 vi.mock('@/lib/registries/contracts', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/lib/registries/contracts')>()),
-    REGISTRY_CONTRACTS: {
-        membersRegistry: '0x1111111111111111111111111111111111111111',
-    },
+    getMembersRegistry: () => '0x1111111111111111111111111111111111111111',
 }));
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
