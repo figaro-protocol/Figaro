@@ -29,13 +29,20 @@ import { ConfigurationBanner } from "@/components/runtime/ConfigurationBanner";
 const UNREACHABLE = "RPC unreachable";
 
 describe("RpcBanner", () => {
-    // The banner falls back on the development build's window helper when the
-    // page's client fails. These cases are about the page's client alone.
-    beforeEach(() => {
-        vi.useFakeTimers();
-        delete (window as { figaroPublicClient?: unknown }).figaroPublicClient;
+    const shown = window as { figaroPublicClient?: unknown };
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => {
+        vi.useRealTimers();
+        delete shown.figaroPublicClient;
     });
-    afterEach(() => { vi.useRealTimers(); });
+
+    it("the page's endpoint refuses while a development build's console client answers: the banner", async () => {
+        shown.figaroPublicClient = { getBlockNumber: async () => 7n };
+        mocks.client = { getBlockNumber: async () => { throw new Error("connection refused"); } };
+        const { container } = render(<RpcBanner />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+        expect(container.textContent).toContain(UNREACHABLE);
+    });
 
     it("a node that answers: no banner", async () => {
         mocks.client = { getBlockNumber: async () => 7n };

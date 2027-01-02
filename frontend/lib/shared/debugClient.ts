@@ -8,7 +8,7 @@
  *
  * What it attaches:
  *  - `window.figaroPublicClient`: a public client on the page's RPC, its
- *    `readContract` logged (`components/runtime/RpcBanner.tsx` falls back to it);
+ *    `readContract` logged, for the browser's console;
  *  - `window.figaroReadFee(address, abi)`: a console helper;
  *  - a wrapper of `window.fetch` that logs each JSON-RPC method and a receipt
  *    poll's answer, so a Playwright trace reads what the page asked.
@@ -21,7 +21,8 @@ import { createPublicClient, http, type Abi } from "viem";
 import { localAnvil } from "./chains";
 import { safeJsonFromResponse } from "@/lib/shared/safeJson";
 
-const log = (...args: unknown[]) =>
+/** The one log line of the development and test shims, here and in `devShims.ts`. */
+export const log = (...args: unknown[]) =>
     console.log("[figaro][devShims]", ...args);
 
 type DebugClient = ReturnType<typeof createPublicClient>;

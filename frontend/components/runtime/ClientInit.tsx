@@ -95,14 +95,14 @@ function mockOrder(order: {
     };
 }
 
-/** The stored process a first order opens. */
-function mockProcess(processId: string, orderId: string, paymentWei: bigint): MockStoredProcess {
+/** The stored process `order` opens. */
+function mockProcess(order: MockStoredOrder): MockStoredProcess {
     return {
-        id: processId,
-        orderIds: [orderId],
+        id: order.processId,
+        orderIds: [order.id],
         buyer: '',
-        totalValue: paymentWei.toString(),
-        totalPayment: paymentWei.toString(),
+        totalValue: order.payment,
+        totalPayment: order.payment,
         resolved: false,
         createdAt: Date.now(),
     };
@@ -125,6 +125,18 @@ async function storeMockState(state: MockStoreState, processId: string): Promise
     return ipfsHash;
 }
 
+/** The raw `?e2e=` param, deliberately not `getE2EModeFromSearchParams`,
+ *  which collapses any non-exact value (e.g. `devnet-share`) to null. */
+function getE2EMode(): string | null {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('e2e');
+}
+
+/** Whether the page runs in the `devnet-` family of modes, which
+ *  `isDevnetFamilyMode` recognizes whole: `?e2e=devnet-share`
+ *  (commitment-share) connects and publishes `window.__FIGARO_WALLET__` too. */
+const inDevnetMode = (): boolean => isDevnetFamilyMode(getE2EMode());
+
 // Dev-only client initializer: clears figaro storage in `?e2e=mock` and
 // registers browser-side testing helpers. Exposes `window.__FIGARO_MOCK_API__`
 // with `createOrder` / `subOrder` helpers which write a minimal
@@ -139,15 +151,13 @@ export default function ClientInit() {
     const { isConnected, address } = useAccount();
     const chainId = useChainId();
 
-    // Raw `?e2e=` param — deliberately NOT getE2EModeFromSearchParams, which
-    // collapses any non-exact value (e.g. `devnet-share`) to null.
-    // `isDevnetFamilyMode` recognizes the whole `devnet-` family, so it needs
-    // the raw value; otherwise `?e2e=devnet-share` (commitment-share) never
-    // auto-connects and `window.__FIGARO_WALLET__` is never published.
-    const getE2EMode = useCallback(() => {
-        if (typeof window === 'undefined') return null;
-        return new URLSearchParams(window.location.search).get('e2e');
-    }, []);
+    // The first injected connector is the bare window.ethereum one, which
+    // the test signer (`lib/shared/devShims.ts`) answers; that shim
+    // announces nothing by EIP-6963.
+    const connectInjected = useCallback(() => {
+        const connector = findInjectedConnector(connectors);
+        if (connector) connect({ connector });
+    }, [connect, connectors]);
 
     useEffect(() => {
         try {
@@ -176,7 +186,7 @@ export default function ClientInit() {
 
                     const ipfsHash = await storeMockState({
                         orders: { [order.id]: order },
-                        processes: { [processId]: mockProcess(processId, order.id, paymentWei) },
+                        processes: { [processId]: mockProcess(order) },
                         currentProcessId: processId,
                     }, processId);
 
@@ -203,15 +213,16 @@ export default function ClientInit() {
                     if (!current) {
                         current = {
                             orders: { [order.id]: order },
-                            processes: { [processId]: mockProcess(processId, order.id, paymentWei) },
+                            processes: { [processId]: mockProcess(order) },
                             currentProcessId: processId,
                         };
                     } else {
                         current.orders = current.orders || {};
                         current.processes = current.processes || {};
                         current.orders[order.id] = order;
-                        current.processes[processId] = current.processes[processId] || { id: processId, orderIds: [], totalValue: '0', totalPayment: '0', resolved: false, createdAt: Date.now() };
-                        current.processes[processId].orderIds.push(order.id);
+                        const kept = current.processes[processId];
+                        if (kept) kept.orderIds.push(order.id);
+                        else current.processes[processId] = mockProcess(order);
                     }
 
                     const ipfsHash = await storeMockState(current, processId);
@@ -224,20 +235,18 @@ export default function ClientInit() {
             // eslint-disable-next-line no-console
             console.warn('ClientInit mock API setup failed', e);
         }
-    }, [getE2EMode]);
+    }, []);
 
     // Devnet auto-connect: when the Playwright injector sets window.ethereum,
     // connect the injected wagmi connector so the app has an address without
     // the user clicking the "Connect Wallet" button.
     //
-    // Dependency on `connectors`: wagmi adds EIP-6963 providers AFTER mount
+    // `connectInjected` changes with `connectors`: wagmi adds EIP-6963 providers AFTER mount
     // via `eip6963:announceProvider`. The connectors array changes when discovery
     // completes, re-triggering this effect with the newly-registered connector.
     useEffect(() => {
-        if (typeof window === 'undefined') return;
         if (isConnected) return; // already have an address — nothing to do
-        const e2eMode = getE2EMode();
-        if (!isDevnetFamilyMode(e2eMode)) return;
+        if (!inDevnetMode()) return;
 
         try {
             window.dispatchEvent(new Event('eip6963:requestProvider'));
@@ -254,32 +263,19 @@ export default function ClientInit() {
             // noop — injected provider is optional until discovery completes
         }
 
-        // The first injected connector is the bare window.ethereum one, which
-        // the test signer (`lib/shared/devShims.ts`) answers; that shim
-        // announces nothing by EIP-6963.
-        const injectedConnector = findInjectedConnector(connectors);
-        if (injectedConnector) {
-            connect({ connector: injectedConnector });
-        }
+        connectInjected();
         // Re-run whenever connectors changes so we catch late EIP-6963 discovery
-    }, [connectors, isConnected, connect, getE2EMode]);
+    }, [connectInjected, isConnected]);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const e2eMode = getE2EMode();
-        if (!isDevnetFamilyMode(e2eMode)) return;
+        if (!inDevnetMode()) return;
 
         const devnetWindow = window as typeof window & {
             __FIGARO_DEVNET_CONNECT__?: () => void;
             __FIGARO_SET_VIEWED_PROCESS_ID__?: (processId: string | null) => void;
         };
 
-        devnetWindow.__FIGARO_DEVNET_CONNECT__ = () => {
-            const injectedConnector = findInjectedConnector(connectors);
-            if (injectedConnector) {
-                connect({ connector: injectedConnector });
-            }
-        };
+        devnetWindow.__FIGARO_DEVNET_CONNECT__ = connectInjected;
 
         devnetWindow.__FIGARO_SET_VIEWED_PROCESS_ID__ = (processId: string | null) => {
             const store = useOrderStore.getState();
@@ -291,21 +287,20 @@ export default function ClientInit() {
             delete devnetWindow.__FIGARO_DEVNET_CONNECT__;
             delete devnetWindow.__FIGARO_SET_VIEWED_PROCESS_ID__;
         };
-    }, [connect, connectors, getE2EMode]);
+    }, [connectInjected]);
 
     // Devnet: mirror wagmi's connection state onto `window.__FIGARO_WALLET__`
     // so Playwright waits on the wallet via a DOM-free, page-agnostic signal
     // — no header `wallet-balance` scrape. The single source of truth for
     // "wallet ready" in devnet specs (see test-helpers `waitForWalletConnected`).
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        if (!isDevnetFamilyMode(getE2EMode())) return;
+        if (!inDevnetMode()) return;
         window.__FIGARO_WALLET__ = {
             isConnected,
             address: address ?? null,
             chainId,
         };
-    }, [isConnected, address, chainId, getE2EMode]);
+    }, [isConnected, address, chainId]);
 
     return null;
 }

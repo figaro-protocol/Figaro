@@ -18,9 +18,11 @@
 import { createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { localAnvil } from "./chains";
+import { log } from "./debugClient";
 
-const log = (...args: unknown[]) =>
-    console.log("[figaro][devShims]", ...args);
+/** What a shim answers a request for its one account, or null for any other method. */
+const accountsAnswer = (method: string, address: string): string[] | null =>
+    method === "eth_accounts" || method === "eth_requestAccounts" ? [address.toLowerCase()] : null;
 
 type DevSignerWallet = ReturnType<typeof createWalletClient>;
 type DevSendTransactionArgs = Parameters<DevSignerWallet["sendTransaction"]>[0];
@@ -53,12 +55,8 @@ export function attachDevProvider(): void {
             window.ethereum = {
                 isMetaMask: false,
                 request: async ({ method }: { method: string }) => {
-                    if (
-                        method === "eth_accounts" ||
-                        method === "eth_requestAccounts"
-                    ) {
-                        return [devAddr.toLowerCase()];
-                    }
+                    const accounts = accountsAnswer(method, devAddr);
+                    if (accounts) return accounts;
                     throw new Error(
                         `Dev provider: unsupported method "${method}"`
                     );
@@ -101,12 +99,8 @@ export function attachTestSigner(): void {
             method: string;
             params?: unknown;
         }) => {
-            if (
-                method === "eth_accounts" ||
-                method === "eth_requestAccounts"
-            ) {
-                return [account.address.toLowerCase()];
-            }
+            const accounts = accountsAnswer(method, account.address);
+            if (accounts) return accounts;
             if (method === "eth_sendTransaction") {
                 const txParams = Array.isArray(params) ? params[0] : params;
                 const tx = asTransactionRecord(txParams);
