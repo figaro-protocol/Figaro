@@ -16,17 +16,14 @@
 
 import Link from "@/components/shared/Link";
 import { PROSE_LINK } from "@/components/shared/proseLink";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useProcessDesignChoices, type ProcessDesignChoice } from "@/lib/registries/processDesignChoices";
-import {
-    warmRegisteredAgreement,
-    getRegisteredAgreement,
-    useRegisteredAgreementsVersion,
-    usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
+import { getRegisteredAgreement, usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { useRegisteredMembers, type RegisteredMemberRow } from "@/lib/registries/useRegisteredMembers";
 import { ProcessDesignShapeLine } from "@/components/process-designs/ProcessDesignShapeLine";
@@ -34,8 +31,9 @@ import { ProcessDesignImageView } from "@/components/process-designs/ProcessDesi
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { FacetSelect } from "@/components/shared/FacetSelect";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { RowHeading } from "@/components/shared/RowHeading";
+import { SearchBox } from "@/components/shared/SearchBox";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Tabs } from "@/components/ui/Tabs";
 import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
@@ -102,10 +100,7 @@ export function RegistryExplorer() {
     const agreements = presentValue(agreementsRead);
     // Each registered agreement's pinned document, read by its binding and
     // verified against its key; the rows re-derive as documents verify.
-    const agreementsVersion = useRegisteredAgreementsVersion();
-    useEffect(() => {
-        for (const a of agreements ?? []) warmRegisteredAgreement(a.agreementHash, a.contentURI);
-    }, [agreements]);
+    const agreementsVersion = useWarmAgreements(agreements);
 
     // A row exists only once its pinned content has resolved: a registration
     // whose document is unserved or failed verification is not shown, never
@@ -205,15 +200,7 @@ export function RegistryExplorer() {
                 panelClassName="space-y-8"
             >
                 <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
-                    <Input
-                        type="search"
-                        value={state.q}
-                        onChange={(e) => setState({ q: e.target.value })}
-                        placeholder={`Search ${REGISTRY_FAMILY_NAMES[state.family].plural}…`}
-                        aria-label="Search"
-                        data-testid="registry-search"
-                        className="flex-1 w-auto min-w-48"
-                    />
+                    <SearchBox what={REGISTRY_FAMILY_NAMES[state.family].plural} testId="registry-search" q={state.q} onQuery={setState} className="flex-1 w-auto min-w-48" />
                     <FacetSelect
                         label="Sort"
                         value={state.sort}
@@ -338,10 +325,10 @@ function AgreementRows({ rows, onFacet }: { rows: Array<ExplorerRow & RowText>; 
         <ul className="space-y-5">
             {rows.map((r) => (
                 <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24" data-testid={`agreement-row-${r.id.toLowerCase()}`}>
-                    <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                    <RowHeading>
                         {r.name ? <span className="text-sm font-semibold text-ink-heading">{r.name}</span> : null}
                         <code className="font-mono text-xs text-ink-muted break-all" data-testid={`agreement-hash-${r.id.toLowerCase()}`}>{r.id}</code>
-                    </div>
+                    </RowHeading>
                     {r.description ? <p className="text-sm text-ink-body">{r.description}</p> : null}
                     {r.clauses.length > 0 ? (
                         <p className="text-xs text-ink-muted">
@@ -372,7 +359,7 @@ function ProcessDesignRows({ rows, processDesigns, onFacet }: { rows: Array<Expl
                 return (
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24">
                         {choice ? <ProcessDesignImageView choice={choice} className="w-full max-w-md h-32 rounded object-cover mb-1" /> : null}
-                        <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                        <RowHeading>
                             <Link
                                 href={designerViewHref(r.id)}
                                 className="text-sm font-semibold text-ink-heading hover:underline"
@@ -381,7 +368,7 @@ function ProcessDesignRows({ rows, processDesigns, onFacet }: { rows: Array<Expl
                                 {r.name}
                             </Link>
                             <code className="font-mono text-xs text-ink-muted">{r.id}</code>
-                        </div>
+                        </RowHeading>
                         {r.description ? <p className="text-sm text-ink-body">{r.description}</p> : null}
                         {choice ? <ProcessDesignShapeLine choice={choice} /> : null}
                         <p className="text-xs text-ink-muted">
@@ -409,14 +396,14 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
                 const offers = (m?.profile?.processDesignBindings?.length ?? 0) > 0;
                 return (
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24" data-testid={`member-row-${r.id.toLowerCase()}`}>
-                        <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                        <RowHeading>
                             {r.name && offers ? (
                                 <Link href={sellerPageHref(r.id)} className="text-sm font-semibold text-ink-heading hover:underline">{r.name}</Link>
                             ) : r.name ? (
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
                             ) : null}
                             <code className="font-mono text-xs text-ink-muted">{r.id}</code>
-                        </div>
+                        </RowHeading>
                         {m?.profile?.description ? <p className="text-sm text-ink-body">{m.profile.description}</p> : null}
                         <p className="text-xs text-ink-muted">
                             {m?.profile?.specialty ? <>{m.profile.specialty} · </> : null}

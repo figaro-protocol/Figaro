@@ -32,11 +32,10 @@ import { Button } from "@/components/ui/Button";
 import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { cn } from "@/lib/shared/utils";
 import {
-    warmRegisteredAgreement,
     getRegisteredAgreement,
-    useRegisteredAgreementsVersion,
     usePublishedAgreements,
 } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { useAllRegisteredClauses, type RegisteredClauseEvent } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsProcessDesignScoped, clauseDesignFills, isLiveRegistration, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
@@ -402,11 +401,7 @@ function RegisteredAgreementsPanel({
     const liveAgreements = presentValue(agreementsRead);
     // Re-renders as each document is read and verified (the labels read the
     // session cache).
-    useRegisteredAgreementsVersion();
-    useEffect(() => {
-        for (const row of liveAgreements ?? []) warmRegisteredAgreement(row.agreementHash, row.contentURI);
-        if (boundAgreementHash) warmRegisteredAgreement(boundAgreementHash);
-    }, [liveAgreements, boundAgreementHash]);
+    useWarmAgreements(liveAgreements, useMemo(() => (boundAgreementHash ? { bound: boundAgreementHash } : undefined), [boundAgreementHash]));
     const label = (agreementHash: `0x${string}`): string => {
         const doc = getRegisteredAgreement(agreementHash);
         const key = truncateHex(agreementHash, { head: 10, tail: 4 });

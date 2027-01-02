@@ -73,11 +73,8 @@ import { CompositionAssist, EMPTY_CANVAS } from "./CompositionAssist";
 import { ProcessDesignIdentity } from "./ProcessDesignIdentity";
 import { processDesignToDraft } from "@/lib/designer/processDesignToDraft";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
-import {
-    warmRegisteredAgreement,
-    getRegisteredAgreement,
-    useRegisteredAgreementsVersion,
-} from "@/lib/registries/useAgreementRegistry";
+import { getRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@figaro-protocol/sdk";
 import { useChainId, usePublicClient } from "wagmi";
@@ -272,10 +269,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
     // The bound agreements' documents are read from the registry (chain →
     // IPFS) into the session cache the build reads; a read re-derives the
     // identity and the canvas's per-node clauses.
-    const registeredAgreementsVersion = useRegisteredAgreementsVersion();
-    useEffect(() => {
-        for (const key of Object.values(registeredByOrderId)) warmRegisteredAgreement(key);
-    }, [registeredByOrderId]);
+    const registeredAgreementsVersion = useWarmAgreements(undefined, registeredByOrderId);
     // The process-design-scoped terms, clause key → the designer's values.
     const [processDesignClauses, setProcessDesignClauses] = useState<
         Record<string, Record<string, unknown>>

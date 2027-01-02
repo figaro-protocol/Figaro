@@ -39,6 +39,16 @@ import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";
 
+/** Which agreement an order of a design binds, by its key. */
+export function OrderAgreement({ index, agreementHash }: { index: number; agreementHash: `0x${string}` }) {
+    return (
+        <>
+            Order {index + 1}:{" "}
+            <span className="font-mono" title={agreementHash}>{truncateHex(agreementHash, { head: 10, tail: 6 })}</span>
+        </>
+    );
+}
+
 /** The process design hash and each agreement's agreement hash. */
 function CompositionAgreements({ composition }: { composition: { processDesignHash: `0x${string}`; agreementHashes: readonly `0x${string}`[] } }) {
     return (
@@ -59,8 +69,7 @@ function CompositionAgreements({ composition }: { composition: { processDesignHa
                         data-testid={`process-design-composition-entry-${index}`}
                         data-agreement-hash={agreementHash}
                     >
-                        Order {index + 1}:{" "}
-                        <span className="font-mono" title={agreementHash}>{truncateHex(agreementHash, { head: 10, tail: 6 })}</span>
+                        <OrderAgreement index={index} agreementHash={agreementHash} />
                     </li>
                 ))}
             </ul>

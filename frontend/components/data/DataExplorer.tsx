@@ -27,6 +27,8 @@
 
 import Link from "@/components/shared/Link";
 import { FacetSelect } from "@/components/shared/FacetSelect";
+import { RowHeading } from "@/components/shared/RowHeading";
+import { SearchBox } from "@/components/shared/SearchBox";
 import { PROSE_LINK } from "@/components/shared/proseLink";
 import { useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
@@ -111,21 +113,6 @@ function Amount({ value, token, corpus }: { value: bigint; token: string; corpus
 /** A token as a row names it: its symbol when the token answered, else its short address. */
 function tokenLabel(corpus: GraphCorpus, token: string): string {
     return nameOrShortHex(corpus.tokenMeta.get(token.toLowerCase())?.symbol, token);
-}
-
-/** A layer's search box over its rows: the query rides in the address (`state.q`). */
-function SearchBox({ what, testId, state, onQuery }: { what: string; testId: string; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
-    return (
-        <Input
-            type="search"
-            value={state.q}
-            onChange={(e) => onQuery({ q: e.target.value })}
-            placeholder={`Search ${what}…`}
-            aria-label={`Search ${what}`}
-            data-testid={testId}
-            className="max-w-sm"
-        />
-    );
 }
 
 /** The layer row, as the shared WAI-ARIA tab set's items. */
@@ -313,7 +300,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                     onChange={(sort) => onQuery({ sort })}
                     testId="market-sort"
                 />
-                <SearchBox what="markets" testId="market-search" state={state} onQuery={onQuery} />
+                <SearchBox what="markets" testId="market-search" q={state.q} onQuery={onQuery} />
             </div>
             <p className="text-sm text-ink-body" data-testid="market-count">
                 {plural(shown.length, "market", "markets")}{byDesign ? " attributed" : ", one for each token a process is in"}
@@ -365,7 +352,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 <ul className="space-y-5">
                     {shown.map((r) => (
                         <li key={r.key} className="space-y-1" data-testid={`market-row-${r.key}`}>
-                            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                            <RowHeading>
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
                                 {r.design !== null && !r.nameResolved ? (
                                     <span className="text-xs text-ink-muted">
@@ -376,7 +363,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                         {[r.design, r.token].filter((part): part is string => part !== null).map((part) => truncateHex(part)).join(" · ")}
                                     </code>
                                 )}
-                            </div>
+                            </RowHeading>
                             <MarketTokenSourceLine row={r} corpus={corpus} />
                             <p className="text-sm text-ink-body">
                                 {plural(r.processCount, "process", "processes")} ·{" "}
@@ -629,7 +616,7 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
     const shown = filterRows(rows, state.q);
     return (
         <div className="space-y-5">
-            <SearchBox what="overlays" testId="overlay-search" state={state} onQuery={onQuery} />
+            <SearchBox what="overlays" testId="overlay-search" q={state.q} onQuery={onQuery} />
             <p className="text-sm text-ink-body" data-testid="overlay-count">
                 {plural(shown.length, "overlay", "overlays")} in this corpus.
             </p>
@@ -643,12 +630,12 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
                 <ul className="space-y-4">
                     {shown.map((r) => (
                         <li key={r.clauseKey} className="space-y-1" data-testid={`overlay-row-${r.clauseKey}`}>
-                            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                            <RowHeading>
                                 <span className="text-sm font-semibold text-ink-heading">{r.title}</span>
                                 <code className="font-mono text-xs text-ink-muted">
                                     {nameOrShortHex(r.clauseId, r.clauseKey)}
                                 </code>
-                            </div>
+                            </RowHeading>
                             <p className="text-sm text-ink-body">
                                 {plural(r.entryCount, "attestation", "attestations")} ·{" "}
                                 {plural(r.processCount, "process", "processes")} ·{" "}
