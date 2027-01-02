@@ -37,6 +37,17 @@ describe("OnboardingProfileForm draft round trip", () => {
         expect(Object.keys(token)).toEqual(["address", "symbol"]);
     });
 
+    it("a token whose symbol is not read yet stays in the draft, and is never the token the catalog is priced in", () => {
+        const draft: OnboardingProfileDraft = {
+            name: "A seller",
+            acceptedTokens: [{ address: PICKED, symbol: "" }, { address: BASIS, symbol: "BAS" }],
+            defaultTokenAddress: PICKED,
+        };
+        const out = toDraft(fromDraft(draft));
+        expect(out.acceptedTokens).toEqual(draft.acceptedTokens);
+        expect(out.defaultTokenAddress).toBeUndefined();
+    });
+
     it("a malformed row is dropped; the well-formed rows keep their fields", () => {
         const form = fromDraft({
             name: "A seller",

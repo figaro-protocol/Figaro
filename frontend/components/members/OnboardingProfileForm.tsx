@@ -171,8 +171,13 @@ const TOKEN_FAULT_REFUSAL: Partial<Record<TokenRowFault, string>> = {
 /** The rows of the accepted-token list as the profile carries them: the ones
  *  with no fault (`tokenRowFaults`). */
 export function validAcceptedTokens(rows: FormState["acceptedTokens"]): AcceptedTokenMetadata[] {
+    return tokensOf(rows, (fault) => fault === null);
+}
+
+/** The rows whose fault `keeps` takes, without the fields left empty. */
+function tokensOf(rows: FormState["acceptedTokens"], keeps: (fault: TokenRowFault | null) => boolean): AcceptedTokenMetadata[] {
     const faults = tokenRowFaults(rows);
-    return rows.filter((_, i) => faults[i] === null).map((t) => ({
+    return rows.filter((_, i) => keeps(faults[i])).map((t) => ({
         address: t.address as `0x${string}`,
         symbol: t.symbol.trim(),
         ...(t.name ? { name: t.name } : {}),
@@ -180,8 +185,12 @@ export function validAcceptedTokens(rows: FormState["acceptedTokens"]): Accepted
     }));
 }
 
+/** The form as the browser keeps it. A token whose symbol is not read yet stays
+ *  in it with an empty symbol, so a reload reads the symbol again and does not
+ *  lose the address; neither this step nor the review publishes such a draft. */
 export function toDraft(form: FormState): OnboardingProfileDraft {
     const validTokens = validAcceptedTokens(form.acceptedTokens);
+    const keptTokens = tokensOf(form.acceptedTokens, (fault) => fault === null || fault === "no-symbol");
 
     const defaultToken = validTokens.find(
         (t) => hexEqual(t.address, form.defaultTokenAddress),
@@ -205,7 +214,7 @@ export function toDraft(form: FormState): OnboardingProfileDraft {
                 ...(form.coverImageURI && form.coverImageAlt.trim() ? { coverImageAlt: form.coverImageAlt.trim() } : {}),
             }
             : undefined,
-        acceptedTokens: validTokens.length > 0 ? validTokens : undefined,
+        acceptedTokens: keptTokens.length > 0 ? keptTokens : undefined,
         defaultTokenAddress: defaultToken ? defaultToken.address : undefined,
         profileClauseValues: Object.keys(form.profileClauseValues).length > 0
             ? form.profileClauseValues

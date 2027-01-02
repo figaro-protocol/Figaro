@@ -59,6 +59,11 @@ interface DraftSummary {
 function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], wallet: `0x${string}`): DraftSummary | { error: string } {
     if (!state.profile?.name) return { error: `${onboardingStepLabel("profile")} is incomplete: name is required.` };
     if (!state.profile.defaultTokenAddress) return { error: `${onboardingStepLabel("profile")} is incomplete: pick the accepted token your catalog is priced in.` };
+    // The draft keeps a token whose symbol is not read yet (`toDraft`); a
+    // profile never lists one.
+    if (state.profile.acceptedTokens?.some((t) => !t.symbol.trim())) {
+        return { error: `${onboardingStepLabel("profile")} is incomplete: the symbol of an accepted token has not been read from its contract. Read it again there, or remove the token.` };
+    }
     // Reported in wizard order, so the member is sent to the earliest step
     // that still needs them. A profile has a seller side, a buyer side or
     // both, and names at least one published process design on one of them
