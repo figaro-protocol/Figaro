@@ -508,11 +508,14 @@ export const signResolve = (buyer: PrivateKeyAccount, verifier: Address, process
         message: { processId, runningTotal },
     });
 
-/** Remove a relay's state file and the files it writes beside it. */
+/** Remove a relay's state file and the files it writes beside it: the journal of
+ *  next states, and the file of a write cut short (`<file>.<unique>.tmp`). */
 export function removeRelayState(...statePaths: string[]): void {
     for (const statePath of statePaths) {
-        for (const suffix of ["", ".tmp", ".next.jsonl", ".next.jsonl.tmp"]) {
-            fs.rmSync(statePath + suffix, { force: true });
+        const [dir, name] = [path.dirname(statePath), path.basename(statePath)];
+        const unfinished = fs.readdirSync(dir).filter((f) => f.startsWith(`${name}.`) && f.endsWith(".tmp"));
+        for (const file of [name, `${name}.next.jsonl`, ...unfinished]) {
+            fs.rmSync(path.join(dir, file), { force: true });
         }
     }
 }

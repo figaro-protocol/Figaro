@@ -994,14 +994,19 @@ mod failure_tests {
 mod tests {
     use super::*;
 
+    /// Two clients' addresses.
+    fn two_addresses() -> (IpAddr, IpAddr) {
+        let client = |n| IpAddr::V4(Ipv4Addr::new(10, 0, 0, n));
+        (client(1), client(2))
+    }
+
     /// The window: `per_minute` admissions, the next refused, a fresh
     /// window after sixty seconds; addresses are independent; zero
     /// disables.
     #[test]
     fn rate_limiter_window() {
         let limiter = RateLimiter::new(2);
-        let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
-        let b = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
+        let (a, b) = two_addresses();
         let t0 = Instant::now();
         assert!(limiter.admit_at(a, t0));
         assert!(limiter.admit_at(a, t0));
@@ -1026,8 +1031,7 @@ mod tests {
     #[test]
     fn rate_limiter_sweep_keeps_a_live_window() {
         let limiter = RateLimiter::new(1);
-        let a = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
-        let b = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
+        let (a, b) = two_addresses();
         let t0 = Instant::now();
         assert!(limiter.admit_at(b, t0));
         assert!(limiter.admit_at(a, t0 + Duration::from_secs(30)));
@@ -1087,7 +1091,8 @@ mod funding_door_tests {
 
     use super::*;
     use crate::rpc_double::{
-        block_at, bytes4_answer, call_of, hex_value, serve, unserved, Answer, RpcDouble,
+        block_at, bytes4_answer, call_of, hex_value, selector_of, serve, unserved, Answer,
+        RpcDouble,
     };
     use crate::submitter::{IERC1271WalletCode, IERC20Funding, ERC1271_MAGIC_VALUE};
     use crate::test_support::{test_app_state, test_funding_gate, TEST_IDENTITY};
@@ -1116,7 +1121,7 @@ mod funding_door_tests {
             "eth_getBlockByNumber" => Ok(block_at(1)),
             "eth_call" => {
                 let (_, input) = call_of(params);
-                let sel: [u8; 4] = input[..4].try_into().unwrap();
+                let sel = selector_of(params);
                 let who = Address::from_slice(&input[16..36]);
                 if sel == IERC20Funding::allowanceCall::SELECTOR {
                     assert_eq!(
@@ -1293,8 +1298,7 @@ mod funding_door_tests {
                 "eth_getBlockByNumber" => Ok(block_at(1)),
                 "eth_getCode" => Ok(serde_json::json!("0x6001")),
                 "eth_call" => {
-                    let (_, input) = call_of(params);
-                    let sel: [u8; 4] = input[..4].try_into().unwrap();
+                    let sel = selector_of(params);
                     if sel == is_valid_signature {
                         answer.clone()
                     } else {

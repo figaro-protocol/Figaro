@@ -25,7 +25,7 @@
 //! around them are `figaro_test_support`'s builders, which the rules crate's
 //! tests and the relay's tests build theirs with too.
 
-use alloy_primitives::keccak256;
+use alloy_primitives::{keccak256, B256, U256};
 
 use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
@@ -200,5 +200,21 @@ pub fn wallet_code_attestation_of(role: AttesterRole, authorization: &[u8]) -> K
         content_ref,
         authorization: alloy_primitives::Bytes::copy_from_slice(authorization),
         proof,
+    }
+}
+
+/// The resolve of `process_id` at `running_total` over `commitments` in the
+/// wallet-code form, its authorization the bytes `guardian-approval`: the
+/// relay's tests' one builder of a wallet-code resolve.
+pub fn wallet_code_resolve_of(
+    process_id: B256,
+    running_total: U256,
+    commitments: Vec<Commitment>,
+) -> KernelOp {
+    KernelOp::ResolveByWalletCode {
+        process_id,
+        running_total,
+        commitments,
+        authorization: alloy_primitives::Bytes::from_static(b"guardian-approval"),
     }
 }

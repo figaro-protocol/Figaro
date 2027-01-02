@@ -390,6 +390,9 @@ pub fn provenance_leaf_key() -> B256 {
 
 /// The provenance leaf's canonical JSON over both keys, as the tests write
 /// it: `prover/lib/tests/merkle_parity.rs` holds it to the SDK's bytes.
+/// Written here apart from the relay's own (`ProvenanceProof::opens`,
+/// `prover/sequencer/src/fee.rs`) on purpose: a test takes the bytes it
+/// expects from this statement, never from the code it tests.
 pub fn provenance_leaf_bytes(agreement_hash: &B256, process_design_hash: &B256) -> Vec<u8> {
     format!(
         "{{\"agreementHash\":\"{agreement_hash:#x}\",\"processDesignHash\":\"{process_design_hash:#x}\"}}"

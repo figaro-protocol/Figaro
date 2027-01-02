@@ -263,10 +263,8 @@ pub fn split_permanent_refusals(
 /// process, a resolve's process and listed orders, an attestation's target
 /// order.
 fn referenced_ids(domain: &B256, op: &KernelOp) -> Vec<B256> {
-    let order = |c: &figaro_kernel::types::Commitment| {
-        figaro_kernel::kernel::derive_commitment_ids(domain, c).0
-    };
-    match Named::by(op) {
+    let named = Named::by(op);
+    match &named {
         Named::Commit(commitment) => {
             if commitment.process_id == B256::ZERO {
                 Vec::new()
@@ -274,16 +272,12 @@ fn referenced_ids(domain: &B256, op: &KernelOp) -> Vec<B256> {
                 vec![commitment.process_id]
             }
         }
-        Named::Resolve(process_id, commitments) => {
-            let mut ids = vec![*process_id];
-            ids.extend(
-                commitments
-                    .iter()
-                    .map(|c| figaro_kernel::kernel::order_hash_in(process_id, c)),
-            );
+        Named::Resolve(process_id, _) => {
+            let mut ids = vec![**process_id];
+            ids.extend(named.orders(domain));
             ids
         }
-        Named::Attest(target) => vec![order(target)],
+        Named::Attest(_) => named.orders(domain),
     }
 }
 

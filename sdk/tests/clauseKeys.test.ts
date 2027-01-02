@@ -41,19 +41,18 @@ describe("clause keys — test/fixtures/clause-keys.json", () => {
 });
 
 // The canonical form's number and key rules, pinned by one key in both
-// languages: `test/fixtures/clause-key-canonical-form.json` holds floats,
-// integers above 2^53 and index-like keys. `JSON.parse` reads every number as
+// languages: `test/fixtures/clause-key-canonical-form.json` holds the key and a
+// spec of floats, integers above 2^53 and index-like keys. `JSON.parse` reads every number as
 // a double and `JSON.stringify` writes it as `Number.prototype.toString` does;
 // an object's array-index keys come first, in numeric order. The Rust leg is
 // `the_canonical_form_vector_hashes_to_the_sdk_key` in
-// prover/script/tests/clause_keys.rs, with the same key.
+// prover/script/tests/clause_keys.rs.
 describe("clause keys — the canonical form's numbers and index-like keys", () => {
     const VECTOR = path.resolve(__dirname, "../../test/fixtures/clause-key-canonical-form.json");
-    const KEY = "0xb63f111646773cc201705869797963e352d7e816b9d4b365315115f330916d1a";
 
     it("gives one key, the Rust tests' key", () => {
-        const spec = JSON.parse(readFileSync(VECTOR, "utf8"));
-        expect(computeClauseKey(spec)).toBe(KEY);
+        const { key, spec } = JSON.parse(readFileSync(VECTOR, "utf8"));
+        expect(computeClauseKey(spec)).toBe(key);
         const { block: _block, ...protocol } = spec;
         const bytes = canonicalize(protocol);
         expect(bytes).toContain('"stages":{"0":[');
