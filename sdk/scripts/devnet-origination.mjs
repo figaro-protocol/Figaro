@@ -20,7 +20,8 @@ import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
 import { ENV_LOCAL_PATH, readEnvLocal } from "../../scripts/env-local.mjs";
-import { rpcUrlFromEnv } from "../../scripts/devnet-rpc.mjs";
+import { requireChain } from "../../scripts/chain-of.mjs";
+import { DEVNET_CHAIN_ID, rpcUrlFromEnv } from "../../scripts/devnet-rpc.mjs";
 import { mined } from "../../scripts/mined.mjs";
 
 if (!existsSync(ENV_LOCAL_PATH)) throw new Error(`${ENV_LOCAL_PATH} is missing: deploy the local chain first (scripts/devup.sh).`);
@@ -43,6 +44,9 @@ export const walletOf = (i) => createWalletClient({ account: privateKeyToAccount
 export const buyerW = walletOf(0);
 export const BUYER = buyerW.account;
 export const chainId = await pub.getChainId();
+// The proofs' wallets are Anvil's, whose keys everyone knows: on any other
+// chain the proof stops before it signs.
+requireChain(chainId, DEVNET_CHAIN_ID, "the proof's chain, the devnet,");
 // CHAIN time, never the machine clock — FigaroCore's DeadlineExpired guard
 // compares against block.timestamp.
 export const deadline = computeDeadline(await readChainTimestamp(pub));

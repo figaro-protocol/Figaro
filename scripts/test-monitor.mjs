@@ -44,9 +44,8 @@ import { foundry } from "viem/chains";
 // The SDK by its build output: the workspace is not linked at the repo root.
 import { KEY_REGISTRY_ABI, buildCommitment, buildDomain, computeDeadline, readChainTimestamp } from "../sdk/dist/index.js";
 import { CLAUSE_KIND } from "../sdk/dist/registries/abis.js";
-import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
-import { rpcUrlFromEnv } from "./devnet-rpc.mjs";
+import { ANVIL_MNEMONIC as MNEMONIC, rpcUrlFromEnv } from "./devnet-rpc.mjs";
 import { failed } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

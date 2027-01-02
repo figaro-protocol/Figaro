@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createPublicClient, createWalletClient, http } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { failed } from '../../scripts/url-host.mjs';
-import { rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
+import { ANVIL_MNEMONIC, rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
 // Protocol canonicals come from the SDK (@figaro-protocol/sdk, file:../sdk): the
 // registry + ERC-20 ABIs, the canonical-JSON convention, and the process design
 // identity (processDesignHash). Nothing is re-implemented here.
@@ -37,7 +37,6 @@ import {
 import { readSeedSettings } from '../../scripts/env-local.mjs';
 import { pinJSON } from '../../scripts/publish-content.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
-import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 
 // The specs in clauses/, each with its key — the set every authored clause
 // NAME below resolves against at seed time (`resolveAuthoredClauseKeys`);

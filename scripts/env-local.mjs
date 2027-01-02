@@ -16,6 +16,8 @@ export function readEnvLocal(envPath = ENV_LOCAL_PATH) {
 
 /** The settings a seeding script reads: each from the environment, then from
  *  `.env.local`, then, for the local storage node's address, the default.
+ *  @param {Record<string, string | undefined>} [environment]
+ *  @param {string} [envPath]
  *  @returns {Record<string, string | undefined>} */
 export function readSeedSettings(environment = process.env, envPath = ENV_LOCAL_PATH) {
     return {

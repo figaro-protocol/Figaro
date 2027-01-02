@@ -2,7 +2,9 @@
  * Standard Anvil test accounts (derived from the default Anvil mnemonic).
  *
  * The one copy for the website's tests, the SDK's tests and the scripts: it
- * imports nothing, so a runner, a browser test or Node itself loads it.
+ * imports nothing, so a runner, a browser test or Node itself loads it. The
+ * mnemonic is scripts/devnet-rpc.mjs's `ANVIL_MNEMONIC`, which scripts that also
+ * run against a public network read.
  *
  *   [0] 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
  *   [1] 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
@@ -10,9 +12,6 @@
  *   [3] 0x90F79bf6EB2c4f870365E785982E1f101E93b906
  *   [4] 0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
  */
-
-/** Anvil's default mnemonic. */
-export const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk';
 
 export const ANVIL_ACCOUNTS = [
     '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',

@@ -15,18 +15,34 @@ import { readSeedSettings } from "../../../scripts/env-local.mjs";
 
 const SCRIPTS = path.resolve(__dirname, "../../scripts");
 
+/** Runs one script as an operator does, against an endpoint nothing answers. */
+const runScript = (script: string, args: string[] = []) => spawnSync(process.execPath, [path.join(SCRIPTS, script), ...args], {
+    encoding: "utf8",
+    env: {
+        ...process.env,
+        RPC_URL: "http://127.0.0.1:1",
+        NEXT_PUBLIC_KEY_REGISTRY: SCRIPT_TEST_ADDRESS,
+        NEXT_PUBLIC_MEMBERS_REGISTRY: SCRIPT_TEST_ADDRESS,
+        NEXT_PUBLIC_TOKEN_ADDRESS: SCRIPT_TEST_ADDRESS,
+    },
+});
+
 describe("the seeding scripts' settings", () => {
+    // Node warns when a script loads a TypeScript file of a folder that states
+    // no module type, as test/ does. A run on a public network shows its
+    // operator only what the run itself says.
+    it.each([
+        ["populate-clauses.mjs"], ["populate-members.mjs"], ["populate-test-data.mjs"],
+        ["dao-operator-delegation.mjs", "install"],
+    ])("%s prints no warning of Node's", (script, ...args) => {
+        const run = runScript(script, args);
+        expect(run.stderr).not.toBe("");
+        expect(run.stderr).not.toMatch(/warning/i);
+        expect(run.status).not.toBe(0);
+    }, 60_000);
+
     it("takes the test-data seed's registry and token addresses from the environment", () => {
-        const run = spawnSync(process.execPath, [path.join(SCRIPTS, "populate-test-data.mjs")], {
-            encoding: "utf8",
-            env: {
-                ...process.env,
-                RPC_URL: "http://127.0.0.1:1",
-                NEXT_PUBLIC_KEY_REGISTRY: SCRIPT_TEST_ADDRESS,
-                NEXT_PUBLIC_MEMBERS_REGISTRY: SCRIPT_TEST_ADDRESS,
-                NEXT_PUBLIC_TOKEN_ADDRESS: SCRIPT_TEST_ADDRESS,
-            },
-        });
+        const run = runScript("populate-test-data.mjs");
         expect(run.stderr).toContain("Cannot reach the chain at http://127.0.0.1:1");
         expect(run.status).not.toBe(0);
     }, 60_000);

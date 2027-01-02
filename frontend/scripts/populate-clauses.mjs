@@ -163,8 +163,7 @@ import { isProgram } from '../../scripts/run-as-program.mjs';
 import { chainOf } from '../../scripts/chain-of.mjs';
 import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
 import { failed, withUrlHosts } from '../../scripts/url-host.mjs';
-import { DEVNET_CHAIN_ID, rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
-import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
+import { ANVIL_MNEMONIC, DEVNET_CHAIN_ID, rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Canonical Layer-A specs / the list of keys (clause kind) seed data — the single origin,
@@ -285,7 +284,7 @@ export function ledgerWalletClient({ hdPath, rpcUrl, log = console.log }) {
     const address = castOnLedger('Ledger address read', ['wallet', 'address', '--ledger', '--hd-path', hdPath], log).trim();
     return {
         account: { address },
-        async writeContract({ address: to, abi, functionName, args = [], value }) {
+        async writeContract({ address: to, abi, functionName, args = [], value = 0n }) {
             const fn = abi.find((item) => item.type === 'function' && item.name === functionName);
             if (!fn) throw new Error(`ledgerWalletClient: ${functionName} is not in the given ABI`);
             const sig = `${functionName}(${fn.inputs.map((input) => input.type).join(',')})`;
