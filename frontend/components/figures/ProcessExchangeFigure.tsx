@@ -1,6 +1,6 @@
-import { calculateBonds, calculateResolution } from "@figaro-protocol/sdk";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { ArrowMarker, MidArrowBranch } from "@/components/figures/ArrowMarker";
+import { bondLegs } from "@/components/figures/bondChain";
 import { paymentWavePath } from "@/components/figures/BuyerSellerExchangeFigure";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
@@ -18,8 +18,8 @@ export interface ProcessExchangeFigureProps extends BaseFigureProps {
  * to one seller. The buyer has one vertex for each order, joined by one line,
  * since it is a party to every order and closes them all at once.
  *
- * Every number is the SDK's arithmetic (`calculateBonds`,
- * `calculateResolution`, `sdk/src/bonds.ts`), never this file's. A seller
+ * Every number is the SDK's arithmetic (`bondLegs`, over
+ * `sdk/src/bonds.ts`), never this file's. A seller
  * locks twice the running total at its order, so a later seller locks more
  * (`_pullExact`, `src/core/kernel/FigaroCore.sol:154-155`); at the closing
  * each seller receives its bond and its payment, and the buyer its bonds less
@@ -31,13 +31,7 @@ export function ProcessExchangeFigure({
     className,
     svgProps,
 }: ProcessExchangeFigureProps) {
-    const orders: { runningTotal: bigint; sellerBond: bigint; sellerPayout: bigint; netTransfer: bigint; buyerBond: bigint; buyerPayout: bigint }[] = [];
-    for (const payment of payments) {
-        const runningTotal = (orders.at(-1)?.runningTotal ?? 0n) + payment;
-        const { buyerBond, sellerBond } = calculateBonds(runningTotal, payment);
-        const { buyerPayout, sellerPayout, netTransfer } = calculateResolution(payment, sellerBond, buyerBond);
-        orders.push({ runningTotal, sellerBond, sellerPayout, netTransfer, buyerBond, buyerPayout });
-    }
+    const orders = bondLegs(payments);
     const buyerLocks = orders.reduce((sum, o) => sum + o.buyerBond, 0n);
     const buyerBack = orders.reduce((sum, o) => sum + o.buyerPayout, 0n);
 
