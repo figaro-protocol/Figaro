@@ -6,13 +6,13 @@
  *     vi.mock("@/lib/core/contracts", async (importOriginal) =>
  *         (await import("../support/contractsMock")).contractsMock(await importOriginal(), {
  *             contracts: { core: CORE, batchVerifier: VERIFIER },
- *             batchVerifier: () => VERIFIER,
  *         }));
  *
  * `contracts` replaces `CONTRACTS` whole; `core` keeps the module's
- * `CONTRACTS` and names another Core. The real `getBatchVerifier` and
- * `getAttestationCoordinator` read the module's own record, never the
- * `CONTRACTS` given here, so a test that needs them to answer names them.
+ * `CONTRACTS` and names another Core. `getBatchVerifier` answers with the
+ * verifier `contracts` names, unless the test gives its own. The real
+ * `getAttestationCoordinator` reads the module's own record, never the
+ * `CONTRACTS` given here, so a test that needs it to answer names it.
  */
 type Address = string;
 
@@ -28,6 +28,7 @@ export function contractsMock<M extends { CONTRACTS: object }>(actual: M, option
         ...actual,
         ...(options.contracts ? { CONTRACTS: options.contracts } : {}),
         ...(options.core !== undefined && !options.contracts ? { CONTRACTS: { ...actual.CONTRACTS, core: options.core } } : {}),
+        ...(options.contracts ? { getBatchVerifier: () => options.contracts?.batchVerifier || null } : {}),
         ...(options.batchVerifier ? { getBatchVerifier: options.batchVerifier } : {}),
         ...(options.coordinator ? { getAttestationCoordinator: options.coordinator } : {}),
     };
