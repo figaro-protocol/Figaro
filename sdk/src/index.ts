@@ -407,7 +407,7 @@ export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck }
 // The protobuf encoders and the varint reader the content address is computed with
 export { lengthDelimited, readVarint, varint } from "./contentAddress.js";
 // The one size-capped read of a response body, and the walk over the IPFS gateways
-export { readCappedBytes, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
+export { readCappedBytes, IPFS_GATEWAY_TIMEOUT_MS, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
 export { documentFailureText, fetchIpfsBytes, readDocumentAt, walkDocumentAddresses } from "./cappedRead.js";
 export type { DocumentAnswer, DocumentReadOptions } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads

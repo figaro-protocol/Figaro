@@ -6,7 +6,7 @@
  * absent document (`null`) and a failed read (a thrown `Error` naming every
  * gateway that failed) are the SDK's (`sdk/src/cappedRead.ts`), which the site
  * reads through too. This module adds what is the host's: the gateways its
- * environment names and a limit on how long each may take. Callers decide
+ * environment names, each held to the SDK's time limit. Callers decide
  * what absence MEANS — a withheld payload, an erased pin, and a
  * never-published one all read the same way, and that is the correct answer,
  * not an error.
@@ -15,9 +15,7 @@
  * by whoever hands the bytes to a model.
  */
 
-import { cidOfUri, documentFailureText, fetchIpfsBytes as fetchIpfsBytesThrough, readDocumentAt } from "@figaro-protocol/sdk";
-
-const DEFAULT_TIMEOUT_MS = 30_000;
+import { IPFS_GATEWAY_TIMEOUT_MS, cidOfUri, documentFailureText, fetchIpfsBytes as fetchIpfsBytesThrough, readDocumentAt } from "@figaro-protocol/sdk";
 
 /** The global `fetch`, looked up at each read. */
 const hostFetch = (url, init) => fetch(url, init);
@@ -39,7 +37,7 @@ export function ipfsGateways(env = process.env) {
  * one of them failed instead and none served it. The two are different facts,
  * and a caller that cannot tell them apart reports absence for an outage.
  */
-export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes } = {}) {
+export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs = IPFS_GATEWAY_TIMEOUT_MS, maxBytes } = {}) {
     if (gateways.length === 0) throw new Error("no IPFS gateway configured (set IPFS_GATEWAY_URL)");
     return fetchIpfsBytesThrough(cid, { gateways, fetch: hostFetch, timeoutMs, maxBytes });
 }
@@ -54,7 +52,7 @@ export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs
  */
 export async function fetchUriBytes(uri, options = {}) {
     if (uri.startsWith("https://")) {
-        const { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes } = options;
+        const { timeoutMs = IPFS_GATEWAY_TIMEOUT_MS, maxBytes } = options;
         const answer = await readDocumentAt(uri, { fetch: hostFetch, timeoutMs, maxBytes });
         if (answer.kind === "served") return answer.bytes;
         if (answer.kind === "unresolved") return null;

@@ -27,6 +27,15 @@
 export const MAX_IPFS_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /**
+ * How long one gateway may take over one document, in milliseconds: the limit
+ * the site and the agent runtime both pass as `timeoutMs`. The walk asks the
+ * next gateway only once this one has answered or failed, so a gateway that
+ * takes the connection and stays silent would otherwise keep every other
+ * gateway from being asked.
+ */
+export const IPFS_GATEWAY_TIMEOUT_MS = 30_000;
+
+/**
  * Read `res`'s body as bytes, at most `maxBytes` of them. Returns `null` when
  * the body is over the cap (declared or streamed) — each caller names its own
  * refusal. A response with no readable stream (an injected test double, a

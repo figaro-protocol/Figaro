@@ -17,7 +17,7 @@ import {
     type AddressPinner,
     type ContentPublisher,
 } from "@figaro-protocol/sdk";
-import { MAX_IPFS_DOCUMENT_BYTES, walkDocumentAddresses, type DocumentReadOptions } from "@figaro-protocol/sdk";
+import { IPFS_GATEWAY_TIMEOUT_MS, MAX_IPFS_DOCUMENT_BYTES, walkDocumentAddresses, type DocumentReadOptions } from "@figaro-protocol/sdk";
 import { sleep } from "@figaro-protocol/sdk";
 
 // Build-baked DEFAULT for reads only — a user's runtime gateway override wins
@@ -287,10 +287,11 @@ export interface CappedFetchOptions {
     fetch?: DocumentReadOptions["fetch"];
 }
 
-/** The same options as the SDK's reads take them. The site sets no time limit
- *  of its own: a gateway answers 504 after its own deadline. */
+/** The same options as the SDK's reads take them, each gateway held to the
+ *  SDK's time limit: one that takes the connection and stays silent has failed
+ *  the read, and the next gateway is asked. */
 export function documentReadOptions({ cap, fetch: given }: CappedFetchOptions): DocumentReadOptions {
-    return { maxBytes: cap, fetch: given ?? ((url, init) => fetch(url, init)) };
+    return { maxBytes: cap, timeoutMs: IPFS_GATEWAY_TIMEOUT_MS, fetch: given ?? ((url, init) => fetch(url, init)) };
 }
 
 /**
@@ -315,9 +316,9 @@ export async function fetchCappedContent(
  *
  * The cap and the walk are the SDK's (`walkDocumentAddresses`): `url`, then
  * the same path on each other gateway of the chain, until one serves it. A
- * failed read is a non-OK status or a thrown network error — a gateway that
- * has not found the content yet answers 504 after its own deadline (ipfs.io:
- * ~30 s), so the fallback engages within that. A document over the cap
+ * failed read is a non-OK status or a thrown network error, and a gateway that
+ * has not answered within `IPFS_GATEWAY_TIMEOUT_MS` is one, so the fallback
+ * is asked within that. A document over the cap
  * (`documentTooLargeError`) is NOT a gateway failure and is thrown at once:
  * the content is what it is on every gateway. When every gateway fails, the
  * LAST outcome is returned (`{ ok: false }`, `bytes` null) or rethrown.

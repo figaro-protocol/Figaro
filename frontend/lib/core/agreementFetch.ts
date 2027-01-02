@@ -23,13 +23,13 @@
  * that names no holder is read as no one's.
  *
  * `fetchAgreement` answers with a `NetworkRead`: `present` with the verified
- * body, `absent` when there is nothing to read (no hash, no URI) or the bytes
- * do not hash to `checkoutHash`, and `failed` when the read itself failed (a
- * gateway failure, a parse failure) — never null standing in for any of them.
+ * body, `absent` when there is nothing to read (no hash, no URI) or what was
+ * served is not the agreement (over the size cap, or it does not hash to
+ * `checkoutHash`), and `failed` when no gateway served it.
  */
 import type { Hex } from "viem";
 import { anchorAgreement, type Agreement, type Anchored } from "@figaro-protocol/sdk";
-import { DEFAULT_IPFS_SERVICE, extractIpfsCid, fetchCappedContent, type IpfsService } from "@/lib/shared/ipfsService";
+import { DEFAULT_IPFS_SERVICE, extractIpfsCid, fetchCappedContent, gatewayAnswer, type IpfsService } from "@/lib/shared/ipfsService";
 import { safeJsonFromResponse } from "@/lib/shared/safeJson";
 import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
 import { ABSENT, FAILED, present, shareInFlight, type NetworkRead } from "@/lib/shared/networkRead";
@@ -103,10 +103,10 @@ export async function fetchAgreement(
     const cacheKey = `${checkoutHash}:${fetchUrl}:${owner ? holderPrefix(URI_STORE, owner) : ""}`;
     return shareInFlight(inflight, cacheKey, async (): Promise<NetworkRead<Anchored<Agreement>>> => {
         try {
-            // Size-capped: an attacker-pinned multi-GB body aborts mid-stream
-            // (throws → the catch below → failed) before the hash check buffers it.
-            const res = await fetchCappedContent(fetchUrl);
-            const agreement = anchorAgreement(await safeJsonFromResponse<unknown>(res), checkoutHash);
+            // No gateway serving it is a failed read, whatever status the last
+            // one gave. A body over the size cap is no agreement on any gateway.
+            const res = await gatewayAnswer(fetchUrl, () => fetchCappedContent(fetchUrl));
+            const agreement = res && anchorAgreement(await safeJsonFromResponse<unknown>(res), checkoutHash);
             if (agreement === null) return ABSENT;
             // Remember the URI we just proved good (witnessed-pointer only).
             if (resolvedUri) saveAgreementUri(options.holder, checkoutHash, resolvedUri);

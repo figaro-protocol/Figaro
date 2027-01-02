@@ -41,6 +41,7 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { limitsReachedAtOnce, silentFetch } from "../support/silentGateway";
 import { storageEntries, storageRefusesWrites } from "../support/browserState";
 import golden from "../../../test/fixtures/witness-content-golden.json";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
@@ -223,6 +224,9 @@ describe("fetchWitnessContent", () => {
         const answering = (status: number) => vi.fn().mockResolvedValue({ ok: false, status, statusText: "", headers: { get: () => null } });
         await expect(fetchWitnessContent(GOLDEN_REF, { fetch: answering(500) })).rejects.toThrow("answered 500");
         await expect(fetchWitnessContent(GOLDEN_REF, { fetch: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")) })).rejects.toThrow("gave no answer");
+        limitsReachedAtOnce();
+        await expect(fetchWitnessContent(GOLDEN_REF, { fetch: silentFetch })).rejects.toThrow("gave no answer (TimeoutError");
+        vi.restoreAllMocks();
     });
 
     it("rejects a malformed fingerprint without fetching", async () => {

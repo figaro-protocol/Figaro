@@ -3,11 +3,11 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
-import { MAX_IPFS_DOCUMENT_BYTES } from "@figaro-protocol/sdk";
-import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
+import { IPFS_GATEWAY_TIMEOUT_MS, MAX_IPFS_DOCUMENT_BYTES, checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@figaro-protocol/sdk";
 import { clearUserEndpoints, setUserEndpoints } from "../support/browserState";
 import { treeSourceFiles } from "./__fixtures__/sourceTree";
+import { limitsReachedAtOnce, silentFetch } from "../support/silentGateway";
 import { cidOf, IMAGE_CID, RAW_BLOCK_CID as CID } from "../support/contentAddress";
 
 /** The devnet's gateway, which a build with no setting reads through. */
@@ -67,6 +67,7 @@ describe("ipfsService", () => {
     });
     afterEach(() => {
         vi.unstubAllEnvs();
+        vi.restoreAllMocks();
         clearUserEndpoints();
     });
 
@@ -729,6 +730,17 @@ describe("ipfsService", () => {
                 },
             });
             expect(res.ok).toBe(true);
+        });
+
+        it("a gateway that takes the connection and stays silent is given up at the limit, and the fallback is asked", async () => {
+            vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
+            const limits = limitsReachedAtOnce();
+            const url = `${GATEWAY}/ipfs/QmFresh111111111111111111111111111111111111111`;
+            const res = await fetchCappedContent(url, { fetch: (u, init) => (u.startsWith(GATEWAY) ? silentFetch(u, init) : Promise.resolve(okResponse("{}"))) });
+            expect(await res.text()).toBe("{}");
+            expect(limits).toEqual([IPFS_GATEWAY_TIMEOUT_MS, IPFS_GATEWAY_TIMEOUT_MS]);
+            // With no gateway left to ask, the read failed: it is never an empty answer.
+            await expect(fetchCappedContent(url, { fetch: silentFetch })).rejects.toThrow("no answer in time");
         });
 
         it("returns the LAST outcome when every gateway fails — callers' !ok branch is unchanged", async () => {
