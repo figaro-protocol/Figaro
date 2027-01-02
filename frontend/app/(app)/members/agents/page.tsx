@@ -16,11 +16,7 @@ export default function OnboardingAgentsPage() {
         <OnboardingShell
             stepId="agents"
             title="Agent endpoints"
-            description={
-                <p>
-                    {DESCRIPTION}
-                </p>
-            }
+            description={DESCRIPTION}
         >
             <OnboardingAgentsForm />
         </OnboardingShell>
