@@ -19,6 +19,7 @@
 import { hexToBytes, toHex, type Hex } from "viem";
 import { unwrapWithSharedSecret, wrapWithSharedSecret } from "@figaro-protocol/sdk/handoff";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { safeJsonParse } from "@/lib/shared/safeJson";
 import { hexEqual } from "@/lib/shared/evm";
 import { EXPORTED_BY_ANOTHER_HOLDER, isSameHolder } from "@/lib/shared/holderStorage";
 
@@ -80,27 +81,21 @@ export async function sealHoldings(plaintext: string, key: Hex, holder: WitnessH
     }, null, 2);
 }
 
-/** True when `text` names the encrypted format. */
-export function isHoldingsFile(text: string): boolean {
-    try {
-        const parsed: unknown = JSON.parse(text);
-        return !!parsed && typeof parsed === "object" && (parsed as { format?: unknown }).format === HOLDINGS_FILE_FORMAT;
-    } catch {
-        return false;
-    }
+/** The file `text` holds when it names the encrypted format, else null. */
+function parseHoldingsFile(text: string): { chainId?: unknown; address?: unknown; ciphertext?: unknown } | null {
+    const file = safeJsonParse<{ format?: unknown; chainId?: unknown; address?: unknown; ciphertext?: unknown }>(text);
+    return file?.format === HOLDINGS_FILE_FORMAT ? file : null;
 }
+
+/** True when `text` names the encrypted format. */
+export const isHoldingsFile = (text: string): boolean => parseHoldingsFile(text) !== null;
 
 /** The plaintext export inside an encrypted file, or the reason it is not
  *  opened: a file of another format, of another wallet or chain, or one the
  *  key does not open. */
 export async function openHoldings(text: string, key: Hex, holder: WitnessHolder): Promise<{ plaintext: string } | { refusal: string }> {
-    let file: { format?: unknown; chainId?: unknown; address?: unknown; ciphertext?: unknown };
-    try {
-        file = JSON.parse(text) as typeof file;
-    } catch {
-        return { refusal: "This file is not an encrypted export of private entries." };
-    }
-    if (!file || file.format !== HOLDINGS_FILE_FORMAT || typeof file.ciphertext !== "string") {
+    const file = parseHoldingsFile(text);
+    if (typeof file?.ciphertext !== "string") {
         return { refusal: "This file is not an encrypted export of private entries." };
     }
     if (!isSameHolder(file, holder)) {
