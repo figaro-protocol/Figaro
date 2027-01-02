@@ -49,8 +49,7 @@ import type { Order } from "@/lib/core/store";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import {
     collectDescendants,
-    createSyntheticRootOrder,
-    createSyntheticSubOrder,
+    createSyntheticOrder,
     isRootOrder,
     mergeSyntheticParent,
     startSyntheticSession,
@@ -109,7 +108,7 @@ interface InitialState {
 
 function buildBlankInitial(): InitialState {
     const fresh = startSyntheticSession();
-    const root = createSyntheticRootOrder(fresh);
+    const root = createSyntheticOrder(fresh);
     return {
         session: fresh,
         orders: [root.order],
@@ -488,7 +487,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
             }
             const parent = orders.find((o) => o.orderHash === parentOrderId);
             if (!parent) return;
-            const sub = createSyntheticSubOrder(session, parent);
+            const sub = createSyntheticOrder(session, parent);
             setOrders((prev) => [...prev, sub.order]);
         },
         [atOrderCapacity, maxOrders, orders, session],
