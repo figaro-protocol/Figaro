@@ -8,12 +8,14 @@ import { ogCard } from "@/lib/shared/pageMetadata";
 // Security headers + CSP live at the hosting/CDN layer (a static export runs
 // no middleware).
 
+const DESCRIPTION = "Design a trade workflow from protocol components. The protocol handles enforcement.";
+
 export const metadata: Metadata = {
     title: "Build on Figaro — Trade Infrastructure",
-    description: "Design a trade workflow from protocol components. The protocol handles enforcement. Three levels of composition — no new contract risk required at Level 1.",
+    description: `${DESCRIPTION} Three levels of composition — no new contract risk required at Level 1.`,
     // The card keeps its own shorter title and description; `ogCard` adds the
     // site name and the card image a hand-written block would drop.
-    ...ogCard("Build on Figaro", "Design a trade workflow from protocol components. The protocol handles enforcement."),
+    ...ogCard("Build on Figaro", DESCRIPTION),
 };
 
 /**

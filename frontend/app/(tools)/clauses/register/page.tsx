@@ -3,9 +3,9 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { RegisterClauseForm } from "./_components/RegisterClauseForm";
 import { RegisteredClausesReclaim } from "@/components/registries/RegisteredClausesReclaim";
-import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
-import { ToolSection } from "@/app/(tools)/_components/ToolSection";
+import { MarketingHero } from "@/components/marketing/MarketingHero";
+import { MarketingSection } from "@/components/marketing/MarketingSection";
 
 export const metadata: Metadata = withOg({
     title: "Register a clause — Figaro",
@@ -36,20 +36,15 @@ export const metadata: Metadata = withOg({
 export default function ClauseAuthoring() {
     return (
         <div className="min-h-screen bg-canvas">
-            <section className="container mx-auto px-6 pt-24 pb-12 max-w-3xl">
-                <Breadcrumb
-                    items={[
-                        { label: "Clauses", href: "/clauses" },
-                        { label: "Register a clause" },
-                    ]}
-                />
-                <h1 className="text-heading-h1 text-ink-heading mb-6">
-                    Register a clause.
-                </h1>
-                <p className="text-body-lead text-ink-body max-w-2xl mb-4">
-                    Paste a clause spec below; it is validated against the same off-chain check that gates signing, pinned to IPFS, and anchored on the list of keys under the clause kind. Registration is permissionless, first-write-wins, and immutable per spec: the clause key is the hash of the spec&apos;s canonical bytes without its presentation <code>block</code>.
-                </p>
-                <p className="text-base text-ink-body leading-relaxed max-w-2xl">
+            <MarketingHero
+                breadcrumb={[
+                    { label: "Clauses", href: "/clauses" },
+                    { label: "Register a clause" },
+                ]}
+                title="Register a clause."
+                lead={<>Paste a clause spec below; it is validated against the same off-chain check that gates signing, pinned to IPFS, and anchored on the list of keys under the clause kind. Registration is permissionless, first-write-wins, and immutable per spec: the clause key is the hash of the spec&apos;s canonical bytes without its presentation <code>block</code>.</>}
+            >
+                <p className="mt-4 text-base text-ink-body leading-relaxed max-w-2xl">
                     New to clauses? The{" "}
                     <Link href="/clauses" className="underline">clauses page</Link>{" "}
                     carries the plain-language introduction and the live registry inventory; the manual explains{" "}
@@ -60,9 +55,9 @@ export default function ClauseAuthoring() {
                     <PublishTargetNotice className="mb-4" />
                     <RegisterClauseForm />
                 </div>
-            </section>
+            </MarketingHero>
 
-            <ToolSection title="Write the spec." bottom="pb-16">
+            <MarketingSection title="Write the spec.">
                 <p className="text-sm text-ink-body leading-relaxed mb-5">
                     A clause is a free-form <strong>content shape</strong>: <code>fields</code> declares any named attributes &mdash; string, enum, array, object &mdash; and <em>that</em> is what gets validated off-chain and merkle-bound on-chain when attested. Five required keys &mdash; <code>clauseId</code>, <code>version</code>, <code>title</code>, a one-line <code>description</code>, and <code>fields</code> &mdash; already make a whole, valid clause:
                 </p>
@@ -85,9 +80,9 @@ export default function ClauseAuthoring() {
                 <p className="text-sm text-ink-body leading-relaxed mt-5">
                     Written a spec? The form above validates it against this same off-chain check and anchors it on the list of keys under the clause kind: permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in the chain&apos;s native token &mdash; staked intent, reclaimed in full in two calls, a request and then the payment after a cooldown fixed at deployment &mdash; not a charge. The amount is set per deployment; read the live value with the list of keys (clause kind)&apos;s <code>registrationDeposit()</code> before you submit &mdash; do not assume a number.
                 </p>
-            </ToolSection>
+            </MarketingSection>
 
-            <ToolSection title="The checklist." bottom="pb-16">
+            <MarketingSection title="The checklist.">
                 <p className="text-sm text-ink-body leading-relaxed mb-6">
                     No permission, no pull request, no repository access. Four steps take a spec from your editor to an anchored, attestable clause &mdash; the form above runs all four from the browser if you would rather not touch code.
                 </p>
@@ -100,16 +95,16 @@ export default function ClauseAuthoring() {
                 <p className="mt-6 text-sm text-ink-muted leading-relaxed">
                     The one lockstep that matters: the registered clause key must match the pinned spec without its <code>block</code>, and the document must stay pinned. If they drift, the clause won&apos;t surface.
                 </p>
-            </ToolSection>
+            </MarketingSection>
 
-            <ToolSection title="Your registered clauses" bottom="pb-16">
+            <MarketingSection title="Your registered clauses" bottomPad="wide">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Clauses registered by the connected wallet, or by the address a link names with{" "}
                     <code>?wallet=0x…</code>, reconstructed from{" "}
                     <code>Registered</code> events. Only the wallet that registered a clause reclaims its stake. Reclaiming a stake takes two calls: the request de-surfaces the clause for new compositions at once, and the stake is paid after a cooldown fixed at deployment — the binding stays anchored and committed trades keep resolving it.
                 </p>
                 <RegisteredClausesReclaim />
-            </ToolSection>
+            </MarketingSection>
         </div>
     );
 }
