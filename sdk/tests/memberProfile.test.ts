@@ -571,7 +571,7 @@ describe("member profile — the edges of each check", () => {
     });
 
     it("names what is wrong with a co-seller binding's addresses and its item ids", () => {
-        expect(() => parseMemberProfileDocument(coSeller({ addresses: "none" }))).toThrow(/coSellerBindings\[0\]\.addresses must be an array of addresses/);
+        expect(() => parseMemberProfileDocument(coSeller({ addresses: "none" }))).toThrow(/coSellerBindings\[0\]\.addresses must be an array\./);
         expect(() => parseMemberProfileDocument(coSeller({ itemIds: { [SWIFT.toLowerCase()]: undefined } }))).toThrow(/itemIds\.0x14dc.* must be a string/);
     });
 

@@ -32,6 +32,7 @@ import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useMemberProfileEditor } from "@/lib/registries/useMemberProfileEditor";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
 import { toError } from "@/lib/shared/errors";
+import { applyUntilCleanup, readNetworkDocument } from "@/lib/shared/networkRead";
 import type {
     MemberCatalogMetadata,
     UnitSystem,
@@ -80,36 +81,20 @@ export function MemberEditCatalog() {
     // `catalogURI`, once the shared scaffold has the profile.
     useEffect(() => {
         if (!existingProfile) return;
-        let canceled = false;
-        (async () => {
-            try {
-                if (!existingProfile.catalogURI) {
-                    // Edge: a profile without a catalog. Treat as
-                    // an empty starting point for editing.
-                    setExistingCatalog({
-                        subjectAddress,
-                        items: [],
-                        version: DEFAULT_CATALOG_VERSION,
-                    });
-                    return;
-                }
-
-                // The ONE cached catalog read path (lib/registries/catalogFetcher).
-                const catalog = await fetchMemberCatalog(existingProfile.catalogURI);
-                if (canceled) return;
-                // A catalog read that threw is a failed read: the gate says the
-                // network could not be read. One that came back with nothing
-                // usable is absent: nothing. Neither renders the form (a
-                // blind save would clobber its items).
-                if (catalog) setExistingCatalog(catalog);
-                else markReadAbsent();
-            } catch {
-                if (!canceled) markReadFailed();
-            }
-        })();
-        return () => {
-            canceled = true;
-        };
+        const catalogURI = existingProfile.catalogURI;
+        // A profile without a catalog is an empty starting point for editing.
+        // A catalog read that threw is a failed read: the gate says the
+        // network could not be read. One that came back with nothing usable
+        // is absent: nothing. Neither renders the form (a blind save would
+        // clobber its items).
+        return applyUntilCleanup(readNetworkDocument<MemberCatalogMetadata>("MemberEditCatalog", async () => (catalogURI
+            // The ONE cached catalog read path (lib/registries/catalogFetcher).
+            ? fetchMemberCatalog(catalogURI)
+            : { subjectAddress, items: [], version: DEFAULT_CATALOG_VERSION })), (read) => {
+            if (read.status === "present") setExistingCatalog(read.value);
+            else if (read.status === "absent") markReadAbsent();
+            else markReadFailed();
+        });
     }, [existingProfile, subjectAddress, markReadAbsent, markReadFailed]);
 
     async function handleSave(items: CatalogItemMetadata[], unitSystem: UnitSystem): Promise<void> {

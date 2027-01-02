@@ -24,29 +24,11 @@
 
 import type { Order } from "@/lib/core/store";
 import { documentHeader, type ExtractedDocument } from "./types";
+import type { MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { hexEqual } from "@/lib/shared/evm";
 
 /** Which party of an order a registry entry is about. */
 export type OrderParty = "seller" | "buyer";
-
-/** One member's registration row as the audit extract reads it: the
- *  profile URI it holds, and whether the caller's withdrawal-aware fold
- *  found the member withdrawn. Not the SDK's `MemberRegisteredEvent`, which is
- *  one decoded `MemberRegistered` or `MemberProfileUpdated` log. */
-export interface MemberRegistrationRow {
-    member: string;
-    metadataURI: string;
-    blockNumber?: number;
-    transactionHash?: string;
-    /** True when the caller's withdrawal-aware fold (`foldMemberRegistrations`
-     *  in `lib/registries/membersRegistryIndexer.ts`) has
-     *  determined this member is no longer current — a `MemberRegistered`
-     *  followed by a `MemberWithdrawalRequested` at or after it. This
-     *  extractor trusts the caller's fold rather than re-deriving it from
-     *  raw events, so every row for a given member must carry the same
-     *  value. */
-    withdrawn?: boolean;
-}
 
 export interface MembersRegistryDocument extends ExtractedDocument {
     /** Which party of the order this entry is about. */
@@ -72,19 +54,18 @@ export interface MembersRegistryDocument extends ExtractedDocument {
 }
 
 /**
- * @param order        The committed order whose party's registration we
- *                     want to surface.
- * @param events       `MemberRegistered` events. Rows of other wallets are
- *                     ignored. Pass an empty array if the party has no
- *                     registration. If multiple rows are passed (e.g. the
- *                     member re-registered after withdrawing the stake),
- *                     the most recent block wins.
- * @param party        Which party to read: the order's seller (the
- *                     default) or its buyer.
+ * @param order   The committed order whose party's registration we want to
+ *                surface.
+ * @param members The registry's one fold, one row per address that ever
+ *                registered (`foldMemberRegistrations`): its latest
+ *                registration, its live profile, and whether it asked to
+ *                withdraw since. Empty where nothing was read.
+ * @param party   Which party to read: the order's seller (the default) or its
+ *                buyer.
  */
 export function extractMembersRegistry(
     order: Order,
-    events: readonly MemberRegistrationRow[],
+    members: readonly MemberRegistration[],
     party: OrderParty = "seller",
 ): MembersRegistryDocument {
     const member = party === "seller" ? order.seller : order.buyer;
@@ -94,8 +75,8 @@ export function extractMembersRegistry(
         member,
     };
 
-    const memberEvents = events.filter((e) => hexEqual(e.member, member));
-    if (memberEvents.length === 0) {
+    const latest = members.find((m) => hexEqual(m.address, member));
+    if (!latest) {
         return {
             ...base,
             registered: false,
@@ -110,17 +91,17 @@ export function extractMembersRegistry(
         };
     }
 
-    // Most recent registration wins (handles withdraw + re-register).
-    const sorted = [...memberEvents].sort((a, b) => (b.blockNumber ?? 0) - (a.blockNumber ?? 0));
-    const latest = sorted[0];
+    const registration = {
+        metadataURI: latest.metadataURI,
+        registeredAtBlock: Number(latest.blockNumber),
+        registrationTransactionHash: latest.transactionHash ?? undefined,
+    };
 
-    if (latest.withdrawn) {
+    if (latest.stakeWithdrawn) {
         return {
             ...base,
             registered: false,
-            metadataURI: latest.metadataURI,
-            registeredAtBlock: latest.blockNumber,
-            registrationTransactionHash: latest.transactionHash,
+            ...registration,
             notice:
                 `The ${party} registered in MembersRegistry but has since WITHDRAWN ` +
                 "(MemberWithdrawalRequested at or after the registration) and is no longer current. " +
@@ -132,9 +113,7 @@ export function extractMembersRegistry(
     return {
         ...base,
         registered: true,
-        metadataURI: latest.metadataURI,
-        registeredAtBlock: latest.blockNumber,
-        registrationTransactionHash: latest.transactionHash,
+        ...registration,
         notice: "",
         auditSignificant: false,
     };

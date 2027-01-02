@@ -47,8 +47,11 @@ import {
     groupByArticle,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
+import { documentSummary } from "@/lib/shared/documentSummary";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
-import { buyerAuthoredFields, clauseCatalogueMeasureFields } from "@/lib/checkout/checkoutDerivations";
+import { NO_FIELDS, buyerAuthoredFields, clauseCatalogueMeasureFields } from "@/lib/checkout/checkoutDerivations";
 
 /** Who fills a content field: the designer, the seller's catalog, the
  *  seller's profile, the checkout walk, or the buyer. */
@@ -113,20 +116,16 @@ export interface DesignTerms {
     incomplete: boolean;
 }
 
-const NO_FIELDS: ReadonlySet<string> = new Set();
-
-const labelOf = (field: FieldSpec) => field.label ?? field.name;
-
 function stageTerms(fields: readonly FieldSpec[]): StageTerms["fields"] {
     return fields
         .filter((f) => f.blinding !== true)
-        .map((f) => ({ name: f.name, label: labelOf(f), private: fieldCarriesPrivate(f) }));
+        .map((f) => ({ name: f.name, label: fieldLabel(f), private: fieldCarriesPrivate(f) }));
 }
 
 /** The clauses of a clause map as their public form keeps them
  *  (`publicForm`): a withheld clause's `data` is undefined. `publicForm`
  *  reads only the clauses, so the agreement it is handed names no parties. */
-function publicClauses(clauses: Record<string, Record<string, unknown>>): Map<string, Record<string, unknown> | undefined> {
+function publicClauses(clauses: ClauseFields): Map<string, Record<string, unknown> | undefined> {
     const form = publicForm({
         version: "a1",
         buyer: ZERO_ADDRESS,
@@ -167,7 +166,7 @@ function clauseTerms(clauseKey: string, data: Record<string, unknown> | undefine
         const designerValue = filledBy === "designer" ? valued.get(field.name) ?? null : null;
         return [{
             name: field.name,
-            label: labelOf(field),
+            label: fieldLabel(field),
             description: field.description ?? null,
             filledBy,
             designerValue,
@@ -178,7 +177,7 @@ function clauseTerms(clauseKey: string, data: Record<string, unknown> | undefine
 }
 
 /** A clause map as terms; reports whether any clause was left out. */
-function termsOf(clauses: Record<string, Record<string, unknown>>, mechanicalOf: (clauseKey: string) => ReadonlySet<string>) {
+function termsOf(clauses: ClauseFields, mechanicalOf: (clauseKey: string) => ReadonlySet<string>) {
     const shown = publicClauses(clauses);
     const read = Object.keys(clauses).map((key) => clauseTerms(key, shown.get(key), mechanicalOf(key)));
     const kept = read.filter((c): c is ClauseTerms => c !== null);
@@ -195,7 +194,7 @@ export function projectDesignTerms(hydrated: HydratedProcessDesign): DesignTerms
     const entries = hydrated.processDesign.agreements;
     const positionOf = new Map(entries.map((entry, i) => [entry.id, i + 1]));
     const agreements = entries.flatMap((entry, i): AgreementTerms[] => {
-        let clauses: Record<string, Record<string, unknown>>;
+        let clauses: ClauseFields;
         let doc: ReturnType<typeof boundAgreement>;
         try {
             doc = boundAgreement(hydrated, entry);
@@ -212,7 +211,7 @@ export function projectDesignTerms(hydrated: HydratedProcessDesign): DesignTerms
             id: entry.id,
             position: i + 1,
             name: doc.name ?? null,
-            summary: doc.summary ?? doc.description ?? null,
+            summary: documentSummary(doc),
             follows: processDesignFollows(entry).flatMap((id) => positionOf.get(id) ?? []),
             articles: terms.articles,
         }];

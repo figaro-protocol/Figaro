@@ -15,11 +15,12 @@ import { describe, expect, it, beforeEach } from "vitest";
 
 import { AGREEMENT, fetchAgreement } from "../support/agreementReads";
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
+import type { VersionStore } from "@/lib/shared/versionStore";
 import { freshAgreementStores } from "../support/browserState";
 
 const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000000000000b2";
 
-type Store = { cache: Map<string, unknown>; subscribers: Set<() => void>; revision?: number };
+type Store = { cache: Map<string, unknown>; changes: VersionStore };
 /** The store of no wallet: the default wagmi mock connects none. */
 const store = () => (window as unknown as { __FIGARO_AGREEMENT_STORES__: Map<string, Store> }).__FIGARO_AGREEMENT_STORES__.get("")!;
 
@@ -33,10 +34,8 @@ function Consumer() {
  *  passive effects subscribe. */
 function LandsBeforeSubscribe() {
     useLayoutEffect(() => {
-        const s = store();
-        s.cache.set(CHECKOUT, AGREEMENT);
-        if (typeof s.revision === "number") s.revision += 1;
-        for (const sub of s.subscribers) sub();
+        store().cache.set(CHECKOUT, AGREEMENT);
+        store().changes.bump();
     }, []);
     return null;
 }

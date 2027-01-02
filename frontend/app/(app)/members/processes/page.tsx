@@ -16,11 +16,7 @@ export default function OnboardingProcessDesignsPage() {
         <OnboardingShell
             stepId="process-designs"
             title="Process designs you sell through"
-            description={
-                <p>
-                    {DESCRIPTION}
-                </p>
-            }
+            description={DESCRIPTION}
         >
             <OnboardingProcessDesignsForm />
         </OnboardingShell>

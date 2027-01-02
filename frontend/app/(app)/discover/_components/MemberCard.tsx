@@ -6,7 +6,7 @@ import { InitialsAvatar } from "@/components/shared/InitialsAvatar";
 import { Button } from "@/components/ui/Button";
 import {
     type Listing,
-    listingClickThroughHref,
+    sellerPageHref,
     listingProcessDesignSlugs,
 } from "@/lib/registries/memberListing";
 import { useMemberResolutionHistory } from "@/lib/registries/useMemberResolutionHistory";
@@ -27,7 +27,7 @@ export function MemberCard({
     listing,
     onProcessDesignClick,
 }: MemberCardProps) {
-    const href = listingClickThroughHref(listing);
+    const href = sellerPageHref(listing.address);
     const processDesigns = listingProcessDesignSlugs(listing);
     const { resolutionHistory } = useMemberResolutionHistory(listing.address);
     // The full accepted set: the declared tokens and each bound process

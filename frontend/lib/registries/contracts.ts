@@ -37,6 +37,10 @@ export function getKeyRegistry(): `0x${string}` | null {
     return validAddressOrNull(REGISTRY_CONTRACTS.keyRegistry);
 }
 
+/** What a write to the list of keys is refused with where `getKeyRegistry`
+ *  answers null. */
+export const KEY_REGISTRY_UNSET = "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).";
+
 /** The MembersRegistry address if it's a well-formed address, else null. */
 export function getMembersRegistry(): `0x${string}` | null {
     return validAddressOrNull(REGISTRY_CONTRACTS.membersRegistry);

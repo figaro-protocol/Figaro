@@ -1,4 +1,5 @@
 import type { Unread } from "@figaro-protocol/sdk/derive";
+import { MISSING_PARTS_HEADING } from "@/lib/data/audit/types";
 
 /**
  * The parts the evidence on the audit page does not contain, each with the
@@ -12,7 +13,7 @@ import type { Unread } from "@figaro-protocol/sdk/derive";
  */
 export function UnreadParts({
     missing,
-    heading = "What this evidence file does not contain",
+    heading = MISSING_PARTS_HEADING,
     testId = "audit-missing-parts",
 }: {
     missing: readonly Unread[];

@@ -57,7 +57,7 @@ vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../s
     (key) => mocks.docs.get(key.toLowerCase()),
 ));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawAgreement: () => ({ withdraw: mocks.withdraw, isPending: false }),
+    useWithdrawAgreement: () => ({ requestWithdrawal: mocks.withdraw, isPending: false }),
     useStakeClaim: () => ({ release: mocks.release, claim: mocks.claim, refetch: () => undefined }),
 }));
 vi.mock("@/lib/registries/withdrawGate", async () => {

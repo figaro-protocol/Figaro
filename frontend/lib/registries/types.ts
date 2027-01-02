@@ -5,6 +5,7 @@ import type {
     ProcessDesignBindingRecord,
     MemberAgentServices,
 } from "@figaro-protocol/sdk";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
 
 /**
  * Buyer-side projection of a member's profile + catalog.
@@ -43,7 +44,7 @@ export interface MemberCatalog {
      *  dimweight's divisor, a declared credential id), keyed clauseId →
      *  field → value — the checkout folds them onto composed
      *  profile-sourced leaves. */
-    profileClauseValues?: Readonly<Record<string, Record<string, unknown>>>;
+    profileClauseValues?: Readonly<ClauseFields>;
     /** ERC-8004-compatible service endpoints (optional, for agent-driven members). */
     agentServices?: MemberAgentServices;
     /** The process designs the member has bound as a seller, each by its full

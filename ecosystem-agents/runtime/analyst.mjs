@@ -33,7 +33,6 @@ import {
     fetchCoreEvents,
     fetchEndpointLogAgreement,
     fetchDiscoveryEvents,
-    forEachConcurrently,
     hexEqual,
     hydrateProcessDesign,
     isBytes32Hex,
@@ -45,12 +44,11 @@ import {
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import {
     attributeProcessDesigns,
-    extractOverlays,
-    marketShape,
-    projectProcessGraph,
-    projectResolutionGraph,
-    projectValueFlow,
+    CONTENT_READ_CONCURRENCY,
     discoverCommitFundingLegs,
+    marketShape,
+    projectCorpusGraphs,
+    recoverAttestationContents,
     walletRecord,
     witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
@@ -230,39 +228,32 @@ export async function corroborateEndpoints({
     }
 }
 
-/** How many witness contents one pass reads from the gateways at a time. */
-export const RECOVER_CONCURRENCY = 8;
-
 /**
- * The content of each attestation, read by its content reference, in the
- * attestations' order. A party keeps private content and never pins it, and
- * an unpinned address times a gateway out rather than answering, so the
- * reads run `RECOVER_CONCURRENCY` at a time: one pass waits for the slowest
- * read of each group, never for the sum of every absent content. A read
- * that fails or finds nothing is absence for this pass, never a fabricated
- * payload and never a failed sync. Every recovered payload is framed at the
- * moment it arrives: it is attacker-authorable data, and whatever hands it
- * to a model must hand it framed.
+ * The content behind the attestations, read through the SDK's one recovery
+ * (`recoverAttestationContents`): newest first, each reference once, a few at
+ * a time. An analysis covers the whole chain, so no attestation is left out.
+ *
+ * Returns the contents by reference, and how many attestations were recovered
+ * and how many were not read because no gateway answered: an outage is said as
+ * an outage, never counted as content that was withheld. Every recovered
+ * payload is framed at the moment it arrives: it is attacker-authorable data,
+ * and whatever hands it to a model must hand it framed.
  */
 export async function recoverWitnessContents(attestations, {
-    gateways, recoverSubstance = true, fetchContent = fetchWitnessContent, concurrency = RECOVER_CONCURRENCY,
+    gateways, recoverSubstance = true, fetchContent = fetchWitnessContent, concurrency = CONTENT_READ_CONCURRENCY,
 } = {}) {
-    const recovered = attestations.map((event) => ({ event, content: null }));
     const framedSubstance = new Map();
-    let substanceRecovered = 0;
-    if (!recoverSubstance) return { recovered, framedSubstance, substanceRecovered };
-    await forEachConcurrently(recovered, concurrency, async (entry) => {
-        try {
-            const hit = await fetchContent(entry.event.contentRef, { gateways });
-            if (!hit) return;
-            entry.content = hit.content;
-            substanceRecovered += 1;
-            framedSubstance.set(entry.event.contentRef.toLowerCase(), frameAttestationContent(hit));
-        } catch {
-            // A gateway outage is absence for this pass.
-        }
+    const { contents, unread } = await recoverAttestationContents(recoverSubstance ? attestations : [], {
+        concurrency,
+        readContent: async (contentRef) => {
+            const hit = await fetchContent(contentRef, { gateways });
+            if (!hit) return null;
+            framedSubstance.set(contentRef.toLowerCase(), frameAttestationContent(hit));
+            return hit.content;
+        },
     });
-    return { recovered, framedSubstance, substanceRecovered };
+    const countIn = (references) => attestations.filter(({ contentRef }) => references.has(contentRef.toLowerCase())).length;
+    return { contents, framedSubstance, substanceRecovered: countIn(contents), substanceUnread: countIn(unread) };
 }
 
 /**
@@ -357,16 +348,11 @@ export async function syncCorpus({
     // 2. RECOVER — substance at the edge. Every recovered payload is FRAMED at
     //    the moment it arrives: it is attacker-authorable data, and whatever
     //    hands it to a model must hand it framed.
-    const { recovered, framedSubstance, substanceRecovered } = await recoverWitnessContents(
+    const { contents, framedSubstance, substanceRecovered, substanceUnread } = await recoverWitnessContents(
         attestations, { gateways, recoverSubstance },
     );
 
     const held = loadHeldAgreements(agreementsDir, core);
-
-    // 3. PROJECT — each graph carries its own truth boundary.
-    const process = projectProcessGraph(core);
-    const resolution = projectResolutionGraph(core);
-    const overlays = extractOverlays(recovered, specs);
 
     const { designs, pins } = await readDesigns(discovery, specs, { gateways });
     // The swap legs beside the commits: the value flowing between
@@ -380,7 +366,8 @@ export async function syncCorpus({
         emitters: [addresses.core, addresses.batchVerifier],
         cache: fundingLegsByTx,
     });
-    const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
+    // 3. PROJECT — each graph carries its own truth boundary.
+    const graphs = projectCorpusGraphs({ core, attestations, contents, specs, fundingLegs, pins });
     return {
         chainId: record.chainId,
         addresses,
@@ -393,16 +380,16 @@ export async function syncCorpus({
         specs,
         specsLoaded,
         specsSkipped,
-        recovered,
         framedSubstance,
         substanceRecovered,
+        substanceUnread,
         held,
         designs,
         endpointAgreement,
         fundingLegs,
         unreadReceipts,
         unreadFundingTransactions,
-        graphs: { process, resolution, overlays, valueFlow },
+        graphs,
     };
 }
 
@@ -414,30 +401,21 @@ export async function syncCorpus({
  * format's own field, never a clause):
  *   - first, the agreements the operator holds (`agreement.provenance`), each
  *     verified against its committed `checkoutHash`;
- *   - else the SDK's `attributeProcessDesigns`: a party's attestation
- *     of the leaf, whose pair is its decoded content when that pair hashes
- *     to the attested `contentRef`, else the pair of a discovered design the
- *     fingerprint names. Two attestations naming two designs leave the
- *     process contested and unattributed.
- * A process no source keys is `undefined` — counted as unattributed, never
- * binned under a fabricated key.
+ *   - else a party's attestation of the leaf, whose pair is its decoded
+ *     content when that pair hashes to the attested `contentRef`, else the
+ *     pair of a discovered design the fingerprint names. Two attestations
+ *     naming two designs leave the process contested and unattributed.
+ * Both are the SDK's `attributeProcessDesigns`. A process no source keys is
+ * `undefined` — counted as unattributed, never binned under a fabricated key.
  */
 function processDesignAttribution(corpus) {
-    const byProcess = new Map();
-    for (const { agreement, order } of corpus.held.byHash.values()) {
-        const key = agreement.provenance?.processDesignHash;
-        // A process design hash is a bytes32; anything else there is a
-        // party's free text, attributes nothing, and never reaches the wire.
-        if (isBytes32Hex(key)) byProcess.set(order.processId.toLowerCase(), key);
-    }
-    const derived = attributeProcessDesigns({
+    const { byProcess } = attributeProcessDesigns({
         overlays: corpus.graphs.overlays,
         designs: corpus.designs ?? [],
+        held: [...corpus.held.byHash.values()].map(({ agreement, order }) => (
+            { processId: order.processId, processDesignHash: agreement.provenance?.processDesignHash })),
     });
-    for (const [processId, { processDesignHash }] of derived.byProcess) {
-        if (!byProcess.has(processId)) byProcess.set(processId, processDesignHash);
-    }
-    return (processId) => byProcess.get(processId.toLowerCase());
+    return (processId) => byProcess.get(processId.toLowerCase())?.processDesignHash;
 }
 
 /**
@@ -647,6 +625,9 @@ export function corpusStatus(corpus) {
             batch: corpus.attestations.filter((a) => a.universe === "batch").length,
         },
         substanceRecovered: corpus.substanceRecovered,
+        // Attestations whose content no gateway answered for: a failed read,
+        // which the next sync makes again, and not content withheld.
+        substanceUnread: corpus.substanceUnread,
         specsLoaded: corpus.specsLoaded,
         specsSkipped: corpus.specsSkipped.length,
         heldAgreements: corpus.held.byHash.size,

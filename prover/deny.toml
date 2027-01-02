@@ -2,8 +2,8 @@
 # `cargo deny check` run from prover/ (locally, and in CI by the cargo-deny job
 # of .github/workflows/supply-chain.yml). Four checks over prover/Cargo.lock:
 #
-#   advisories  fails on a RustSec vulnerability; the three vulnerabilities
-#               prover/.cargo/audit.toml sets aside for `cargo audit` are set
+#   advisories  fails on a RustSec vulnerability; the entries of
+#               prover/.cargo/audit.toml, set aside for `cargo audit`, are set
 #               aside here with the same reasons, and the two lists move
 #               together. An unmaintained or unsound notice fails for a crate a
 #               workspace member names directly
@@ -22,8 +22,8 @@
 all-features = false
 
 [advisories]
-# The first three are the entries of prover/.cargo/audit.toml; each reason is
-# written there in full. prover/osv-scanner.toml sets them aside for OSV too.
+# The entries of prover/.cargo/audit.toml come first; each reason is written
+# there in full. prover/osv-scanner.toml sets them aside for OSV too.
 ignore = [
     { id = "RUSTSEC-2026-0344", reason = "ruzstd 0.8.3 through object 0.37 on the host only; no object release takes ruzstd 0.9; see prover/.cargo/audit.toml" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 through elliptic-curve 0.13; no dependent takes 0.7; see prover/.cargo/audit.toml" },

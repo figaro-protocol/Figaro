@@ -34,7 +34,7 @@ import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
-import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
+import { DEFAULT_UNIT_SYSTEM, formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
 import type { CatalogItemMetadata } from "@figaro-protocol/sdk";
@@ -148,7 +148,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
     // (`massGrams`, `volumeMl`); they are converted only to a display system
     // the seller declared, and otherwise shown in the unit they were declared
     // in, which is the metric form.
-    const unitSystem = memberCatalog.unitSystem ?? "metric";
+    const unitSystem = memberCatalog.unitSystem ?? DEFAULT_UNIT_SYSTEM;
 
     // `category` is optional on a catalog item; items without one form one
     // group with no heading — never a placeholder label the seller did not

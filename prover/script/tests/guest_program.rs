@@ -31,6 +31,17 @@ fn host_refusal(guest: &figaro_kernel::types::GuestInput) -> KernelError {
     }
 }
 
+/// Run the guest on `guest` and hold that it aborted before it committed a
+/// public value, `why` being what it must have refused.
+async fn assert_guest_commits_nothing(guest: &figaro_kernel::types::GuestInput, why: &str) {
+    let public_values = execute_guest(guest).await.0;
+    assert!(
+        public_values.as_slice().is_empty(),
+        "{why} must abort the guest before any commitment; got {} bytes",
+        public_values.as_slice().len(),
+    );
+}
+
 #[tokio::test]
 async fn guest_output_matches_host_apply_batch_exactly() {
     // The strongest drift gate: the guest's committed PublicValues must
@@ -93,13 +104,7 @@ async fn guest_program_rejects_corrupt_buyer_signature_on_commit() {
         "expected InvalidSignature, got {refusal:?}"
     );
 
-    let public_values = execute_guest(&input).await.0;
-
-    assert!(
-        public_values.as_slice().is_empty(),
-        "panicked guest must commit no public values; got {} bytes",
-        public_values.as_slice().len(),
-    );
+    assert_guest_commits_nothing(&input, "a signature with a zero r").await;
 }
 
 /// ECDSA public-key recovery written out, `Q = r⁻¹ · (s · R − z · G)`, with
@@ -159,12 +164,7 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
         );
     }
 
-    let pv_bytes = execute_guest(&input).await.0;
-    assert!(
-        pv_bytes.as_slice().is_empty(),
-        "the high-s twin must abort the guest before any commitment; got {} bytes",
-        pv_bytes.as_slice().len(),
-    );
+    assert_guest_commits_nothing(&input, "the high-s twin").await;
 }
 
 #[tokio::test]
@@ -187,10 +187,5 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
         "expected InvalidInclusionProof, got {refusal:?}"
     );
 
-    let public_values = execute_guest(&input).await.0;
-
-    assert!(
-        public_values.as_slice().is_empty(),
-        "a leaf the agreement does not hold must abort the guest before any commitment",
-    );
+    assert_guest_commits_nothing(&input, "a leaf the agreement does not hold").await;
 }

@@ -10,13 +10,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { generateOrderKeypair, sealOrder, SEALING_KEY_SCHEME, sealingKeyTypedData } from "@figaro-protocol/sdk/handoff";
+import { generateOrderKeypair, sealOrder, SEALING_KEY_SCHEME, sealingKeyTypedData, type SealedReplyKey } from "@figaro-protocol/sdk/handoff";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import type { PublicClient } from "viem";
 
 const reads = vi.hoisted(() => ({
     uri: "ipfs://bafyprofile" as string | null | Error,
-    profile: null as unknown,
+    profile: null as object | null,
 }));
 vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
@@ -27,7 +27,10 @@ vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => reads.profile,
+    profileReaderForChain: (await import("../support/signedSealingKey")).profileReaderOver(async () => {
+        if (reads.profile === null) throw new Error("the profile could not be taken");
+        return reads.profile;
+    }),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
@@ -214,11 +217,10 @@ describe("what leaves the page", () => {
 describe("an answer to an order that came sealed", () => {
     /** The seller opens a sealed order that carries no reply key, as one
      *  whose buyer's profile publishes a key this browser keeps does. */
-    async function openedBySeller(): Promise<string> {
+    async function openedBySeller(reply?: SealedReplyKey): Promise<string> {
         const seller = { address: SELLER, chainId: 31337 };
         keepSealingKey(seller, { publicKeyHex: sellerKey.publicKeyHex, privateKeyHex: sellerKey.privateKeyHex });
-        const sent = await prepare("present");
-        if (sent.form !== "sealed") throw new Error("expected sealed");
+        const sent = await prepareOrder({ payload: ORDER, recipientAddress: SELLER, orderId: "o", chainId: 31337, readKey: keyReader("present"), reply });
         const opened = await openInbound(sent.message, seller);
         if (opened.status !== "opened") throw new Error(`expected opened, got ${opened.status}`);
         return opened.orderId;
@@ -240,6 +242,18 @@ describe("an answer to an order that came sealed", () => {
         const orderId = await openedBySeller();
         expect(await answerDestination({ orderId, counterparty: BUYER, readKey: keyReader("absent"), chainId: 31337 })).toBe("no-key");
         expect(await answerDestination({ orderId: `0x${"99".repeat(32)}`, counterparty: BUYER, readKey: keyReader("absent"), chainId: 31337 })).toBe("no-key");
+    });
+
+    it("is refused for the party whose reply key failed its check, and for no other party the same order id is asked about", async () => {
+        const forged = { publicKeyHex: generateOrderKeypair().publicKeyHex, senderAddress: BUYER, ts: 1, sig: WALLET_SIGNATURE };
+        const orderId = await openedBySeller(forged);
+        const destination = (counterparty: string) => answerDestination({ orderId, counterparty, readKey: keyReader("absent"), chainId: 31337 });
+        expect(await destination(BUYER)).toBe("reply-refused");
+        // The kept route is the buyer's: it says nothing of another wallet.
+        expect(await destination(ANVIL_ACCOUNTS[2]!)).toBe("no-key");
+        const send = (recipientAddress: string) => prepareOrder({ payload: answer, recipientAddress, orderId, chainId: 31337, readKey: keyReader("absent") });
+        await expect(send(BUYER)).rejects.toBeInstanceOf(ReplyKeyRefusedError);
+        await expect(send(ANVIL_ACCOUNTS[2]!)).rejects.toBeInstanceOf(NoSealingKeyError);
     });
 
     it("goes sealed to the buyer's published key when it publishes one", async () => {

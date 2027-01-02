@@ -20,7 +20,7 @@
 import type { Hex, Address, Order, Process, BondBreakdown, ResolutionBreakdown } from "../types.js";
 import { compareChainOrder, OrderState } from "../types.js";
 import type { CoreEvents } from "../state.js";
-import { Topology } from "../state.js";
+import { reconstruct, Topology } from "../state.js";
 import { calculateBonds, calculateResolution } from "../bonds.js";
 
 // ── Process graph ───────────────────────────────────────────────────────────
@@ -111,15 +111,12 @@ export interface ResolutionGraph {
 /**
  * Project the resolution graph from core events: a fold over
  * OrderCommitted/OrderResolved/ProcessResolved through the one
- * reconstruction path (`Topology`), emitting per-order resolution entries
+ * reconstruction path (`reconstruct`), emitting per-order resolution entries
  * grouped into per-process linear chains.
  */
 export function projectResolutionGraph(events: CoreEvents): ResolutionGraph {
-    const topology = new Topology();
-    topology.applyEvents(events);
-
     const chains = new Map<Hex, ResolutionChain>();
-    for (const process of topology.processes.values()) {
+    for (const process of reconstruct(events).values()) {
         const orders = commitOrder(process)
             .map((o): ResolutionEntry => {
                 const locked = calculateBonds(o.runningTotal, o.payment);

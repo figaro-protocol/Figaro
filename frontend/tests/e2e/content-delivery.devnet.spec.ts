@@ -54,9 +54,10 @@ import {
     keyOf, primeRegisteredClauseSpecs, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, 
     publishSealingKeys, mockBusMessageTypes, onboardSeller, checkoutField,
     registryClause,
-    pinnedAgreement, keptWitnessEntries, KEPT_WITNESS_PREFIX, publishSingleOrderDesign, composeClause,
+    pinnedAgreement, keptWitnessEntries, publishSingleOrderDesign, composeClause,
 } from './devnet-helpers';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
+import { KEPT_WITNESS_STORAGE_KEY } from '@/lib/core/witnessContent';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
 import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, attestations, openOrders, openOrderPage, fundDevnetWallets, acceptCommitted } from './devnet-steps';
@@ -64,7 +65,7 @@ import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
 async function keptEntryAt(page: Page, holder: string, contentRef: string): Promise<string | null> {
-    const kept = Object.entries(await keptWitnessEntries(page, `${KEPT_WITNESS_PREFIX}:`));
+    const kept = Object.entries(await keptWitnessEntries(page, `${KEPT_WITNESS_STORAGE_KEY}:`));
     return kept.find(([key]) => key.toLowerCase().includes(holder.toLowerCase()) && key.endsWith(contentRef))?.[1] ?? null;
 }
 

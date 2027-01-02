@@ -141,41 +141,47 @@ function scanClass(pattern: string, start: number): number {
     return i + 1;
 }
 
-/** Reads a counted quantifier starting at `pattern[start] === "{"`; returns
- *  the index past its `}`, or -1 when it is malformed or over the bound. */
-function scanCount(pattern: string, start: number): number {
+/** A counted quantifier: the fewest and the most times its item stands
+ *  (`high` is Infinity for `{n,}`), and the index past its `}`. */
+interface PatternCount {
+    low: number;
+    high: number;
+    end: number;
+}
+
+/** Reads the counted quantifier starting at `pattern[start] === "{"`, or null
+ *  when it is malformed or over the bound. */
+function scanCount(pattern: string, start: number): PatternCount | null {
     const readNumber = (from: number): [number, number] | null => {
         let i = from;
         while (i < pattern.length && pattern[i] >= "0" && pattern[i] <= "9") i++;
         if (i === from || i - from > 3) return null;
         return [Number(pattern.slice(from, i)), i];
     };
-    const low = readNumber(start + 1);
-    if (low === null) return -1;
-    let [n, i] = low;
-    let m = n;
+    const first = readNumber(start + 1);
+    if (first === null) return null;
+    const [low, past] = first;
+    let i = past;
+    let high = low;
     if (pattern[i] === ",") {
         i++;
         if (pattern[i] === "}") {
-            m = n;
+            high = Infinity;
         } else {
-            const high = readNumber(i);
-            if (high === null) return -1;
-            [m, i] = high;
+            const second = readNumber(i);
+            if (second === null) return null;
+            [high, i] = second;
         }
     }
-    if (pattern[i] !== "}") return -1;
-    if (n > m || m > MAX_PATTERN_REPEAT) return -1;
-    return i + 1;
+    if (pattern[i] !== "}") return null;
+    if (low > MAX_PATTERN_REPEAT || low > high || (high !== Infinity && high > MAX_PATTERN_REPEAT)) return null;
+    return { low, high, end: i + 1 };
 }
 
-/** The factor a counted quantifier `pattern.slice(start, end)`, already
- *  scanned, multiplies by: `m` for `{n,m}`, `n` for `{n}`, `n + 1` for `{n,}`. */
-function countFactor(pattern: string, start: number, end: number): number {
-    const [low, high] = pattern.slice(start + 1, end - 1).split(",");
-    if (high === undefined) return Number(low);
-    if (high === "") return Number(low) + 1;
-    return Number(high);
+/** The factor a counted quantifier multiplies by: `m` for `{n,m}`, `n` for
+ *  `{n}`, `n + 1` for `{n,}`. */
+function countFactor({ low, high }: PatternCount): number {
+    return high === Infinity ? low + 1 : high;
 }
 
 const EXPANSION_CAP = MAX_PATTERN_EXPANSION + 1;
@@ -248,11 +254,11 @@ export function portablePatternSize(pattern: string): number | null {
             if (!atom) return null;
             let stands: number;
             if (c === "{") {
-                const end = scanCount(pattern, i);
-                if (end < 0) return null;
+                const count = scanCount(pattern, i);
+                if (count === null) return null;
                 // The item and its one unit stand `factor` times.
-                stands = capped((last + 1) * countFactor(pattern, i, end));
-                i = end;
+                stands = capped((last + 1) * countFactor(count));
+                i = count.end;
             } else {
                 // `*`, `+` and `?` count one more than the item.
                 stands = capped(last + 1);
@@ -264,11 +270,7 @@ export function portablePatternSize(pattern: string): number | null {
             atom = false;
         } else if (c === "]" || c === "}") {
             return null;
-        } else if (c === "|") {
-            atom = false;
-            add(1);
-            i++;
-        } else if (c === "^" || c === "$") {
+        } else if (c === "|" || c === "^" || c === "$") {
             atom = false;
             add(1);
             i++;
@@ -420,11 +422,9 @@ function parsePortable(pattern: string): PatternNode {
             [min, max] = [0, 1];
             i++;
         } else if (q === "{") {
-            const end = pattern.indexOf("}", i);
-            const [low, high] = pattern.slice(i + 1, end).split(",");
-            min = Number(low);
-            max = high === undefined ? min : high === "" ? Infinity : Number(high);
-            i = end + 1;
+            const count = scanCount(pattern, i) as PatternCount; // the pattern is portable
+            [min, max] = [count.low, count.high];
+            i = count.end;
         } else {
             return atom;
         }

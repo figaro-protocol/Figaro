@@ -101,7 +101,7 @@ Nothing on the chain carries a counterparty's private content, and no contract r
 
 - **Sealing to a published key.** A member publishes a sealing key in its profile, and a sender seals an order or a payload to it (`sealToKey`, `sealOrder`, `@figaro-protocol/sdk/handoff`): a fresh secret per message, HKDF-SHA256 under the label `figaro:sealed-message:v1`, AES-256-GCM; the recipient's address, its key and the thread id are sealed inside, and the recipient refuses a message that names another (`openSealed`, `openSealedOrder`).
 - **What the key is.** An [X-Wing](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/) key, which combines X25519 with ML-KEM-768, the key agreement NIST standardized against quantum computers ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)). A message stays sealed while either half holds, so a copy a carrier keeps today is made to stay sealed if a quantum computer is built.
-- **The key's format** — the profile field `handoffSealingKey` (`MemberSealingKey`, `sdk/src/memberProfile.ts`):
+- **The key's format** — the profile field `handoffSealingKey` (`MemberSealingKey`, `sdk/src/handoff/sealingKey.ts`):
 
 ```json
 {

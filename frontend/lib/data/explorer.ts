@@ -37,7 +37,8 @@ import type {
     ValueFlowEdge,
     WalletRecord,
 } from "@figaro-protocol/sdk/derive";
-import { MARKET_GROUPINGS, TRUTH_BOUNDARY_GLOSS, marketShape, participation, participationByMarket } from "@figaro-protocol/sdk/derive";
+import { PROVENANCE_LEAF_TITLE } from "@/lib/shared/clauseSpecSource";
+import { MARKET_GROUPINGS, marketShape, participation, participationByMarket } from "@figaro-protocol/sdk/derive";
 import { isOrderOpen, type MemberBrandingMetadata, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
@@ -169,11 +170,6 @@ export const GRAPH_LAYERS: readonly GraphLayer[] = [
 export function graphLayer(view: GraphView): GraphLayer {
     return GRAPH_LAYERS.find((l) => l.view === view) ?? GRAPH_LAYERS[0];
 }
-
-/** The plain-words gloss of a truth boundary — the SDK's one home
- *  (`TRUTH_BOUNDARY_GLOSS`), re-exported under the explorer's own name so
- *  every layer heading and every analyst answer reads the same. */
-export const BOUNDARY_GLOSS: Record<TruthBoundary, string> = TRUTH_BOUNDARY_GLOSS;
 
 // ── Market shape ────────────────────────────────────────────────────────────
 
@@ -481,14 +477,6 @@ export function processRowsForMarket(
     });
 }
 
-/** The href that carries a process into the audit view. ONE expression of the
- *  link, so the explorer and any other lister cannot drift from the route
- *  `/audit/view` actually reads (`?process=<processId>`, an open-world id in a
- *  query param read by `QueryParamPage`). */
-export function processAuditHref(processId: string): string {
-    return `/audit/view?process=${processId}`;
-}
-
 // ── Attestation overlays (the open graph class) ─────────────────────────────
 
 export interface OverlayRow {
@@ -539,7 +527,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             boundary: g.boundary,
             clauseKey: g.clauseKey,
             clauseId,
-            title: g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : shortHash(g.clauseKey)),
+            title: g.spec?.title ?? (g.provenanceLeaf ? PROVENANCE_LEAF_TITLE : shortHash(g.clauseKey)),
             specResolved: g.spec !== null || g.provenanceLeaf,
             provenanceLeaf: g.provenanceLeaf,
             entryCount: g.entries.length,
@@ -550,7 +538,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             firstBlock: blocks.length > 0 ? Math.min(...blocks) : null,
             lastBlock: blocks.length > 0 ? Math.max(...blocks) : null,
             posture: decodedCount > 0 ? "decoded" : "fingerprint-only",
-            text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : ""), g.spec?.description ?? ""].join(" "),
+            text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? PROVENANCE_LEAF_TITLE : ""), g.spec?.description ?? ""].join(" "),
         };
     });
     return rows.sort((a, b) => byFirstBlock(a.firstBlock, b.firstBlock) || a.clauseKey.localeCompare(b.clauseKey));

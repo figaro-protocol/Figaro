@@ -34,6 +34,8 @@ import Image from "next/image";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { Card } from "@/components/ui/Card";
+import { HEADING_LINK } from "@/components/shared/proseLink";
+import { DetailRow } from "@/components/runtime/DetailRow";
 import { Button } from "@/components/ui/Button";
 import {
     shareSignedOrder,
@@ -270,30 +272,25 @@ export function CommitmentSharePanel({
 
             {/* Commitment details */}
             <div className="text-xs space-y-1 text-ink-body">
-                <div className="flex justify-between">
-                    <span>Buyer</span>
+                <DetailRow label="Buyer">
                     <span className="font-mono">{truncateHex(commitment.buyer)}</span>
-                </div>
-                <div className="flex justify-between">
-                    <span>Seller</span>
+                </DetailRow>
+                <DetailRow label="Seller">
                     <span className="font-mono">{truncateHex(commitment.seller)}</span>
-                </div>
-                <div className="flex justify-between">
-                    <span>Payment</span>
+                </DetailRow>
+                <DetailRow label="Payment">
                     <span>{tokenFigureWithSymbol(commitment.payment, tokenDecimals, "tokens")}</span>
-                </div>
+                </DetailRow>
                 {!isRoot && (
-                    <div className="flex justify-between">
-                        <span>Process</span>
+                    <DetailRow label="Process">
                         <span className="font-mono">
                             {shortHash(commitment.processId)}
                         </span>
-                    </div>
+                    </DetailRow>
                 )}
-                <div className="flex justify-between">
-                    <span>Deadline</span>
+                <DetailRow label="Deadline">
                     <span data-testid="commitment-deadline">{formatBlockTimestamp(commitment.commitDeadline)}</span>
-                </div>
+                </DetailRow>
             </div>
 
             <SignatureStatusLine hasBuyerSig={hasBuyerSig} hasSellerSig={hasSellerSig} />
@@ -318,7 +315,7 @@ export function CommitmentSharePanel({
                         Share with the counter-party to collect their signature.
                         Send it sealed to their wallet over a message channel open between your
                         two wallets, or copy the order as a link for the{" "}
-                        <a href="/sign" target="_blank" rel="noopener noreferrer" className="text-ink-heading hover:text-ink-body underline">/sign</a>{" "}
+                        <a href="/sign" target="_blank" rel="noopener noreferrer" className={HEADING_LINK}>/sign</a>{" "}
                         page.
                     </p>
                     {recipientAddress && keyRead.status === "pending" && (

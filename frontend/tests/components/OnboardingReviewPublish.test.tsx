@@ -155,6 +155,16 @@ describe("/members/review — Publish & register sends what the member reviewed"
         expect(w.send).not.toHaveBeenCalled();
     });
 
+    it("a draft holding a token whose symbol was not read is refused, and nothing is pinned or sent", () => {
+        const profile = w.state.profile as { acceptedTokens: object[] };
+        w.state = { ...w.state, profile: { ...profile, acceptedTokens: [...profile.acceptedTokens, { address: ZERO_ADDRESS.replace(/0$/, "9"), symbol: "" }] } };
+        render(<OnboardingReviewPage />);
+        expect(screen.getByRole("alert").textContent).toMatch(/symbol of an accepted token has not been read/);
+        expect(screen.queryByRole("button", { name: "Publish & register" })).toBeNull();
+        expect(w.published).toEqual([]);
+        expect(w.send).not.toHaveBeenCalled();
+    });
+
     it("a wallet the chain says is already registered updates its profile and sends no stake", async () => {
         w.chain = { ...w.chain, registered: true };
         render(<OnboardingReviewPage />);

@@ -12,39 +12,34 @@
  * the latest per attester per order — and each row names its party and order. The comparison is
  * derived at read time (`lib/core/stageAttestationComparison`) from
  * the process's attestation log and the content each fingerprint resolves to
- * — the same read path the audit's clause evidence uses: `resolveHeldWitnessContent`
- * reads the copy this browser kept of a private filing (the copy is read for
- * the connected wallet on this chain, so none is read with no wallet
- * connected), else derives the keccak-CID from the event's `contentRef`; either way
- * it verifies the bytes hash back to it, and `decodeContentFromSpec` decodes
- * them through the stage's declared fields (`{ stage }`, the SDK's one rule). Content that does not resolve (another party's
- * private filing, withheld, erased) compares nothing. Nothing is stored.
+ * — the one read the audit's clause evidence uses too (`readWitnessValues`):
+ * the copy this browser kept of a private filing (read for the connected
+ * wallet on this chain, so none is read with no wallet connected), else the
+ * public pin. Content that does not resolve (another party's private filing,
+ * withheld, erased) compares nothing. Content no gateway answered for is said
+ * as a failed read and read again. Nothing is stored.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { applyUntilCleanup } from "@/lib/shared/networkRead";
-import { decodeContentFromSpec, declaredStageFields } from "@figaro-protocol/sdk/clauses";
+import { FAILED, applyUntilCleanup, presentValue } from "@/lib/shared/networkRead";
+import { useContentRetry } from "@/lib/shared/useContentRetry";
+import { declaredStageFields } from "@figaro-protocol/sdk/clauses";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
-import { resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import { readWitnessValues, witnessValuesKey, type WitnessValuesRead } from "@/lib/data/witnessValues";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import {
     compareStageContent,
     groupAttestationsByStage,
     type StageComparison,
 } from "@/lib/core/stageAttestationComparison";
-import { attestationIsWitness, clauseIsProcessDesignScoped, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { attestationIsWitness, clauseIsProcessDesignScoped, describeWitness, getClauseSpec, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 interface Props {
     attestations: readonly RuntimeAttestation[];
 }
-
-/** The content key: the same bytes decode differently under different field
- *  sets, so a decode is keyed by (clause, stage, fingerprint). */
-const contentKey = (att: RuntimeAttestation) => `${att.clauseId.toLowerCase()}:${att.stage}:${att.contentRef.toLowerCase()}`;
 
 /** Shorten every long hex token in a rendered value (hashes, wallets). */
 const shortenHex = (value: string) =>
@@ -76,31 +71,13 @@ export function StageAttestationComparison({ attestations }: Props) {
         [attestations, clauseSpecsVersion],
     );
 
-    // Decoded content by content key: the decoded fields once read, null once it is
-    // known not to resolve; absent while the read is in flight.
-    const [contents, setContents] = useState<Map<string, Record<string, unknown> | null>>(new Map());
-    useEffect(() => {
-        const reading = async () => {
-            const next = new Map<string, Record<string, unknown> | null>();
-            await Promise.all(groups.flatMap((group) => group.filings).map(async (att) => {
-                const key = contentKey(att);
-                if (next.has(key)) return;
-                next.set(key, null);
-                const spec = getClauseSpec(att.clauseId);
-                // The copy the holder kept of a private filing, else
-                // the public pin; a filing neither holds shows nothing.
-                const content = spec ? await resolveHeldWitnessContent(holder, att) : null;
-                if (!spec || !content) return;
-                try {
-                    next.set(key, decodeContentFromSpec(spec, content, { stage: att.stage }));
-                } catch {
-                    // Bytes that do not decode under the declared fields read as not available.
-                }
-            }));
-            return next;
-        };
-        return applyUntilCleanup(reading(), setContents);
-    }, [groups, holder]);
+    // Each content's read by its key; none while it is in flight.
+    const [contents, setContents] = useState<Map<string, WitnessValuesRead>>(new Map());
+    const attempt = useContentRetry([...contents.values()].includes(FAILED));
+    useEffect(
+        () => applyUntilCleanup(readWitnessValues(holder, groups.flatMap((group) => group.filings)), setContents),
+        [groups, holder, attempt],
+    );
 
     if (groups.length === 0) return null;
 
@@ -116,9 +93,15 @@ export function StageAttestationComparison({ attestations }: Props) {
                 const spec = getClauseSpec(group.clauseKey);
                 const fields = (spec && declaredStageFields(spec, group.stage)) ?? [];
                 const labelOf = (name: string) => fields.find((f) => f.name === name)?.label ?? name;
-                const loaded = group.filings.every((att) => contents.has(contentKey(att)));
-                const comparison = loaded
-                    ? compareStageContent(fields, group.filings.map((att) => ({ attester: att.attester, content: contents.get(contentKey(att)) ?? null })))
+                const readOf = (att: RuntimeAttestation) => contents.get(witnessValuesKey(att)) ?? null;
+                const contentOf = (att: RuntimeAttestation) => {
+                    const read = readOf(att);
+                    return read && presentValue(read);
+                };
+                const loaded = group.filings.every((att) => readOf(att) !== null);
+                const unread = group.filings.some((att) => readOf(att)?.status === "failed");
+                const comparison = loaded && !unread
+                    ? compareStageContent(fields, group.filings.map((att) => ({ attester: att.attester, content: contentOf(att) })))
                     : null;
                 const differing = new Set(comparison?.kind === "differ" ? comparison.fields : []);
                 const groupId = `${group.clauseKey.toLowerCase()}-${group.stage}`;
@@ -136,14 +119,15 @@ export function StageAttestationComparison({ attestations }: Props) {
                             <p
                                 className={comparison?.kind === "differ" ? "text-sm font-medium text-warning-fg" : "text-sm font-medium text-ink-body"}
                                 data-testid="stage-comparison-verdict"
-                                data-verdict={comparison?.kind ?? "loading"}
+                                data-verdict={comparison?.kind ?? (unread ? "unread" : "loading")}
                             >
-                                {comparison ? verdictText(comparison, labelOf) : "reading content…"}
+                                {comparison ? verdictText(comparison, labelOf) : unread ? "content could not be read" : "reading content…"}
                             </p>
                         </div>
                         <ul className="space-y-2">
                             {group.filings.map((att) => {
-                                const content = contents.get(contentKey(att));
+                                const content = contentOf(att);
+                                const failed = readOf(att)?.status === "failed";
                                 const witness = content ? describeWitness(group.clauseKey, group.stage, content) : null;
                                 return (
                                     <li
@@ -165,7 +149,9 @@ export function StageAttestationComparison({ attestations }: Props) {
                                             </span>
                                         </p>
                                         {loaded && !content && (
-                                            <p className="ml-4 text-xs text-ink-muted">content not available</p>
+                                            <p className="ml-4 text-xs text-ink-muted">
+                                                {failed ? "No gateway answered for this content. It is read again." : "content not available"}
+                                            </p>
                                         )}
                                         {witness && witness.fields.length > 0 && (
                                             <dl className="mt-1 ml-4 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-0.5 text-xs">

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PROVENANCE_LEAF_KEY, anchorClauseSpec, canonicalize, type Anchored } from "@figaro-protocol/sdk";
 import {
     getClauseSpec,
+    clauseTitleOrKey,
+    describeClause,
     getClauseSpecLoadError,
     listKnownClauses,
     loadClauseSpec,
@@ -58,6 +60,15 @@ describe("clauseSpecSource — chain-only cache", () => {
     it("returns undefined for an unknown key without throwing", () => {
         expect(getClauseSpec(UNKNOWN_KEY)).toBeUndefined();
         expect(getClauseSpecLoadError(UNKNOWN_KEY)).toBeUndefined();
+    });
+
+    it("describes an unknown clause's list as it describes a known one's: an entry that holds nothing is no value", () => {
+        const described = describeClause(UNKNOWN_KEY, { tags: ["a", null, "", "b"], none: [null], count: 0 });
+        expect(described.fields).toEqual([
+            { name: "tags", label: "tags", values: ["a", "b"] },
+            { name: "count", label: "count", values: ["0"] },
+        ]);
+        expect(described.title).toBe(clauseTitleOrKey(UNKNOWN_KEY));
     });
 });
 

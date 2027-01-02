@@ -14,7 +14,7 @@ import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorOptions, UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
 import { OnboardingProfileForm } from "@/components/members/OnboardingProfileForm";
 import { profileDraftOf, type OnboardingProfileDraft } from "@/lib/registries/onboardingState";
-import { profileLocationOf } from "@/components/members/profileLocation";
+import { profileFieldsOf } from "@/components/members/profileLocation";
 
 const seedProfile: UseMemberProfileEditorOptions["seed"] = (existingProfile, update) => {
     update({ profile: profileDraftOf(existingProfile) });
@@ -33,12 +33,9 @@ export function MemberEditProfile() {
 async function saveProfile(editor: UseMemberProfileEditorResult, draft: OnboardingProfileDraft): Promise<void> {
     // The draft shape lines up with the top-level
     // MemberProfileMetadata fields it edits — pass through. The
-    // only structural difference is the location (`profileLocationOf`).
+    // only structural difference is the location (`profileFieldsOf`).
     // An emptied tax number is removed from the profile: a patch leaves a
     // field it does not name as it was, and a member must be able to take
     // its tax number back out.
-    await editor.updater.save({
-        ...draft,
-        location: profileLocationOf(draft.location),
-    }, { clear: draft.taxNumber ? [] : ["taxNumber"] });
+    await editor.updater.save(profileFieldsOf(draft), { clear: draft.taxNumber ? [] : ["taxNumber"] });
 }

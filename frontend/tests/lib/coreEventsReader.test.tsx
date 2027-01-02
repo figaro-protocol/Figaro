@@ -49,7 +49,7 @@ vi.mock("@/lib/composability/contracts", () => ({
 
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
-import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
+import { useWalletProcessRows } from "@/hooks/useWalletProcessRows";
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
 import { mapRead, present } from "@/lib/shared/networkRead";
 

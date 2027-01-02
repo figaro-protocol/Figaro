@@ -105,15 +105,34 @@ export function applyUntilCleanup<T>(pending: Promise<T>, apply: (value: T) => v
 }
 
 /** The load kept in `cache` under `key`, started by `load` the first time it
- *  is asked for. A load that resolves to null may have met a read that
- *  failed, so it is forgotten and asked again the next time; any other
- *  answer is kept. */
-export function loadOncePerKey<K, V>(cache: Map<K, Promise<V | null>>, key: K, load: () => Promise<V | null>): Promise<V | null> {
+ *  is asked for. An answer `keep` refuses is forgotten and asked again the
+ *  next time; any other is kept. By default that is null, which a load that
+ *  met a failed read may resolve to. */
+export function loadOncePerKey<K, V>(
+    cache: Map<K, Promise<V>>,
+    key: K,
+    load: () => Promise<V>,
+    keep: (value: V) => boolean = (value) => value !== null,
+): Promise<V> {
     let pending = cache.get(key);
     if (!pending) {
         pending = load();
-        void pending.then((value) => { if (value === null) cache.delete(key); });
+        void pending.then((value) => { if (!keep(value)) cache.delete(key); });
         cache.set(key, pending);
     }
     return pending;
+}
+
+/** One load in flight per key, shared by every caller that asks while it
+ *  runs, and forgotten when it ends, however it ends: the next call loads
+ *  again. */
+export function shareInFlight<K, V>(inFlight: Map<K, Promise<V>>, key: K, load: () => Promise<V>): Promise<V> {
+    let running = inFlight.get(key);
+    if (!running) {
+        running = load();
+        inFlight.set(key, running);
+        const ended = () => inFlight.delete(key);
+        running.then(ended, ended);
+    }
+    return running;
 }

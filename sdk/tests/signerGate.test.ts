@@ -48,7 +48,8 @@ describe("gate — typed data, the domain", () => {
 
     it("refuses a chain id that is no quantity, a symbol included, and never throws", () => {
         for (const chainId of [Symbol("x"), undefined, null, true, {}, -1, 1.5, "0x", "1e3"]) {
-            expect(typed({ chainId, verifyingContract: CORE })).toEqual(refusal(`domain chainId ${String(chainId)} is not the policy chain ${SIGNER_CHAIN_ID}`));
+            const named = chainId === undefined || chainId === null ? "(missing)" : String(chainId);
+            expect(typed({ chainId, verifyingContract: CORE })).toEqual(refusal(`domain chainId ${named} is not the policy chain ${SIGNER_CHAIN_ID}`));
         }
     });
 

@@ -16,15 +16,13 @@
  * Substance withheld from the commons is bought on the data market, never
  * inferred here.
  *
- * The fingerprint→address derivation is `witnessContentCid`
- * (`@figaro-protocol/sdk/derive` — pure, no I/O); this module holds the
- * runtime's half: the gateway read that verifies the bytes hash back, and the
- * frame the recovered bytes reach a model in.
+ * The address, the check of the bytes and what counts as absence are the
+ * SDK's (`readAttestationContent`, `@figaro-protocol/sdk/derive`), which the
+ * site reads through too; this module gives it the runtime's gateway read, and
+ * holds the frame the recovered bytes reach a model in.
  */
 
-import { anchorAttestationContent, isBytes32Hex } from "@figaro-protocol/sdk";
-import { witnessContentCid } from "@figaro-protocol/sdk/derive";
-import { toHex } from "viem";
+import { readAttestationContent } from "@figaro-protocol/sdk/derive";
 import { frame } from "./dataChannel.mjs";
 import { fetchIpfsBytes } from "./ipfsRead.mjs";
 
@@ -34,17 +32,12 @@ import { fetchIpfsBytes } from "./ipfsRead.mjs";
  * some other block fails the check and reads as absence — the verification is
  * what makes an untrusted gateway an acceptable transport.
  *
- * @returns `{ contentRef, cid, content }` (content as a hex string), or `null`
- *          for absence. Throws only when every gateway failed to answer.
+ * @returns `{ contentRef, cid, content }` (content as a hex string, `0x` when
+ *          the attester filed no bytes), or `null` for absence. Throws when no
+ *          gateway served the content and one of them failed.
  */
-export async function fetchWitnessContent(contentRef, options = {}) {
-    if (!isBytes32Hex(contentRef)) return null;
-    const cid = witnessContentCid(contentRef);
-    const bytes = await fetchIpfsBytes(cid, options);
-    if (bytes === null || bytes.byteLength === 0) return null;
-    const content = anchorAttestationContent(toHex(bytes), contentRef);
-    if (content === null) return null;
-    return { contentRef: contentRef.toLowerCase(), cid, content };
+export function fetchWitnessContent(contentRef, options = {}) {
+    return readAttestationContent(contentRef, (cid) => fetchIpfsBytes(cid, options));
 }
 
 /** The recovered content of `fetchWitnessContent` inside the data channel's

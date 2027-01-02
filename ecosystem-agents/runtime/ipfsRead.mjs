@@ -2,20 +2,23 @@
  * ipfsRead — the content read every runtime component shares: `ipfs://`
  * through the configured gateways, `https://` from its host (`fetchUriBytes`).
  *
- * One reader, because there is one boundary: content-addressed bytes come
- * back from whatever gateway the host configured, size-capped, with the
- * absence case (`null`) distinguished from the failure case (a thrown
- * `Error` naming every gateway that was tried). Callers decide what absence
- * MEANS — a withheld payload, an erased pin, and a never-published one all
- * read the same way, and that is the correct answer, not an error.
+ * The size cap, the walk over the gateways and the difference between an
+ * absent document (`null`) and a failed read (a thrown `Error` naming every
+ * gateway that failed) are the SDK's (`sdk/src/cappedRead.ts`), which the site
+ * reads through too. This module adds what is the host's: the gateways its
+ * environment names, each held to the SDK's time limit. Callers decide
+ * what absence MEANS — a withheld payload, an erased pin, and a
+ * never-published one all read the same way, and that is the correct answer,
+ * not an error.
  *
  * Nothing here frames anything: framing is `dataChannel.mjs`'s job, applied
  * by whoever hands the bytes to a model.
  */
 
-import { MAX_IPFS_DOCUMENT_BYTES, cidOfUri, readCappedBytes } from "@figaro-protocol/sdk";
+import { IPFS_GATEWAY_TIMEOUT_MS, cidOfUri, documentFailureText, fetchIpfsBytes as fetchIpfsBytesThrough, readDocumentAt } from "@figaro-protocol/sdk";
 
-const DEFAULT_TIMEOUT_MS = 30_000;
+/** The global `fetch`, looked up at each read. */
+const hostFetch = (url, init) => fetch(url, init);
 
 /** The configured gateways, in order, DEDUPED — `IPFS_GATEWAY_URL` first, then
  *  `IPFS_FALLBACK_GATEWAY_URL`. Only what the host configured: no gateway is
@@ -29,50 +32,14 @@ export function ipfsGateways(env = process.env) {
 }
 
 /**
- * Status codes that mean "this gateway could not resolve the address" rather
- * than "this gateway is broken". Content addressing has no negative proof — an
- * unpinned CID typically times the gateway out (504/408) rather than 404-ing —
- * so an unresolved read is ABSENCE FROM THIS READER'S VANTAGE, which is the
- * honest thing to report and never the same claim as "it does not exist".
+ * Fetch one CID's raw bytes through the configured gateways. Returns `null`
+ * when every gateway ANSWERED but could not resolve the address; throws when
+ * one of them failed instead and none served it. The two are different facts,
+ * and a caller that cannot tell them apart reports absence for an outage.
  */
-const UNRESOLVED = new Set([404, 408, 410, 451, 504, 524]);
-
-/** One timed, size-capped GET of `url`: `{ bytes }`, `{ unresolved }` (see
- *  `UNRESOLVED`), or what went wrong — `{ status }`, `{ overCap }`, or
- *  `{ error }`, the name of what was thrown. Each caller words its own message. */
-async function fetchCapped(url, timeoutMs, maxBytes) {
-    try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-        if (UNRESOLVED.has(res.status)) return { unresolved: true };
-        if (!res.ok) return { status: res.status };
-        const bytes = await readCappedBytes(res, maxBytes);
-        return bytes === null ? { overCap: true } : { bytes };
-    } catch (e) {
-        return { error: e instanceof Error ? e.name : String(e) };
-    }
-}
-
-/**
- * Fetch one CID's raw bytes. Returns `null` when a gateway ANSWERED but could
- * not resolve the address (see `UNRESOLVED`); throws when no gateway answered
- * at all, or every answer was a different kind of failure. The two are
- * different facts, and a caller that cannot tell them apart reports absence
- * for an outage.
- */
-export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_IPFS_DOCUMENT_BYTES } = {}) {
+export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs = IPFS_GATEWAY_TIMEOUT_MS, maxBytes } = {}) {
     if (gateways.length === 0) throw new Error("no IPFS gateway configured (set IPFS_GATEWAY_URL)");
-    const failures = [];
-    let unresolved = false;
-    for (const gateway of gateways) {
-        const got = await fetchCapped(`${gateway}/ipfs/${cid}`, timeoutMs, maxBytes);
-        if (got.bytes) return got.bytes;
-        if (got.unresolved) unresolved = true;
-        else if (got.status) failures.push(`${gateway} answered ${got.status}`);
-        else if (got.overCap) failures.push(`${gateway} served more than the ${maxBytes}-byte cap`);
-        else failures.push(`${gateway}: ${got.error}`);
-    }
-    if (unresolved && failures.length === 0) return null;
-    throw new Error(`content ${cid} unreachable — ${failures.join("; ")}`);
+    return fetchIpfsBytesThrough(cid, { gateways, fetch: hostFetch, timeoutMs, maxBytes });
 }
 
 /**
@@ -85,12 +52,11 @@ export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs
  */
 export async function fetchUriBytes(uri, options = {}) {
     if (uri.startsWith("https://")) {
-        const { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_IPFS_DOCUMENT_BYTES } = options;
-        const got = await fetchCapped(uri, timeoutMs, maxBytes);
-        if (got.bytes) return got.bytes;
-        if (got.unresolved) return null;
-        const reason = got.status ? `answered ${got.status}` : got.overCap ? `more than the ${maxBytes}-byte cap` : got.error;
-        throw new Error(`content ${uri} unreachable — ${reason}`);
+        const { timeoutMs = IPFS_GATEWAY_TIMEOUT_MS, maxBytes } = options;
+        const answer = await readDocumentAt(uri, { fetch: hostFetch, timeoutMs, maxBytes });
+        if (answer.kind === "served") return answer.bytes;
+        if (answer.kind === "unresolved") return null;
+        throw new Error(`content ${uri} unreachable: its host ${documentFailureText(answer, maxBytes)}`);
     }
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(uri) && !uri.startsWith("ipfs://")) {
         throw new Error(`content ${uri}: the ${uri.split(":")[0]} scheme is not one this reader fetches (ipfs://, https://)`);

@@ -100,7 +100,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                             size="compact"
                             onClick={() => handleFork(choice)}
                             disabled={choice.state !== "loaded"}
-                            className="py-1.5 rounded border-ink-heading disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="border-ink-heading disabled:opacity-40 disabled:cursor-not-allowed"
                             data-testid={`published-fork-${choice.slug}`}
                         >
                             Fork

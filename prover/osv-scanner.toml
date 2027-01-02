@@ -5,9 +5,9 @@
 # unmaintained and unsound ones included, and the GitHub advisories of crates
 # that RustSec does not carry, so it sets aside more than `cargo audit` does.
 #
-# The three vulnerabilities `cargo audit` sets aside are set aside here too, and
-# prover/.cargo/audit.toml carries each reason in full; the three lists move
-# together. A change to this lockfile rebuilds the relay and is checked
+# The entries of prover/.cargo/audit.toml, set aside for `cargo audit`, are set
+# aside here too, and that file carries each reason in full; its list, this one
+# and prover/deny.toml's move together. A change to this lockfile rebuilds the relay and is checked
 # against the proof key, so it is made in the release commit and never on its
 # own. `cargo tree -p figaro-prover`
 # names the guest's graph; none of the crates below but the Plonky3 ones and

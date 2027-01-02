@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import type { AnchorVerificationState } from "@/lib/data/handoff/handoffAnchorState";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import { clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 
 /**
  * The frame an interaction panel wears (the ECDH ceremony panels
@@ -55,7 +55,6 @@ export function CeremonyRequestButton({ label, waitingLabel, requested, requeste
             onClick={() => void onRequest()}
             disabled={busy || !ready || (requested && requestedHere)}
             data-testid={testId}
-            className="py-1.5 rounded"
         >
             {requested && requestedHere ? waitingLabel : busy ? "Requesting…" : requested ? `${waitingLabel}. Request again` : label}
         </Button>

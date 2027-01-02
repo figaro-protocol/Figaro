@@ -46,7 +46,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { concat, createPublicClient, createWalletClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { DELEGATION_FRAMEWORK, DELEGATION_TYPES, ROOT_AUTHORITY } from '@figaro-protocol/sdk';
+import { DELEGATION_FRAMEWORK, DELEGATION_ROOT_AUTHORITY, delegationTypedData } from '@figaro-protocol/sdk';
 import { mined } from '../../scripts/mined.mjs';
 import { noCode } from '../../scripts/no-code.mjs';
 import { same } from '../../scripts/same-hex.mjs';
@@ -105,15 +105,11 @@ async function main() {
         ? [{ enforcer: ALLOWED_TARGETS_ENFORCER, terms: concat(targets) }]
         : [];
     const delegation = {
-        delegate, delegator: operator.address, authority: ROOT_AUTHORITY,
+        // Granted by the operator itself, not re-delegated.
+        delegate, delegator: operator.address, authority: DELEGATION_ROOT_AUTHORITY,
         caveats, salt: BigInt(process.env.SALT ?? 0),
     };
-    const signature = await operator.signTypedData({
-        domain: { name: 'DelegationManager', version: '1', chainId: chain.id, verifyingContract: DELEGATION_MANAGER },
-        types: DELEGATION_TYPES,
-        primaryType: 'Delegation',
-        message: delegation,
-    });
+    const signature = await operator.signTypedData(delegationTypedData(delegation, chain.id, DELEGATION_MANAGER));
     const out = process.env.DELEGATION_OUT
         ?? path.resolve(import.meta.dirname, `../../deployments/dao-operator-delegation.${chain.id}.json`);
     // `args` ride each caveat at REDEMPTION time (excluded from the signed

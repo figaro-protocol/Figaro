@@ -2,9 +2,8 @@
  * `CommerceProvider` and `useCommerce` (`lib/checkout/CommerceProvider.tsx`):
  * the wallet identity the checkout and the member page read.
  *
- * Under the provider, `useCommerce` answers with wagmi's connected address,
- * its connection flag and its chain id. With no provider above it, it answers
- * as with no wallet: no address, not connected.
+ * Under the provider, `useCommerce` answers with wagmi's connected address.
+ * With no provider above it, it answers as with no wallet: no address.
  */
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
@@ -16,7 +15,6 @@ const m = vi.hoisted(() => ({ address: undefined as string | undefined }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     address: () => m.address,
-    chainId: 11155111,
 }));
 
 const underProvider = ({ children }: { children: ReactNode }) => <CommerceProvider>{children}</CommerceProvider>;
@@ -24,19 +22,19 @@ const underProvider = ({ children }: { children: ReactNode }) => <CommerceProvid
 describe("useCommerce", () => {
     it("with no provider above it answers as with no wallet", () => {
         m.address = WALLET;
-        expect(renderHook(() => useCommerce()).result.current).toEqual({ address: undefined, isConnected: false, chainId: 1 });
+        expect(renderHook(() => useCommerce()).result.current).toEqual({ address: undefined });
     });
 
-    it("under the provider answers with the connected wallet and wagmi's chain", () => {
+    it("under the provider answers with the connected wallet's address", () => {
         m.address = WALLET;
         expect(renderHook(() => useCommerce(), { wrapper: underProvider }).result.current)
-            .toEqual({ address: WALLET, isConnected: true, chainId: 11155111 });
+            .toEqual({ address: WALLET });
     });
 
-    it("under the provider with no wallet connected has no address and is not connected", () => {
+    it("under the provider with no wallet connected has no address", () => {
         m.address = undefined;
         expect(renderHook(() => useCommerce(), { wrapper: underProvider }).result.current)
-            .toEqual({ address: undefined, isConnected: false, chainId: 11155111 });
+            .toEqual({ address: undefined });
     });
 
     it("follows the wallet when it connects, and keeps one identity object while nothing changes", () => {
@@ -47,6 +45,6 @@ describe("useCommerce", () => {
         expect(result.current).toBe(before);
         m.address = WALLET;
         rerender();
-        expect(result.current).toEqual({ address: WALLET, isConnected: true, chainId: 11155111 });
+        expect(result.current).toEqual({ address: WALLET });
     });
 });

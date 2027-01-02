@@ -18,7 +18,7 @@
 
 import type { Order } from "@/lib/core/store";
 import { publicForm, type Agreement } from "@figaro-protocol/sdk";
-import { getMemberRegistrations } from "@/lib/registries/membersRegistryIndexer";
+import { getMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { getAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { openHistoryView } from "@/lib/core/eventCache";
 import { heldWitnessReader, readHeldAgreement } from "@/lib/core/witnessContent";
@@ -27,9 +27,6 @@ import { extractProcessLogs, WITHHELD_FROM_PUBLIC_FILE } from "@/lib/data/audit/
 import { orderReadsMissing } from "@/lib/data/audit/orderMissing";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { buildAuditBundle, type AuditBundle } from "@/lib/data/audit/auditBundle";
-import type {
-    MemberRegistrationRow,
-} from "@/lib/data/audit/membersRegistryExtract";
 import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
 import { projectDocuments, statementsDocument, type TaxNumberOf } from "@/lib/data/audit/documentProjection";
 import { readPartyTaxNumbers, type ProfileRow } from "@/lib/data/audit/partyTaxNumbers";
@@ -112,7 +109,7 @@ export async function buildAuditBundleData(
         options.forPublicPin ? publicForm(agreement, specSource()) : readHeldAgreement(options.holder, agreement),
     ]));
 
-    let memberRegisteredAll: MemberRegistrationRow[] = [];
+    let registeredMembers: MemberRegistration[] = [];
     // Every registration and profile update, as read: the invoice takes each
     // party's tax number from the profile in force at the order's commit.
     let profileRows: ProfileRow[] | null = null;
@@ -122,13 +119,7 @@ export async function buildAuditBundleData(
         // latest registration, and whether it asked to withdraw since.
         const { rows, members } = await getMemberRegistrations(chainId, { view: await viewed });
         profileRows = rows;
-        memberRegisteredAll = members.map((m) => ({
-            member: m.address,
-            metadataURI: m.metadataURI,
-            blockNumber: Number(m.blockNumber),
-            transactionHash: m.transactionHash ?? undefined,
-            withdrawn: m.stakeWithdrawn,
-        }));
+        registeredMembers = members;
     } catch {
         // The extractor reports registered=false and the bundle still
         // renders; the evidence file says the registry rows were not read.
@@ -163,38 +154,12 @@ export async function buildAuditBundleData(
         }
 
         const bundle = buildAuditBundle(order, agreement, attestations, {
-            memberRegistrationEvents: memberRegisteredAll,
+            members: registeredMembers,
             heldWitness,
         });
         perOrderBundles.push(bundle);
         missing.push(...bundle.missing);
     }
-
-    // Every document — invoice per seller, BoL per carriage leg, financial
-    // statements per seller + consolidated — is the SAME RenderedDocument shape
-    // from the SAME generic engine. No genre code, no bespoke financials page.
-    // The order fee each commit paid, read from its transaction: the
-    // statements count it to whoever paid it. The timeline names each fee
-    // it could not read, so that note is not repeated from here.
-    let statementOrders: Parameters<typeof projectAllFinancialStatements>[0] = orders;
-    try {
-        const fees = await readOrderFeesPaid(chainId, orders.map((o) => o.orderHash), { view: await viewed });
-        statementOrders = withOrderFees(orders, fees.byOrder);
-        if (options.includeTimeline === false) missing.push(...fees.missing);
-    } catch {
-        missing.push({ part: "Order fees in the financial statements", reason: "the read of the commit events failed, so the statements show no order fee; the orders may have paid one" });
-    }
-    let taxNumberOf: TaxNumberOf | undefined;
-    if (profileRows) {
-        taxNumberOf = await readPartyTaxNumbers(orders, profileRows, fetchMemberProfile, missing);
-    } else {
-        missing.push({ part: "Tax numbers on the invoices", reason: "the read of the members registry failed, so no invoice names a tax number; a party may state one" });
-    }
-    const documents = [
-        ...projectDocuments(DOCUMENT_LAYOUTS, orders, agreements, taxNumberOf),
-        ...projectAllFinancialStatements(statementOrders, processId).map(statementsDocument),
-    ];
-    const buyer = orders[0]?.buyer;
 
     let timeline: ProcessTimeline | null = null;
     if (options.includeTimeline === false) {
@@ -209,6 +174,36 @@ export async function buildAuditBundleData(
             missing.push({ part: "Process timeline", reason: "the read of the chain's events failed" });
         }
     }
+
+    // Every document — invoice per seller, BoL per carriage leg, financial
+    // statements per seller + consolidated — is the SAME RenderedDocument shape
+    // from the SAME generic engine. No genre code, no bespoke financials page.
+    // The order fee each commit paid: the statements count it to whoever paid
+    // it. The timeline read each, and named those it could not read; only a
+    // file without a timeline reads them here.
+    let statementOrders: Parameters<typeof projectAllFinancialStatements>[0] = orders;
+    try {
+        let fees = timeline?.orderFees;
+        if (!fees) {
+            const read = await readOrderFeesPaid(chainId, orders.map((o) => o.orderHash), { view: await viewed });
+            missing.push(...read.missing);
+            fees = read.byOrder;
+        }
+        statementOrders = withOrderFees(orders, fees);
+    } catch {
+        missing.push({ part: "Order fees in the financial statements", reason: "the read of the commit events failed, so the statements show no order fee; the orders may have paid one" });
+    }
+    let taxNumberOf: TaxNumberOf | undefined;
+    if (profileRows) {
+        taxNumberOf = await readPartyTaxNumbers(orders, profileRows, fetchMemberProfile, missing);
+    } else {
+        missing.push({ part: "Tax numbers on the invoices", reason: "the read of the members registry failed, so no invoice names a tax number; a party may state one" });
+    }
+    const documents = [
+        ...projectDocuments(DOCUMENT_LAYOUTS, orders, agreements, taxNumberOf),
+        ...projectAllFinancialStatements(statementOrders, processId).map(statementsDocument),
+    ];
+    const buyer = orders[0]?.buyer;
 
     // The process token's decimals(), read from the chain; absent when unreadable.
     let tokenDecimals: number | undefined;

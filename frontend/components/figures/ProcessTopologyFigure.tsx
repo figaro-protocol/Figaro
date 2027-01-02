@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import type { BaseFigureProps, FigureText } from "@/components/figures/BaseFigureProps";
 import { bondChain } from "@/components/figures/bondChain";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
@@ -10,7 +9,7 @@ interface ProcessTopologyLeg {
     payment: number;
 }
 
-export interface ProcessTopologyFigureProps extends BaseFigureProps {
+export interface ProcessTopologyFigureProps extends BaseFigureProps, FigureText {
     /** The orders, in COMMIT ORDER. Position is load-bearing: the accumulator
      *  is monotonic, so the same set of payments in a different sequence gives
      *  every seller a different bond. */
@@ -19,9 +18,6 @@ export interface ProcessTopologyFigureProps extends BaseFigureProps {
     buyerLabel: string;
     /** Currency/unit prefix for every figure in the diagram (e.g. "$"). */
     unit: string;
-    figureTitle: string;
-    figureDesc: string;
-    caption: ReactNode;
 }
 
 /**

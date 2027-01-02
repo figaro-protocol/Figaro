@@ -18,7 +18,6 @@ import { decodeContentFromSpec, parseClauseSpec, type SpecParseError } from "@fi
 import { parseBlockBinding } from "@/lib/shared/clauseBlockBinding";
 import type { ClauseSpecWithBlock } from "@/lib/shared/clauseSpecSource";
 import {
-    CONTENT_DELIVERY_MAX_BYTES,
     completionEvidenceAnchor,
     contentCeremonyId,
     contentDigestOf,
@@ -29,7 +28,7 @@ import {
     sendContentDelivery,
 } from "@/lib/data/handoff/contentDelivery";
 import { requestAddressDetail } from "@/lib/data/handoff/addressDetail";
-import { decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
+import { CEREMONY_MAX_BYTES, decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, expectAbsenceOnWrongKeyOrBlob, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { authoredSpec } from "./primeClauseSpecs";
 
@@ -100,7 +99,7 @@ describe("the content-delivery ceremony", () => {
         await expect(sendContentDelivery(channel, {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub,
-            artifact: { name: "too-big.bin", mediaType: "application/octet-stream", bytes: new Uint8Array(CONTENT_DELIVERY_MAX_BYTES + 1) },
+            artifact: { name: "too-big.bin", mediaType: "application/octet-stream", bytes: new Uint8Array(CEREMONY_MAX_BYTES + 1) },
             signAuth: sellerSign,
         })).rejects.toThrow(/channel cap/);
         await expect(sendContentDelivery(channel, {
@@ -223,12 +222,15 @@ describe("the completion evidence the receiver checks", () => {
         expect(completionEvidenceAnchor(spec, { ...delivered, blinding: `0x${"11".repeat(32)}` })).not.toBe(keccak256(evidence.content));
     });
 
-    it("an envelope whose blinding value is not 32 bytes of hex decrypts to absence", async () => {
+    it.each([
+        ["whose blinding value is not 32 bytes of hex", { bytesHex: "0x01", blinding: "0x1234" }],
+        ["whose artifact is not whole bytes of hex", { bytesHex: "0xabc" }],
+    ])("an envelope %s decrypts to absence", async (_what, fields) => {
         const { channel, buyerPub } = await asked();
         const { blobB64 } = await sendCeremonyBlob(channel, {
             myAddress: SELLER, recipientAddress: BUYER, ceremonyId: contentCeremonyId(ORDER),
             recipientPubKeyHex: buyerPub,
-            plain: JSON.stringify({ name: "a", mediaType: "b", bytesHex: "0x01", blinding: "0x1234" }),
+            plain: JSON.stringify({ name: "a", mediaType: "b", ...fields }),
             signAuth: sellerSign,
         });
         expect(await decryptContentDelivery({ myAddress: BUYER, orderId: ORDER, blobB64 })).toBeNull();

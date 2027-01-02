@@ -65,6 +65,14 @@ export function buildDomain(chainId: number, coreAddress: Address): EIP712Domain
     };
 }
 
+/** The chain and the contract a commitment is signed under, its EIP-712
+ *  domain's two values: FigaroCore on the direct path, the
+ *  FigaroBatchVerifier on the batch path. */
+export interface CommitmentDomain {
+    chainId: number;
+    core: Address;
+}
+
 // ── Order-hash derivation (mirrors CommitmentTypes.sol + FigaroCore) ──────────
 //
 // Single source for the on-chain order id. The EIP-712 typehash and the struct
@@ -156,7 +164,7 @@ export async function verifyCommitmentSignature(
     commitment: Commitment,
     signature: Hex,
     signer: Address,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Promise<boolean> {
     return verifiesInCoreForm(signature, () => verifyTypedData({
         address: signer,
@@ -212,7 +220,7 @@ export const RESOLVE_PROCESS_TYPES = {
 export function hashResolveProcess(
     processId: Hex,
     runningTotal: bigint,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Hex {
     return hashTypedData(resolveTypedData(buildDomain(ctx.chainId, ctx.core), processId, runningTotal));
 }
@@ -240,7 +248,7 @@ export async function verifyResolveProcessSignature(
     runningTotal: bigint,
     signature: Hex,
     signer: Address,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Promise<boolean> {
     return verifiesInCoreForm(signature, () => verifyTypedData({
         address: signer,
@@ -421,17 +429,7 @@ export interface CommitmentParams {
  * Returns both the commitment struct and the signable typed data.
  */
 export function buildCommitment(params: CommitmentParams, domain: EIP712Domain) {
-    const commitment: Commitment = {
-        processId: params.processId,
-        buyer: params.buyer,
-        seller: params.seller,
-        token: params.token,
-        payment: params.payment,
-        runningTotal: params.runningTotal,
-        checkoutHash: params.checkoutHash,
-        salt: params.salt ?? generateSalt(),
-        commitDeadline: params.commitDeadline,
-    };
+    const commitment = orderToCommitment({ ...params, salt: params.salt ?? generateSalt() });
 
     return { commitment, typedData: commitmentTypedData(domain, commitment) };
 }

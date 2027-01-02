@@ -329,6 +329,7 @@ definition) constant is a **root** export.
 | `verifySealedReplyKey` | `/handoff` | Is a sealed reply key signed by the order's other party, for this order hash, this recipient and this deployment? Returns `{ accepted: true }` or the refusal; never throws. |
 | `sealOrder` | `/handoff` | Seal a serialized order to the recipient's published key as a `SEALED_COMMITMENT_PAYLOAD` message: a new random thread id (or the one given, for an answer), what the recipient derives the secret from, the sealed bytes, and inside them an optional signed reply key. Throws for an order over `MAX_COMMITMENT_PAYLOAD_BYTES` or a message over `MAX_SEALED_ORDER_MESSAGE_BYTES`. |
 | `openSealedOrder` | `/handoff` | Open a sealed order with the recipient's sealing key: the order, its other party, and `replyTo`, the reply key only when that party signed it for this order and recipient. Throws `SealedOpenError` with `openSealed`'s refusals and `too-large`, `not-an-order`, `not-a-party`. |
+| `openSealedOrderWithAnyKey` | `/handoff` | Open a sealed order with whichever of the recipient's private keys it was sealed to; null when none opens it. Throws as `openSealedOrder` does for every other refusal. |
 | `sealAnswer` | `/handoff` | Seal the answer to an opened order on its thread id, to the reply key its other party signed; throws `ReplyKeyRefusedError` and seals nothing when there is none. |
 | `ReplyKeyRefusedError` | `/handoff` | What `sealAnswer` throws when an opened order carries no reply key its other party signed: `refusal` is `absent` or the signature's refusal. |
 | `parseSealedOrderMessage` | `/handoff` | Read a sealed order message as a transport hands it in, text or bytes: refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` as `too-large` before it decodes or parses it, and one not in its one spelling as `malformed`. |
@@ -405,6 +406,7 @@ definition) constant is a **root** export.
 | `fetchCoreEvents` | root | The order and process events of BOTH paths in a block range — `FigaroCore`'s and, when `batchVerifier` is set, the verifier's, with those of each verifier in `retiredBatchVerifiers` — grouped, typed and in chain order; chunks `getLogs` internally. |
 | `fetchDiscoveryEvents` | root | Registry events (clauses, process designs, members); an unconfigured registry contributes nothing. |
 | `fetchEndpointLogAgreement` | root | The same agreement report, fetched from caller-supplied clients over one pinned `[fromBlock, toBlock]`. |
+| `fetchIpfsBytes` | root | One CID's raw bytes through the gateways and the `fetch` you give it, size-capped. `null` when every gateway answered that it could not resolve the address; a throw naming each gateway when none served it and one failed. |
 | `fetchProcessesResolved` | root | For each process id, whether it has resolved and the block of its `ProcessResolved`: the Core's `processes(id)` getter decides the direct path, the verifier's `ProcessResolved` the batch path. |
 | `fetchRunningTotal` | root | A process's landed running total, whichever path made it (`readProcessState`); pass `batchVerifier` and `fromBlock` to read a batched process, which the Core's getter answers as zero. |
 | `FigaroContext` | `/agent` | The stateful agent context; `sync()` folds chain events into a live catalog and process set, reading each order emitter apart so every order and process carries the path that emitted it (`Order.path`, `Process.path`: "direct" or "batch"). |
@@ -495,7 +497,7 @@ definition) constant is a **root** export.
 | `registerHeldValuesReader` | root | Register a reader under the standard name a hint gives it; the two registered by default are `kleros-liquid-policy-courts` (a KlerosLiquid arbitrator, whose root court is court 0) and `kleros-core-policy-courts` (a KlerosCore arbitrator, whose root court is court 1). Keyed by standard, never by clause. |
 | `specHeldValues` | root | A raw spec's `block.checkout.heldValues` entries: the well-formed ones as hints, the rest by field name as malformed. |
 | `readPricedLines` | root | The priced lines an agreement commits, read through each clause spec's `block.checkout.pricedLines` mark; `pricedLinesSum` sums quantity × unit price, which nothing holds equal to the payment. |
-| `readTokenReport` | root | What a token's own contract can do to a bond, read from the chain at one block with no list of tokens: a non-zero EIP-1967 or EIP-1822 upgrade storage key and a `paused()` that answers (facts), a `transferFrom` or a `transfer` that delivers another amount than the one sent, measured by `eth_simulateV1` for the holder and amount a probe names (a fact), blocklist functions found in the code or answering (a guess), and a call to an account's code on a transfer: an `ERC777Token` implementer in the ERC-1820 registry, or probe code set at the sender and the recipient of a simulated transfer that ran, or that the transfer goes through only without (facts). A simulated transfer that returns `false` counts as refused, as the Core's SafeERC20 refuses it; one that returns nothing went through. A read that fails, a transfer refused with no code at either account, or a node that serves no `eth_simulateV1`, leaves its property `not-determined` with the reason; a rebase is not read. It never scores a token or calls one safe. |
+| `readTokenReport` | root | What a token's own contract can do to a bond, read from the chain at one block with no list of tokens: a non-zero EIP-1967 or EIP-1822 upgrade storage key and a `paused()` that answers (facts), a `transferFrom` or a `transfer` that delivers another amount than the one sent, measured by `eth_simulateV1` for the holder and amount a probe names (a fact), blocklist functions found in the code or answering (a guess), and a call to an account's code on a transfer: an `ERC777Token` implementer in the ERC-1820 registry, or probe code set at the sender and the recipient of a simulated transfer that ran, or that the transfer goes through only without (facts). A simulated transfer that returns `false` counts as refused, as the Core's SafeERC20 refuses it; one that returns nothing went through. A read that fails, a transfer refused with no code at either account, or a node that serves no `eth_simulateV1`, leaves its property `not-determined` with the reason, and `readFailed` is true when the chain was not read, so a reader says so and reads again; a rebase is not read. It never scores a token or calls one safe. |
 | `readUtilityTokenPin` | root | The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled `address-hex` field of a clause that binds the whole process design (`scope: "process-design"`) of the denomination article (`specDenominationPinField`). |
 | `readUtilityTokenPins` | root | The pins across many composed clause sets (`designClauseSets` of each hydrated process design: its design-scoped clauses, then each agreement's), each distinct address once whatever its casing. |
 | `reconstruct` | root | Rebuild the full process topology from parsed core events. |
@@ -561,6 +563,9 @@ definition) constant is a **root** export.
 | `walletRecord` | `/derive` | One wallet's public trading history; resolved-empty is the answer for a wallet with no history. |
 | `warnProcessLogFillsTrap` | root | Warn when a spec pins design/checkout fills on a process-log clause — content the sign gate refuses. |
 | `withholdClauseContent` | root | Swap a clause's plaintext for its fingerprint — same leaf, same root, the content never travels. |
+| `readAttestationContent` | `/derive` | The published content behind a `contentRef`, read through your own `fetchBytes(cid)` and checked against the fingerprint. `null` is absence; a failed read throws what yours threw. |
+| `recoverAttestationContents` | `/derive` | The contents behind a list of attestations, newest first, each reference once, a few at a time; a read that got no answer is listed as unread, apart from absent content. |
+| `projectCorpusGraphs` | `/derive` | The process, resolution, overlay and value-flow graphs of one reader's events and recovered contents. |
 | `witnessContentCid` | `/derive` | The content address a `contentRef` fingerprint resolves to, multibase base16. |
 | `witnessContentCidBase32` | `/derive` | The same CID in multibase base32 — what a Kubo node prints, for verbatim pin checks. |
 | `wrapWithSharedSecret` | `/handoff` | Encrypt a string payload under a 32-byte secret (12-byte IV ‖ AES-256-GCM, base64url). |
@@ -681,7 +686,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:35-37`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:94`) is keccak256 of that
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:102`) is keccak256 of that
 // type string. Recompute it yourself and compare:
 //   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS
@@ -1644,7 +1649,8 @@ const forClause = filterByClause(attestations, clauseKey);
 
 // Witness content addressing: an attestation's `contentRef` IS the keccak-CID
 // digest of the published preimage — derive the content address from the
-// event alone and fetch the bytes yourself (the SDK does no IPFS I/O). Both
+// event alone. `readAttestationContent` reads and verifies the bytes through
+// gateways and a `fetch` you give it (`fetchIpfsBytes`). Both
 // forms name the SAME CID: base16 is the direct hex embedding, base32 is what
 // a Kubo node prints, so a pin verifies verbatim against the daemon's output.
 const cid = witnessContentCid(forClause[0].contentRef);          // multibase base16 ("f01551b20…")

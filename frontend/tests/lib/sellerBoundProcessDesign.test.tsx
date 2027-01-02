@@ -57,16 +57,12 @@ const profileReads: string[] = [];
 // The buyer's member profile, read for where an answer goes: it publishes a
 // sealing key, so a countersigned draft or a quote goes sealed to it.
 const BUYER_SEALING_KEY = generateOrderKeypair().publicKeyHex;
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => "ipfs://buyer-profile",
-}));
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/registries/profileFetcher")>();
     return {
         ...actual,
-        fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x70997970C51812dc3A010C7d01b50e0d17dc79C8", BUYER_SEALING_KEY) }),
         profileReaderForChain: () => async (member: string) => {
+            if (member === BUYER) return { name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(BUYER, BUYER_SEALING_KEY) };
             profileReads.push(member.toLowerCase());
             const p = profiles.get(member.toLowerCase());
             if (p === "fails") throw new Error("gateway unreachable");

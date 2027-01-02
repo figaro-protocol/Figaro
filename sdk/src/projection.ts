@@ -35,6 +35,7 @@
  * in the signed clause.)
  */
 
+import { zeroAddress } from "viem";
 import {
     canonicalize,
     computeCheckoutHash,
@@ -1898,21 +1899,18 @@ export function buildProcessDesign(args: {
     // Re-label each design-time (synthetic) order id to a clean local label
     // naming the future agreement. The process design carries no chain ids and no
     // party addresses.
-    const idToLocal = new Map(orders.map((o, i) => [o.orderHash, `agreement-${i}`]));
+    const idToLocal = new Map(orders.map((o, i) => [o.orderHash, agreementLabel(i)]));
     const agreements: Record<Hex, RegisteredAgreement> = {};
     const boundAsIs: Record<Hex, RegisteredAgreement> = {};
     const entries: ProcessDesignAgreement[] = orders.map((order, i) => {
-        const id = `agreement-${i}`;
+        const id = agreementLabel(i);
         const parents = (order.follows ?? []).map((p) => idToLocal.get(p) ?? p);
         const bound = registeredByOrderId?.[order.orderHash];
         if (bound) {
             if (Object.keys(clausesByOrderId[order.orderHash] ?? {}).length > 0) {
                 throw new Error(`${id} binds a registered agreement and also composes clauses — choose one`);
             }
-            const agreementHash = agreementHashOf(bound);
-            assertNotReservedKey(agreementHash, `${id} agreementHash`);
-            boundAsIs[agreementHash] = bound;
-            return { id, agreementHash, clauses: {}, follows: parents };
+            return bindRegisteredAgreement(id, bound, parents, boundAsIs);
         }
         // The one composition rule (`composeOrderAgreement`): the designer's
         // clause SELECTION, value-free but for design fills.
@@ -1931,6 +1929,33 @@ export function buildProcessDesign(args: {
     };
     assertClauseKeysAtOneLevel({ processDesign, agreements: { ...boundAsIs, ...agreements } });
     return { processDesign, agreements };
+}
+
+/** The local label of a design's entry at place `i`, which `follows` names. */
+function agreementLabel(i: number): string {
+    return `agreement-${i}`;
+}
+
+/** The document pinned for an agreement that a design's publish registers: the
+ *  agreement with its own words, and, where it has no name, one that says which
+ *  order of the design it was composed for: `<design> · order 1` for the first
+ *  entry. An agreement two entries bind is named after the first. The key the
+ *  agreement is registered under is over its clauses, so no name changes it. */
+export function pinnedAgreement(processDesign: ProcessDesign, agreementHash: Hex, agreement: RegisteredAgreement): RegisteredAgreement {
+    if (agreement.name || !processDesign.name) return agreement;
+    const place = processDesign.agreements.findIndex((entry) => hexEqual(entry.agreementHash, agreementHash));
+    return { ...agreement, name: `${processDesign.name} · order ${place + 1}` };
+}
+
+/** The entry that binds a registered agreement as it is, which is recorded in
+ *  `into` under its hash. Throws when the hash is a reserved key. */
+function bindRegisteredAgreement(
+    id: string, bound: RegisteredAgreement, follows: string[], into: Record<Hex, RegisteredAgreement>,
+): ProcessDesignAgreement {
+    const agreementHash = agreementHashOf(bound);
+    assertNotReservedKey(agreementHash, `${id} agreementHash`);
+    into[agreementHash] = { clauses: bound.clauses };
+    return { id, agreementHash, clauses: {}, follows };
 }
 
 /**
@@ -2019,7 +2044,7 @@ export function composeAuthoredProcessDesign(
     }
     const agreements: Record<Hex, RegisteredAgreement> = {};
     const entries: ProcessDesignAgreement[] = doc.agreements.map((entry, i) => {
-        const id = entry.id ?? `agreement-${i}`;
+        const id = entry.id ?? agreementLabel(i);
         if (typeof entry.agreement !== "string" || entry.agreement.length === 0) {
             throw new Error(`${id} names no agreement — write the authored agreement's name as "agreement"`);
         }
@@ -2028,11 +2053,7 @@ export function composeAuthoredProcessDesign(
         }
         const bound = agreementsByName[entry.agreement];
         if (!bound) throw new Error(`${id} names agreement "${entry.agreement}", which is not among the authored agreements`);
-        const agreementHash = agreementHashOf(bound);
-        assertNotReservedKey(agreementHash, `${id} agreementHash`);
-        const parents = Array.isArray(entry.follows) ? [...entry.follows] : [];
-        agreements[agreementHash] = { clauses: bound.clauses };
-        return { id, agreementHash, clauses: {}, follows: parents };
+        return bindRegisteredAgreement(id, bound, Array.isArray(entry.follows) ? [...entry.follows] : [], agreements);
     });
     const processDesign: ProcessDesign = {
         ...heldText(doc, EDITORIAL_FIELDS),
@@ -2042,6 +2063,11 @@ export function composeAuthoredProcessDesign(
     };
     assertClauseKeysAtOneLevel({ processDesign, agreements });
     return { processDesign, agreements };
+}
+
+/** Whether a deployment's value names a contract: an address that is not zero. */
+function isNonZeroAddress(value: unknown): value is Address {
+    return isAddressHex(value) && value !== zeroAddress;
 }
 
 /**
@@ -2064,7 +2090,7 @@ export function fillDeployTimeToken<T extends { processDesignClauses?: Record<st
     tokenAddress: Address,
     specs: SpecSource,
 ): T {
-    if (!isAddressHex(tokenAddress) || /^0x0{40}$/.test(tokenAddress)) {
+    if (!isNonZeroAddress(tokenAddress)) {
         throw new Error(`the deployment's token is not an address: ${String(tokenAddress)}`);
     }
     const entries = processDesign.processDesignClauses ?? {};
@@ -2107,10 +2133,10 @@ export function deployTimeTokenOf(
             throw new Error(`deployTimeToken names no address of the deployment: ${JSON.stringify(named)}`);
         }
         const address = deployment[entry];
-        if (typeof address !== "string" || !isAddressHex(address) || /^0x0{40}$/.test(address)) {
+        if (!isNonZeroAddress(address)) {
             throw new Error(`the deployment's "${entry}", which deployTimeToken names, is not an address: ${String(address)}`);
         }
-        return address as Address;
+        return address;
     }
     if (deploymentToken === undefined || deploymentToken === null || deploymentToken === ("" as Address)) {
         throw new Error("not decided — no deployment token is named, and the file names no address of the deployment for its pin");

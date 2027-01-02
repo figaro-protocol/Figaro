@@ -101,7 +101,7 @@ import {
     toFunctionSelector, zeroAddress, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./outside/abis.js";
-import { isBytes32Hex, isBytesHex, isPlainRecord } from "./types.js";
+import { isBytes32Hex, isBytesHex, isHexQuantity, isPlainRecord } from "./types.js";
 import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, transferRefusal, type BalanceTraceClient } from "./balanceTrace.js";
 import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
@@ -223,6 +223,11 @@ export type TokenFinding =
         property: TokenProperty;
         certainty: "not-determined";
         reason: string;
+        /** True when the chain was not read: the request failed, or the node
+         *  answered with no value of the form asked for. Reading again may
+         *  determine the property. False when the reads were answered and do
+         *  not determine it, or when none was made. */
+        readFailed: boolean;
     };
 
 /** What the report is asked to simulate a transfer with. */
@@ -247,15 +252,10 @@ export interface TokenReport {
 
 /** The spender and the recipient the simulated transfers name: fixed
  *  addresses with no code, from labels so a reader can recompute them. */
-const PROBE_SPENDER = getAddress(`0x${keccak256(stringToHex("figaro:token-report:spender")).slice(26)}`);
-const PROBE_RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
+const PROBE_SPENDER = wordAddress(keccak256(stringToHex("figaro:token-report:spender")));
+const PROBE_RECIPIENT = wordAddress(keccak256(stringToHex("figaro:token-report:recipient")));
 
 const PAUSED_ABI = parseAbi(["function paused() view returns (bool)"]);
-/** The two transfers the Core makes, simulated here and never sent. */
-const TRANSFER_ABI = parseAbi([
-    "function transferFrom(address from, address to, uint256 amount) returns (bool)",
-    "function transfer(address to, uint256 amount) returns (bool)",
-]);
 
 /** An answer that is one 32-byte word equal to 0 or 1. */
 function boolWord(data: unknown): boolean | null {
@@ -264,18 +264,19 @@ function boolWord(data: unknown): boolean | null {
     return n === 0n ? false : n === 1n ? true : null;
 }
 
-type CallAnswer = { kind: "answered"; data: Hex } | { kind: "reverted" } | { kind: "failed"; reason: string };
+type CallAnswer = { kind: "answered"; data: Hex } | { kind: "reverted" } | { kind: "failed"; reason: string; readFailed: boolean };
 
 async function ethCall(client: TokenReportClient, to: Address, data: Hex, block: Hex): Promise<CallAnswer> {
     try {
         const out = await client.request({ method: "eth_call", params: [{ to, data }, block] } as never);
-        if (!isBytesHex(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}` };
+        if (!isBytesHex(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}`, readFailed: true };
         return { kind: "answered", data: out };
     } catch (e) {
         // A revert only: a call that ends on the INVALID instruction stays a
         // call that could not be made, so its property reads "not determined".
-        if (contractRefusal(e) === "revert") return { kind: "reverted" };
-        return { kind: "failed", reason: rpcFailureLine(e) };
+        const refusal = contractRefusal(e);
+        if (refusal === "revert") return { kind: "reverted" };
+        return { kind: "failed", reason: rpcFailureLine(e), readFailed: refusal === null };
     }
 }
 
@@ -327,7 +328,7 @@ export async function readStorageWord(client: Pick<TokenReportClient, "request">
     } catch (cause) {
         throw new Error(`eth_getStorageAt failed: ${rpcFailureLine(cause)}`, { cause });
     }
-    if (typeof value !== "string" || !/^0x[0-9a-fA-F]{1,64}$/.test(value)) throw new Error(`eth_getStorageAt answered ${String(value)}`);
+    if (!isHexQuantity(value) || value.length > 66) throw new Error(`eth_getStorageAt answered ${String(value)}`);
     return numberToHex(BigInt(value), { size: 32 });
 }
 
@@ -345,7 +346,7 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
         try {
             word = await readStorageWord(client, token, storageKey, block);
         } catch (e) {
-            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: ${(e as Error).message}` });
+            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: ${(e as Error).message}`, readFailed: true });
             continue;
         }
         if (BigInt(word) === 0n) continue;
@@ -363,9 +364,13 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
             if (answer.kind === "answered" && isBytes32Hex(answer.data)) {
                 implementations.push(wordAddress(answer.data));
             } else {
+                const failed = answer.kind === "failed" ? answer : null;
                 findings.push({
                     property: "blocklist", certainty: "not-determined",
-                    reason: `the beacon ${beacon} named no implementation whose code could be searched`,
+                    reason: failed
+                        ? `implementation() on the beacon ${beacon} could not be called: ${failed.reason}`
+                        : `the beacon ${beacon} named no implementation whose code could be searched`,
+                    readFailed: failed?.readFailed ?? false,
                 });
             }
         }
@@ -375,53 +380,63 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
 
 async function readPause(client: TokenReportClient, token: Address, block: Hex): Promise<TokenFinding[]> {
     const answer = await ethCall(client, token, encodeFunctionData({ abi: PAUSED_ABI, functionName: "paused" }), block);
-    if (answer.kind === "failed") return [{ property: "pause", certainty: "not-determined", reason: `paused() could not be called: ${answer.reason}` }];
+    if (answer.kind === "failed") return [{ property: "pause", certainty: "not-determined", reason: `paused() could not be called: ${answer.reason}`, readFailed: answer.readFailed }];
     if (answer.kind === "reverted") return [];
     const paused = boolWord(answer.data);
     if (paused === null) return [];
     return [{ property: "pause", certainty: "fact", paused, backedBy: `eth_call paused() on ${token} at block ${BigInt(block)} answered ${paused}` }];
 }
 
-async function readFee(client: TokenReportClient, token: Address, block: bigint, probe: TokenReportProbe | undefined): Promise<TokenFinding[]> {
-    if (probe === undefined) {
-        return [{ property: "fee-on-transfer", certainty: "not-determined", reason: "no holder and amount were named to simulate a transfer with" }];
+/** The two transfers the Core makes, simulated here and never sent. */
+const TRANSFER_LEGS = ["transferFrom", "transfer"] as const;
+type TransferLeg = (typeof TRANSFER_LEGS)[number];
+
+/** One call of a simulated leg, as `eth_simulateV1` takes it. */
+interface LegCall { from: Address; to: Address; data: Hex }
+
+/** The calls of one leg: the transfer, and the holder's approve before the
+ *  spender pulls. */
+function legCalls(token: Address, leg: TransferLeg, { holder, amount }: TokenReportProbe): { approve?: LegCall; transfer: LegCall } {
+    if (leg === "transfer") {
+        return { transfer: { from: holder, to: token, data: encodeFunctionData({ abi: ERC20_ABI, functionName: "transfer", args: [PROBE_RECIPIENT, amount] }) } };
     }
-    if (probe.amount <= 0n) {
-        return [{ property: "fee-on-transfer", certainty: "not-determined", reason: "the amount to simulate is not above zero" }];
-    }
+    return {
+        approve: { from: holder, to: token, data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [PROBE_SPENDER, amount] }) },
+        transfer: { from: PROBE_SPENDER, to: token, data: encodeFunctionData({ abi: ERC20_ABI, functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount] }) },
+    };
+}
+
+/** The probe a transfer can be simulated with, or why there is none. */
+function usableProbe(probe: TokenReportProbe | undefined): TokenReportProbe | string {
+    if (probe === undefined) return "no holder and amount were named to simulate a transfer with";
+    return probe.amount > 0n ? probe : "the amount to simulate is not above zero";
+}
+
+/** Why one leg's property is not determined: the simulation that did not run,
+ *  or, as a text, what refused it. */
+function notSimulated(leg: TransferLeg, why: { kind: "unserved" } | { kind: "failed"; reason: string; readFailed: boolean } | string): { reason: string; readFailed: boolean } {
+    const said = typeof why === "string" ? why : why.kind === "unserved" ? "the node does not serve eth_simulateV1" : why.reason;
+    return {
+        reason: `the ${leg} leg could not be simulated: ${said}`,
+        readFailed: typeof why !== "string" && why.kind === "failed" && why.readFailed,
+    };
+}
+
+async function readFee(client: TokenReportClient, token: Address, block: bigint, named: TokenReportProbe | undefined): Promise<TokenFinding[]> {
+    const undetermined = (why: { reason: string; readFailed: boolean }): TokenFinding => ({ property: "fee-on-transfer", certainty: "not-determined", ...why });
+    const probe = usableProbe(named);
+    if (typeof probe === "string") return [undetermined({ reason: probe, readFailed: false })];
     const { holder, amount } = probe;
-    const legs = [
-        {
-            leg: "transferFrom" as const,
-            steps: [
-                { from: holder, to: token, label: "the holder's approve", data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [PROBE_SPENDER, amount] }) },
-                {
-                    from: PROBE_SPENDER, to: token, label: "the spender's transferFrom", transfer: true as const,
-                    data: encodeFunctionData({
-                        abi: TRANSFER_ABI,
-                        functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount],
-                    }),
-                },
-            ],
-        },
-        {
-            leg: "transfer" as const,
-            steps: [{
-                from: holder, to: token, label: "the holder's transfer", transfer: true as const,
-                data: encodeFunctionData({
-                    abi: TRANSFER_ABI,
-                    functionName: "transfer", args: [PROBE_RECIPIENT, amount],
-                }),
-            }],
-        },
-    ];
     const findings: TokenFinding[] = [];
-    for (const { leg, steps } of legs) {
+    for (const leg of TRANSFER_LEGS) {
+        const { approve, transfer } = legCalls(token, leg, probe);
+        const steps = [
+            ...(approve ? [{ ...approve, label: "the holder's approve" }] : []),
+            { ...transfer, label: approve ? "the spender's transferFrom" : "the holder's transfer", transfer: true as const },
+        ];
         const trace = await traceBalanceDelta(client, token, PROBE_RECIPIENT, steps, block);
-        if (trace.kind === "unserved") {
-            findings.push({ property: "fee-on-transfer", certainty: "not-determined", reason: `the ${leg} leg could not be simulated: the node does not serve eth_simulateV1` });
-        } else if (trace.kind === "failed") {
-            findings.push({ property: "fee-on-transfer", certainty: "not-determined", reason: `the ${leg} leg could not be simulated: ${trace.reason}` });
+        if (trace.kind === "unserved" || trace.kind === "failed") {
+            findings.push(undetermined(notSimulated(leg, trace)));
         } else if (trace.delta !== amount) {
             findings.push({
                 property: "fee-on-transfer", certainty: "fact", leg, amount, received: trace.delta,
@@ -445,10 +460,10 @@ async function readBlocklist(
     for (const impl of implementations) {
         const read = await readCode(client, impl, block);
         if ("reason" in read) {
-            findings.push({ property: "blocklist", certainty: "not-determined", reason: `the code of the implementation ${impl} could not be read: ${read.reason}` });
+            findings.push({ property: "blocklist", certainty: "not-determined", reason: `the code of the implementation ${impl} could not be read: ${read.reason}`, readFailed: true });
         } else {
             if (read.code === "0x") {
-                findings.push({ property: "blocklist", certainty: "not-determined", reason: `an upgrade slot names the implementation ${impl}, which has no code to search at block ${BigInt(block)}` });
+                findings.push({ property: "blocklist", certainty: "not-determined", reason: `an upgrade slot names the implementation ${impl}, which has no code to search at block ${BigInt(block)}`, readFailed: false });
             }
             codes.push({ address: impl, code: read.code });
         }
@@ -463,7 +478,7 @@ async function readBlocklist(
             const data = `${selector}${asked.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
             const called = await ethCall(client, token, data, block);
             if (called.kind === "failed") {
-                findings.push({ property: "blocklist", certainty: "not-determined", reason: `${signature} could not be called: ${called.reason}` });
+                findings.push({ property: "blocklist", certainty: "not-determined", reason: `${signature} could not be called: ${called.reason}`, readFailed: called.readFailed });
             } else if (called.kind === "answered") {
                 answer = boolWord(called.data);
             }
@@ -505,7 +520,7 @@ interface ProbedCall { status?: unknown; returnData?: unknown; error?: { message
 
 type ProbeRun =
     | { kind: "unserved" }
-    | { kind: "failed"; reason: string }
+    | { kind: "failed"; reason: string; readFailed: boolean }
     /** The transfer step's result, and why it was refused: it reverted, or it
      *  returned what the Core refuses. Null when it went through. */
     | { kind: "ran"; call: ProbedCall; refused: string | null };
@@ -523,58 +538,41 @@ function isCallResult(entry: unknown): entry is ProbedCall {
 async function runProbedLeg(
     client: TokenReportClient,
     token: Address,
-    leg: "transferFrom" | "transfer",
+    leg: TransferLeg,
     probe: TokenReportProbe,
     code: Hex,
     block: bigint,
 ): Promise<ProbeRun> {
-    const { holder, amount } = probe;
-    const blockStateCalls = leg === "transferFrom"
-        ? [
-            { calls: [{ from: holder, to: token, data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [PROBE_SPENDER, amount] }) }] },
-            {
-                stateOverrides: { [holder]: { code }, [PROBE_RECIPIENT]: { code } },
-                calls: [{
-                    from: PROBE_SPENDER, to: token,
-                    data: encodeFunctionData({
-                        abi: TRANSFER_ABI,
-                        functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount],
-                    }),
-                }],
-            },
-        ]
-        : [{
-            stateOverrides: { [PROBE_RECIPIENT]: { code } },
-            calls: [{
-                from: holder, to: token,
-                data: encodeFunctionData({
-                    abi: TRANSFER_ABI,
-                    functionName: "transfer", args: [PROBE_RECIPIENT, amount],
-                }),
-            }],
-        }];
+    const { approve, transfer } = legCalls(token, leg, probe);
+    const blockStateCalls = [
+        ...(approve ? [{ calls: [approve] }] : []),
+        {
+            stateOverrides: { ...(approve ? { [probe.holder]: { code } } : {}), [PROBE_RECIPIENT]: { code } },
+            calls: [transfer],
+        },
+    ];
     let result: unknown;
     try {
         result = await client.request({ method: "eth_simulateV1", params: [{ blockStateCalls }, numberToHex(block)] } as never);
     } catch (e) {
         if (isMethodUnserved(e)) return { kind: "unserved" };
-        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}` };
+        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}`, readFailed: true };
     }
     const blocks = Array.isArray(result) ? result as { calls?: unknown }[] : [];
     const calls = blocks.map((b) => (Array.isArray(b?.calls) && b.calls.length === 1 && isCallResult(b.calls[0]) ? b.calls[0] : undefined));
     if (blocks.length !== blockStateCalls.length || calls.some((c) => c === undefined)) {
-        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than ${blockStateCalls.length} block(s) of one call` };
+        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than ${blockStateCalls.length} block(s) of one call`, readFailed: true };
     }
     if (leg === "transferFrom" && calls[0]!.status !== "0x1") {
         const why = typeof calls[0]!.error?.message === "string" ? `: ${calls[0]!.error.message}` : "";
-        return { kind: "failed", reason: `the holder's approve reverted in eth_simulateV1${why}` };
+        return { kind: "failed", reason: `the holder's approve reverted in eth_simulateV1${why}`, readFailed: false };
     }
     const call = calls[calls.length - 1]!;
     if (call.status !== "0x1") {
         return { kind: "ran", call, refused: `reverted in eth_simulateV1${typeof call.error?.message === "string" ? `: ${call.error.message}` : ""}` };
     }
     if (!isBytesHex(call.returnData)) {
-        return { kind: "failed", reason: "eth_simulateV1 answered the transfer with no return data" };
+        return { kind: "failed", reason: "eth_simulateV1 answered the transfer with no return data", readFailed: true };
     }
     return { kind: "ran", call, refused: transferRefusal(call.returnData) };
 }
@@ -596,10 +594,10 @@ async function readHolderCall(
     client: TokenReportClient,
     token: Address,
     block: bigint,
-    probe: TokenReportProbe | undefined,
+    named: TokenReportProbe | undefined,
 ): Promise<TokenFinding[]> {
     const findings: TokenFinding[] = [];
-    const undetermined = (reason: string) => { findings.push({ property: "holder-call", certainty: "not-determined", reason }); };
+    const undetermined = (why: { reason: string; readFailed: boolean }) => { findings.push({ property: "holder-call", certainty: "not-determined", ...why }); };
 
     // What the token declares: an ERC-777 token registers itself. A chain
     // with no registry, and a token it does not name, answer nothing.
@@ -607,7 +605,7 @@ async function readHolderCall(
         abi: ERC1820_ABI, functionName: "getInterfaceImplementer", args: [token, ERC777_TOKEN_HASH],
     }), numberToHex(block));
     if (declared.kind === "failed") {
-        undetermined(`the ERC-1820 registry could not be called: ${declared.reason}`);
+        undetermined({ reason: `the ERC-1820 registry could not be called: ${declared.reason}`, readFailed: declared.readFailed });
     } else if (declared.kind === "answered" && isBytes32Hex(declared.data) && BigInt(declared.data) !== 0n) {
         const implementer = wordAddress(declared.data);
         findings.push({
@@ -617,26 +615,19 @@ async function readHolderCall(
     }
 
     // What the token does: a transfer simulated with probe code at the accounts.
-    if (probe === undefined) {
-        undetermined("no holder and amount were named to simulate a transfer with");
-        return findings;
-    }
-    if (probe.amount <= 0n) {
-        undetermined("the amount to simulate is not above zero");
+    const probe = usableProbe(named);
+    if (typeof probe === "string") {
+        undetermined({ reason: probe, readFailed: false });
         return findings;
     }
     const parties = [
         { party: "sender" as const, address: probe.holder.toLowerCase() },
         { party: "recipient" as const, address: PROBE_RECIPIENT.toLowerCase() },
     ];
-    for (const leg of ["transferFrom", "transfer"] as const) {
+    for (const leg of TRANSFER_LEGS) {
         const probed = await runProbedLeg(client, token, leg, probe, HOLDER_CALL_PROBE_CODE, block);
-        if (probed.kind === "unserved") {
-            undetermined(`the ${leg} leg could not be simulated: the node does not serve eth_simulateV1`);
-            continue;
-        }
-        if (probed.kind === "failed") {
-            undetermined(`the ${leg} leg could not be simulated: ${probed.reason}`);
+        if (probed.kind !== "ran") {
+            undetermined(notSimulated(leg, probed));
             continue;
         }
         if (probed.call.status === "0x1") {
@@ -658,9 +649,7 @@ async function readHolderCall(
                 backedBy: `eth_simulateV1 at block ${block}: ${leg} of ${probe.amount} from ${probe.holder} went through with no code at the sender and the recipient, and ${probed.refused} with the probe code at them`,
             });
         } else {
-            const why = bare.kind === "unserved" ? "the node does not serve eth_simulateV1"
-                : bare.kind === "failed" ? bare.reason : `the ${leg} ${bare.refused}`;
-            undetermined(`the ${leg} leg could not be simulated: ${why}`);
+            undetermined(notSimulated(leg, bare.kind === "ran" ? `the ${leg} ${bare.refused}` : bare));
         }
     }
     return findings;
@@ -672,7 +661,8 @@ const ALL_PROPERTIES: readonly TokenProperty[] = ["upgrade", "pause", "fee-on-tr
  * Read what `token`'s own contract can do to a bond, at the chain's latest
  * block. `probe` names a holder and an amount for the simulated transfers;
  * without it the fee on transfer is not determined. Never throws for a
- * failed read: that property is `not-determined`, with the reason.
+ * failed read: that property is `not-determined`, with the reason, and
+ * `readFailed` says that the chain was not read.
  */
 export async function readTokenReport(
     client: TokenReportClient,
@@ -680,24 +670,24 @@ export async function readTokenReport(
     probe?: TokenReportProbe,
 ): Promise<TokenReport> {
     const base = { token, truthBoundary: "composition-derived" as const };
-    const undetermined = (reason: string): TokenFinding[] =>
-        ALL_PROPERTIES.map((property) => ({ property, certainty: "not-determined" as const, reason }));
+    const undetermined = (reason: string, readFailed: boolean): TokenFinding[] =>
+        ALL_PROPERTIES.map((property) => ({ property, certainty: "not-determined" as const, reason, readFailed }));
 
     let block: bigint;
     try {
         const answered = await client.request({ method: "eth_blockNumber" } as never);
-        if (typeof answered !== "string" || !/^0x[0-9a-fA-F]+$/.test(answered)) {
-            return { ...base, block: null, findings: undetermined(`eth_blockNumber answered ${String(answered)}`) };
+        if (!isHexQuantity(answered)) {
+            return { ...base, block: null, findings: undetermined(`eth_blockNumber answered ${String(answered)}`, true) };
         }
         block = BigInt(answered);
     } catch (e) {
-        return { ...base, block: null, findings: undetermined(`eth_blockNumber failed: ${rpcFailureLine(e)}`) };
+        return { ...base, block: null, findings: undetermined(`eth_blockNumber failed: ${rpcFailureLine(e)}`, true) };
     }
     const blockHex = numberToHex(block);
 
     const code = await readCode(client, token, blockHex);
-    if ("reason" in code) return { ...base, block, findings: undetermined(code.reason) };
-    if (code.code === "0x") return { ...base, block, findings: undetermined(`no code at ${token} at block ${block}`) };
+    if ("reason" in code) return { ...base, block, findings: undetermined(code.reason, true) };
+    if (code.code === "0x") return { ...base, block, findings: undetermined(`no code at ${token} at block ${block}`, false) };
 
     const upgrade = await readUpgrade(client, token, blockHex);
     const [pause, fee, blocklist, holderCall] = await Promise.all([

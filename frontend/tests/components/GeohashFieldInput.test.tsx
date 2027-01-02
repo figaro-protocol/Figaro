@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DEVICE_LOCATION_UNREAD } from "@/lib/shared/deviceLocation";
 
-const readDeviceGeohash = vi.fn<(precision: number) => Promise<string | null>>();
+const readDeviceGeohash = vi.fn<(precision: number) => Promise<string>>();
 vi.mock("@/lib/shared/deviceLocation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/shared/deviceLocation")>()),
     readDeviceGeohash: (precision: number) => readDeviceGeohash(precision),
@@ -43,7 +43,7 @@ describe("GeohashFieldInput — Use device location", () => {
     });
 
     it("a device that gives no position says so and fills nothing", async () => {
-        readDeviceGeohash.mockResolvedValue(null);
+        readDeviceGeohash.mockRejectedValue(new Error(DEVICE_LOCATION_UNREAD));
         const onChange = renderInput();
         fireEvent.click(screen.getByTestId("f-geo-device"));
         await waitFor(() => expect(screen.getByTestId("f-geo-device-error").textContent).toBe(DEVICE_LOCATION_UNREAD));

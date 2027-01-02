@@ -176,7 +176,6 @@ export function PrivateFilingsPanel({ orderHash, path, contract, buyer, seller, 
                         onClick={() => void handleSend()}
                         disabled={busy}
                         data-testid="private-filings-send"
-                        className="py-1.5 rounded"
                     >
                         {busy ? "Sealing and sending…" : `Send the private filings (${own.length})`}
                     </Button>

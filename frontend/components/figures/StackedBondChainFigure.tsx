@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import type { BaseFigureProps, FigureText } from "@/components/figures/BaseFigureProps";
 import { bondChain } from "@/components/figures/bondChain";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
@@ -9,18 +8,12 @@ export interface StackedBondChainLeg {
     payment: number;
 }
 
-export interface StackedBondChainFigureProps extends BaseFigureProps {
+export interface StackedBondChainFigureProps extends BaseFigureProps, FigureText {
     /** The chain, in COMMIT ORDER (load-bearing, not editorial: each seller
      *  bonds twice the accumulator AT ITS OWN COMMIT, so reordering changes
      *  every bond and every payout). The caller supplies the legs it narrates;
      *  the figure carries none of its own. */
     legs: readonly StackedBondChainLeg[];
-    /** Accessible title of the chain the caller passes. */
-    figureTitle: string;
-    /** Accessible long description of the chain the caller passes. */
-    figureDesc: string;
-    /** The figcaption. */
-    caption: ReactNode;
 }
 
 const fmt = (n: number) => n.toFixed(2);

@@ -58,24 +58,12 @@ export async function executeTransactionCapabilityAction(
                 "Resolve-process execution is unavailable.",
             )(action.processId);
             break;
-        case "register-member": {
-            const metadataURI = input?.kind === "register-member"
-                ? (input.metadataURI ?? "")
-                : "";
-            await ensureExecutor(
-                executors.registerMember,
-                "Member registration is unavailable.",
-            )(metadataURI);
-            break;
-        }
+        case "register-member":
         case "update-member-profile": {
-            const metadataURI = input?.kind === "update-member-profile"
-                ? (input.metadataURI ?? "")
-                : "";
-            await ensureExecutor(
-                executors.updateMemberProfile,
-                "Member profile update is unavailable.",
-            )(metadataURI);
+            const write = action.kind === "register-member"
+                ? ensureExecutor(executors.registerMember, "Member registration is unavailable.")
+                : ensureExecutor(executors.updateMemberProfile, "Member profile update is unavailable.");
+            await write(input?.kind === action.kind ? (input.metadataURI ?? "") : "");
             break;
         }
         case "withdraw-member-deposit": {

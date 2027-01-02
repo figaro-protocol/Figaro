@@ -92,13 +92,14 @@
  * empty lookup reads as absence, exactly like a withheld or never-published
  * payload.
  */
-import { bytesToHex, hexToBytes, keccak256, type Hex } from "viem";
+import { hexToBytes, keccak256, type Hex } from "viem";
 import {
     PROVENANCE_LEAF_KEY,
     anchorAttestationContent,
     computeCheckoutHash,
     computeOrderHash,
     decodeProvenanceContent,
+    fetchIpfsBytes,
     hashClauseData,
     publicForm,
     type Agreement,
@@ -107,18 +108,18 @@ import {
     type Commitment,
     type PresentationAttachment,
 } from "@figaro-protocol/sdk";
-import { decodeContentFromSpec, parsePresentation } from "@figaro-protocol/sdk/clauses";
+import { decodeContentFromSpec, isStageNumber, parsePresentation } from "@figaro-protocol/sdk/clauses";
 import { isCanonicalPublicKey, isSealingKeyPair } from "@figaro-protocol/sdk/handoff";
-import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
+import { readAttestationContent, witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
 import {
     DEFAULT_IPFS_SERVICE,
-    fetchCappedBinary,
-    resolveContentUri,
+    activeIpfsGatewayUrls,
+    documentReadOptions,
     type CappedFetchOptions,
     type IpfsService,
 } from "@/lib/shared/ipfsService";
 import { attestationContentFields, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
-import { hexEqual, isBytes32Hex, isEmptyHex, isBytesHex, isUint8Stage } from "@/lib/shared/evm";
+import { hexEqual, isBytes32Hex, isEmptyHex, isBytesHex } from "@/lib/shared/evm";
 import { listStorageKeys, readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { forgetHolderEntries, holderPrefix, usableHolder, type WitnessHolder, EXPORTED_BY_ANOTHER_HOLDER, NOT_A_FILINGS_EXPORT, isSameHolder } from "@/lib/shared/holderStorage";
 import {
@@ -203,25 +204,21 @@ async function pinContent(
 
 /**
  * Resolve a `contentRef` fingerprint to its published content bytes — the
- * reader half. Derives the keccak-CID, fetches through the configured gateway,
- * and VERIFIES the bytes hash back to the fingerprint before trusting them (a
- * tampered or mismatched block is rejected). Returns null on absence — a
- * withheld, private, erased, or never-published payload all read the same way.
+ * reader half, through the SDK's one reader (`readAttestationContent`) and
+ * this browser's gateways. The bytes are VERIFIED to hash back to the
+ * fingerprint before they are trusted (a tampered or mismatched block is
+ * rejected). Returns null on absence — a withheld, private, erased, or
+ * never-published payload all read the same way — and throws when no gateway
+ * served it and one of them failed, so that a page says the read failed and
+ * never that the party withheld something.
  */
 export async function fetchWitnessContent(
     contentRef: Hex | string,
     options: CappedFetchOptions = {},
 ): Promise<Anchored<Hex> | null> {
-    if (!isBytes32Hex(contentRef)) return null;
-    const url = resolveContentUri(`ipfs://${witnessContentCid(contentRef as Hex)}`);
-    if (!url) return null;
-    try {
-        const res = await fetchCappedBinary(url, options);
-        if (!res.ok || !res.bytes) return null;
-        return anchorAttestationContent(bytesToHex(res.bytes), contentRef);
-    } catch {
-        return null;
-    }
+    const read = await readAttestationContent(contentRef, (cid) =>
+        fetchIpfsBytes(cid, { ...documentReadOptions(options), gateways: activeIpfsGatewayUrls() }));
+    return read?.content ?? null;
 }
 
 /**
@@ -259,12 +256,25 @@ function keptPrefix(holder: WitnessHolder): string {
     return holderPrefix(KEPT_WITNESS_STORAGE_KEY, holder);
 }
 
+/** The storage key of one thing the holder keeps: its prefix, then the parts
+ *  of the thing's place in order, lowercased. */
+function placeKeyFor(holder: WitnessHolder, ...parts: readonly (string | number)[]): string {
+    return keptPrefix(holder) + parts.map((p) => String(p).toLowerCase()).join(":");
+}
+
+/** The stage a storage key's segment names; null for anything but the digits
+ *  of a `uint8`, the type of an attestation's stage. */
+function stageOfKeySegment(segment: string | undefined): number | null {
+    const stage = /^\d{1,3}$/.test(segment ?? "") ? Number(segment) : null;
+    return isStageNumber(stage) ? stage : null;
+}
+
 /** The storage key of one kept witness: the holder, then its place. Every
  *  reader looks an entry up by a place an Attestation event carries, so an
  *  entry left by a rejected or reverted transaction is never shown:
  *  no event names its place. */
 function keptKey(holder: WitnessHolder, place: WitnessPlace): string {
-    return keptPrefix(holder) + [place.orderHash, place.clauseId, place.stage, place.contentRef].map((p) => String(p).toLowerCase()).join(":");
+    return placeKeyFor(holder, place.orderHash, place.clauseId, place.stage, place.contentRef);
 }
 
 /** Whether the set a witness's content is encoded from holds a private
@@ -402,7 +412,8 @@ export function heldWitnessReader(holder: WitnessHolder | null | undefined): (pl
  * A witness's bytes for its holder's own pages: the copy the holder kept,
  * else the public pin (`fetchWitnessContent`). Both are checked against the
  * reference. Null where neither resolves; the page then shows nothing in
- * their place.
+ * their place. Throws when the public pin could not be read
+ * (`fetchWitnessContent`).
  */
 export async function resolveHeldWitnessContent(holder: WitnessHolder | null | undefined, place: WitnessPlace, options: CappedFetchOptions = {}): Promise<Anchored<Hex> | null> {
     return readKeptWitnessContent(holder, place) ?? fetchWitnessContent(place.contentRef, options);
@@ -423,7 +434,7 @@ interface CommittedPlace {
 }
 
 function committedKey(holder: WitnessHolder, place: CommittedPlace): string {
-    return keptPrefix(holder) + [COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash].map((p) => String(p).toLowerCase()).join(":");
+    return placeKeyFor(holder, COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash);
 }
 
 /** One kept committed clause's stored value, checked: a clause entry under
@@ -521,7 +532,7 @@ interface PresentationPlace {
 }
 
 function presentationKey(holder: WitnessHolder, place: PresentationPlace): string {
-    return keptPrefix(holder) + [PRESENTATION_PLACE, place.orderHash, place.clause, place.stage].map((p) => String(p).toLowerCase()).join(":");
+    return placeKeyFor(holder, PRESENTATION_PLACE, place.orderHash, place.clause, place.stage);
 }
 
 /** A stored attachment's content, checked: an object whose every value is a
@@ -540,7 +551,7 @@ function checkedPresentationContent(stored: unknown): Record<string, string> | n
 
 function validPresentationPlace(place: { orderHash: unknown; clause: unknown; stage: unknown }): boolean {
     return isBytes32Hex(place.orderHash) && isBytes32Hex(place.clause)
-        && isUint8Stage(place.stage);
+        && isStageNumber(place.stage);
 }
 
 /**
@@ -604,7 +615,9 @@ function heldOwnPresentations(holder: WitnessHolder): ExportedPresentation[] {
     const out: ExportedPresentation[] = [];
     for (const key of listStorageKeys(prefix)) {
         const [orderHash, clause, stageText] = key.slice(prefix.length).split(":");
-        const place = { orderHash, clause, stage: /^\d{1,3}$/.test(stageText ?? "") ? Number(stageText) : -1 };
+        const stage = stageOfKeySegment(stageText);
+        if (stage === null) continue;
+        const place = { orderHash, clause, stage };
         if (!validPresentationPlace(place)) continue;
         const content = checkedPresentationContent(readJsonStorage<unknown>(key, null));
         if (content) out.push({ ...place, content });
@@ -751,10 +764,11 @@ function heldEntries(holder: WitnessHolder): ExportedWitness[] {
     const prefix = keptPrefix(holder);
     const out: ExportedWitness[] = [];
     for (const key of listStorageKeys(prefix)) {
-        const [orderHash, clauseId, stage, contentRef] = key.slice(prefix.length).split(":");
+        const [orderHash, clauseId, stageText, contentRef] = key.slice(prefix.length).split(":");
+        const stage = stageOfKeySegment(stageText);
         const checked = checkedEntry(readJsonStorage<unknown>(key, null), contentRef);
-        if (!checked || !isBytes32Hex(orderHash) || !isBytes32Hex(clauseId) || !/^\d{1,3}$/.test(stage)) continue;
-        out.push({ orderHash, clauseId, stage: Number(stage), contentRef, content: checked.content, received: checked.received });
+        if (!checked || !isBytes32Hex(orderHash) || !isBytes32Hex(clauseId) || stage === null) continue;
+        out.push({ orderHash, clauseId, stage, contentRef, content: checked.content, received: checked.received });
     }
     return out;
 }
@@ -866,7 +880,7 @@ export function importKeptWitnessContent(
     for (const raw of file.entries) {
         const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
         const stage = e.stage;
-        if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isUint8Stage(stage)) continue;
+        if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isStageNumber(stage)) continue;
         const place = { orderHash: e.orderHash as Hex, clauseId: e.clauseId as Hex, stage, contentRef: e.contentRef as string };
         const checked = checkedEntry({ content: e.content, received: e.received }, place.contentRef);
         if (!checked) continue;

@@ -29,7 +29,7 @@ import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useDraftAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
-import { profileLocationOf } from "@/components/members/profileLocation";
+import { profileFieldsOf } from "@/components/members/profileLocation";
 
 /**
  * Final step — review and publish.
@@ -59,6 +59,11 @@ interface DraftSummary {
 function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], wallet: `0x${string}`): DraftSummary | { error: string } {
     if (!state.profile?.name) return { error: `${onboardingStepLabel("profile")} is incomplete: name is required.` };
     if (!state.profile.defaultTokenAddress) return { error: `${onboardingStepLabel("profile")} is incomplete: pick the accepted token your catalog is priced in.` };
+    // The draft keeps a token whose symbol is not read yet (`toDraft`); a
+    // profile never lists one.
+    if (state.profile.acceptedTokens?.some((t) => !t.symbol.trim())) {
+        return { error: `${onboardingStepLabel("profile")} is incomplete: the symbol of an accepted token has not been read from its contract. Read it again there, or remove the token.` };
+    }
     // Reported in wizard order, so the member is sent to the earliest step
     // that still needs them. A profile has a seller side, a buyer side or
     // both, and names at least one published process design on one of them
@@ -70,16 +75,8 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
 
     const profileMetadata: Omit<MemberProfileMetadata, "catalogURI"> = {
         subjectAddress: wallet,
+        ...profileFieldsOf(state.profile),
         name: state.profile.name,
-        description: state.profile.description,
-        specialty: state.profile.specialty,
-        taxNumber: state.profile.taxNumber,
-        location: profileLocationOf(state.profile.location),
-        branding: state.profile.branding,
-        assets: state.profile.assets,
-        acceptedTokens: state.profile.acceptedTokens,
-        defaultTokenAddress: state.profile.defaultTokenAddress,
-        profileClauseValues: state.profile.profileClauseValues,
         // A draft made before the wallet connected carries a placeholder
         // subject; the wallet that signs is the subject of every binding.
         processDesignBindings: state.processDesignBindings?.map((b) => ({

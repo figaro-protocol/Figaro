@@ -29,7 +29,7 @@ import { readProcessDecimals } from "./tokenDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-import { batchLandings, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
+import { orderFeeDetails, readFeesOfCommits, type OrderFeesPaid, type TransactionReader } from "./orderFeesPaid";
 import { nameUnreadResolution, sidePosition, type Unread } from "@figaro-protocol/sdk/derive";
 
 // ---------------------------------------------------------------------------
@@ -79,6 +79,9 @@ export interface ProcessTimeline {
     generatedAt: string;
     /** Chronological list of events. */
     events: TimelineEvent[];
+    /** The order fee each commit paid, by lowercased order hash; one that
+     *  could not be read is named in `missing`. */
+    orderFees: OrderFeesPaid["byOrder"];
     /** Participating addresses (buyers + sellers) discovered from events. */
     participants: string[];
     /** What the scans could not read or place, each named with its reason. */
@@ -225,12 +228,10 @@ export async function buildProcessTimeline(
 
     // ── OrderCommitted ─────────────────────────────────────────────
     const committedLogs = await scanBoth(coreAddress, CORE_ABI, "OrderCommitted");
-    // Each landing transaction is read once, whatever number of this process's orders it committed.
     // A process is on one verifier: the one that emitted its commits. With
     // no batched commit read, the live verifier is the one named.
     const verifierAddr: `0x${string}` | null =
         committedLogs.find((log) => log.universe === "batch")?.emitter ?? verifiers[0] ?? null;
-    const landings = verifierAddr ? batchLandings(verifierAddr) : undefined;
 
     // One token per process (the Core's rule), so one decimals() read covers every amount,
     // from whichever commit exists, direct or batched.
@@ -255,6 +256,15 @@ export async function buildProcessTimeline(
     }
     const weiToDecimal = amountIn(processDecimals);
 
+    // The order fee each commit paid, read from the transaction that carried
+    // it: the commit's own, or the one that landed its batch.
+    const fees = await readFeesOfCommits(client as unknown as TransactionReader, committedLogs.map((log) => ({
+        orderHash: String(log.args?.orderHash ?? ""),
+        transactionHash: log.transactionHash,
+        verifier: log.universe === "batch" ? log.emitter : undefined,
+    })));
+    missing.push(...fees.missing);
+
     for (const log of committedLogs) {
         const a = log.args as Partial<{
             buyer: string;
@@ -266,12 +276,6 @@ export async function buildProcessTimeline(
         const ts = await getBlockTimestamp(client, log.blockNumber!, blockCache);
         orderCount++;
         totalPayment += BigInt(a.payment ?? 0);
-        // The order fee paid for the commit, read from the transaction that
-        // carried it: the commit's own, or the one that landed its batch.
-        let feeDetails: Record<string, string> = {};
-        if (log.transactionHash) {
-            feeDetails = orderFeeDetails(await readOrderFeePaid(client as unknown as TransactionReader, log.transactionHash, a.orderHash ?? "", missing, log.universe === "batch" ? landings : undefined));
-        }
         if (a.buyer) participantSet.add(a.buyer.toLowerCase());
 
         events.push({
@@ -285,7 +289,7 @@ export async function buildProcessTimeline(
                 token: a.token ?? "",
                 payment: weiToDecimal(a.payment),
                 orderHash: a.orderHash ?? "",
-                ...feeDetails,
+                ...orderFeeDetails(fees.byOrder.get((a.orderHash ?? "").toLowerCase()) ?? null),
             },
         });
     }
@@ -399,6 +403,7 @@ export async function buildProcessTimeline(
         scannedFromBlock,
         generatedAt: new Date().toISOString(),
         events,
+        orderFees: fees.byOrder,
         participants: Array.from(participantSet),
         missing,
         summary: {

@@ -6,7 +6,7 @@
  * order events (OrderCommitted/OrderResolved) live in FigaroCore indexer;
  * this module reads a REGISTRY, which is the registries' tier, not the Core's.
  *
- * Fetching goes through the cached indexer (`cachedGetLogsMulti`); DECODING
+ * Fetching goes through the event cache (`cachedGetContractEvents`); DECODING
  * and the LIVENESS FOLD are the SDK's (`parseMembersRegistryLogs` +
  * `reconstructDiscovery` — the one parse and the one fold per family, in
  * (blockNumber, logIndex) order). The readers below are projections over
@@ -20,7 +20,6 @@
  */
 
 import type { Address, Log } from "viem";
-import { getAbiItem } from "viem";
 import {
     parseMembersRegistryLogs,
     reconstructDiscovery,
@@ -28,30 +27,22 @@ import {
     type MembersRegistryEvents,
     type MemberRegisteredEvent,
 } from "@figaro-protocol/sdk";
-import { MEMBERS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
-import { cachedGetLogsMulti } from "@/lib/core/indexer";
-import { historyRead, type HistoryReadOptions } from "@/lib/core/eventCache";
+import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
+import { cachedGetContractEvents, historyRead, type HistoryReadOptions } from "@/lib/core/eventCache";
 
-// Event defs come from the canonical SDK ABI, like the clause/process-design readers.
-const EV_MEMBER_REGISTERED = getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name: "MemberRegistered" });
-const EV_MEMBER_PROFILE_UPDATED = getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name: "MemberProfileUpdated" });
 // The DE-SURFACING event, deliberately NOT `MemberWithdrawn`. Withdrawal is two
 // calls now: the request clears the guard immediately while the ETH stays locked
 // for the cooldown, and the claim can land much later. Folding the claim here
 // would keep a member who has already left showing as registered.
-const EV_MEMBER_WITHDRAWAL_REQUESTED = getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name: "MemberWithdrawalRequested" });
+const DE_SURFACING_EVENT = "MemberWithdrawalRequested";
 
-/** Fetch one event stream through the cache and decode it with the SDK parser.
+/** One event stream read through the cache and decoded with the SDK parser.
  *  The cache stores the full log objects (data/topics survive the IDB
  *  round-trip), so the SDK's raw-log decoder runs directly over cached rows. */
-async function fetchMemberEvents(
-    chainId: number,
-    event: Parameters<typeof cachedGetLogsMulti>[2]["event"],
-    eventName: string,
-    read: HistoryReadOptions = {},
-) {
-    if (!REGISTRY_CONTRACTS.membersRegistry) return { registered: [], withdrawn: [] };
-    const logs = await cachedGetLogsMulti(chainId, [REGISTRY_CONTRACTS.membersRegistry], { event, eventName }, read);
+async function fetchMemberEvents(chainId: number, eventName: string, read: HistoryReadOptions = {}) {
+    const address = getMembersRegistry();
+    if (!address) return { registered: [], withdrawn: [] };
+    const logs = await cachedGetContractEvents(chainId, { address, abi: MEMBERS_REGISTRY_ABI, eventName }, await historyRead(read));
     return parseMembersRegistryLogs(logs as unknown as Log[]);
 }
 
@@ -61,9 +52,9 @@ async function fetchMemberEvents(
 async function fetchAllMemberEvents(chainId: number, read: HistoryReadOptions = {}): Promise<MembersRegistryEvents> {
     const one = await historyRead(read);
     const [registered, profileUpdated, withdrawalRequested] = await Promise.all([
-        fetchMemberEvents(chainId, EV_MEMBER_REGISTERED, "MemberRegistered", one),
-        fetchMemberEvents(chainId, EV_MEMBER_PROFILE_UPDATED, "MemberProfileUpdated", one),
-        fetchMemberEvents(chainId, EV_MEMBER_WITHDRAWAL_REQUESTED, "MemberWithdrawalRequested", one),
+        fetchMemberEvents(chainId, "MemberRegistered", one),
+        fetchMemberEvents(chainId, "MemberProfileUpdated", one),
+        fetchMemberEvents(chainId, DE_SURFACING_EVENT, one),
     ]);
     return {
         registered: [...registered.registered, ...profileUpdated.registered],
@@ -87,20 +78,24 @@ function foldMembers(events: MembersRegistryEvents): DiscoveryGraph {
     });
 }
 
-/** Each address's latest `MemberRegistered` event (a profile update is not
- *  one), by lower-cased address: the later block wins, and within one block
- *  the later log. */
-function latestRegistrations(events: MembersRegistryEvents): Map<string, MemberRegisteredEvent> {
-    const latest = new Map<string, MemberRegisteredEvent>();
-    for (const r of events.registered) {
-        if (r.updated) continue;
-        const key = r.member.toLowerCase();
+/** Each address's last row, by lower-cased address: the later block wins,
+ *  and within one block the later log. */
+export function latestRows<Row extends Pick<MemberRegisteredEvent, "member" | "blockNumber" | "logIndex">>(rows: readonly Row[]): Map<string, Row> {
+    const latest = new Map<string, Row>();
+    for (const row of rows) {
+        const key = row.member.toLowerCase();
         const prev = latest.get(key);
-        if (!prev || r.blockNumber > prev.blockNumber || (r.blockNumber === prev.blockNumber && r.logIndex > prev.logIndex)) {
-            latest.set(key, r);
+        if (!prev || row.blockNumber > prev.blockNumber || (row.blockNumber === prev.blockNumber && row.logIndex > prev.logIndex)) {
+            latest.set(key, row);
         }
     }
     return latest;
+}
+
+/** Each address's latest `MemberRegistered` event (a profile update is not
+ *  one; `latestRows`). */
+function latestRegistrations(events: MembersRegistryEvents): Map<string, MemberRegisteredEvent> {
+    return latestRows(events.registered.filter((r) => !r.updated));
 }
 
 /** One registration the members registry holds, as its events fold it. */
@@ -134,7 +129,7 @@ export function foldMemberRegistrations(events: MembersRegistryEvents): MemberRe
 /** All `MemberRegistered` rows (SDK-decoded; `updated === false`), without the
  *  profile updates: a reader of a member's profile takes `getMemberRegistrations`. */
 export async function getAllMemberRegistered(chainId: number, read: HistoryReadOptions = {}): Promise<MemberRegisteredEvent[]> {
-    return (await fetchMemberEvents(chainId, EV_MEMBER_REGISTERED, "MemberRegistered", read)).registered;
+    return (await fetchMemberEvents(chainId, "MemberRegistered", read)).registered;
 }
 
 /** What the registry holds, from one read: `rows`, every registration and

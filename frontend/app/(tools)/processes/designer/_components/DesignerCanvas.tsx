@@ -49,8 +49,7 @@ import type { Order } from "@/lib/core/store";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import {
     collectDescendants,
-    createSyntheticRootOrder,
-    createSyntheticSubOrder,
+    createSyntheticOrder,
     isRootOrder,
     mergeSyntheticParent,
     startSyntheticSession,
@@ -70,15 +69,12 @@ import {
 import { AgreementDrawer } from "./AgreementDrawer";
 import { useRegisterDesignedAgreement } from "@/lib/designer/publishProcessDesign";
 import { ProcessDesignClausesPanel } from "./ProcessDesignClausesPanel";
-import { CompositionAssist } from "./CompositionAssist";
+import { CompositionAssist, EMPTY_CANVAS } from "./CompositionAssist";
 import { ProcessDesignIdentity } from "./ProcessDesignIdentity";
 import { processDesignToDraft } from "@/lib/designer/processDesignToDraft";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
-import {
-    warmRegisteredAgreement,
-    getRegisteredAgreement,
-    useRegisteredAgreementsVersion,
-} from "@/lib/registries/useAgreementRegistry";
+import { getRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@figaro-protocol/sdk";
 import { useChainId, usePublicClient } from "wagmi";
@@ -109,7 +105,7 @@ interface InitialState {
 
 function buildBlankInitial(): InitialState {
     const fresh = startSyntheticSession();
-    const root = createSyntheticRootOrder(fresh);
+    const root = createSyntheticOrder(fresh);
     return {
         session: fresh,
         orders: [root.order],
@@ -273,10 +269,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
     // The bound agreements' documents are read from the registry (chain →
     // IPFS) into the session cache the build reads; a read re-derives the
     // identity and the canvas's per-node clauses.
-    const registeredAgreementsVersion = useRegisteredAgreementsVersion();
-    useEffect(() => {
-        for (const key of Object.values(registeredByOrderId)) warmRegisteredAgreement(key);
-    }, [registeredByOrderId]);
+    const registeredAgreementsVersion = useWarmAgreements(undefined, registeredByOrderId);
     // The process-design-scoped terms, clause key → the designer's values.
     const [processDesignClauses, setProcessDesignClauses] = useState<
         Record<string, Record<string, unknown>>
@@ -488,7 +481,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
             }
             const parent = orders.find((o) => o.orderHash === parentOrderId);
             if (!parent) return;
-            const sub = createSyntheticSubOrder(session, parent);
+            const sub = createSyntheticOrder(session, parent);
             setOrders((prev) => [...prev, sub.order]);
         },
         [atOrderCapacity, maxOrders, orders, session],
@@ -586,46 +579,33 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
         return true;
     }, [applyInitial, orders, clausesByOrderId, holdNewDesign]);
 
-    /** Validation result for `buildSnapshot`. Distinguishes the failure
-     *  modes so the caller can surface a specific error before opening
-     *  the wallet. */
-    type SnapshotResult =
-        | { ok: true; snapshot: DesignSnapshot }
-        | { ok: false; reason: "empty-composition" };
-
-    const buildSnapshot = useCallback((): SnapshotResult => {
-        if (orders.length === 0) return { ok: false, reason: "empty-composition" };
+    /** The canvas as a draft, or null while it holds no order. */
+    const buildSnapshot = useCallback((): DesignSnapshot | null => {
+        if (orders.length === 0) return null;
         // The draft gets a stable local handle (assigned once, reused on every
         // save) that keys the local draft + its /edit and /view routes. The
         // PUBLISHED slug is derived from the composition's content at publish
         // time (deriveProcessDesignSlug) — independent of the editorial `name`, which
         // is the designer's own words and may be blank.
         const handle = slug ?? `process-design-draft-${crypto.randomUUID().slice(0, 8)}`;
-        return {
-            ok: true,
-            snapshot: draftSnapshot(handle, draftFields, session),
-        };
+        return draftSnapshot(handle, draftFields, session);
     }, [slug, draftFields, orders, session]);
-
-    function explainSnapshotReason(_reason: "empty-composition"): string {
-        return "Add at least one order before publishing.";
-    }
 
     /** Save the canvas as its named draft, the first half of Save and of
      *  Review: null, with the reason said, when there is nothing to save. */
-    const saveCanvasAsDraft = useCallback((): { snapshot: DesignSnapshot } | null => {
-        const result = buildSnapshot();
-        if (!result.ok) {
-            window.alert(explainSnapshotReason(result.reason));
+    const saveCanvasAsDraft = useCallback((): DesignSnapshot | null => {
+        const snapshot = buildSnapshot();
+        if (!snapshot) {
+            window.alert(EMPTY_CANVAS);
             return null;
         }
         // If the slug changed (rename), drop the old localStorage entry so
         // no stale duplicate is left behind for a list or the review page.
-        if (slug && slug !== result.snapshot.slug) {
+        if (slug && slug !== snapshot.slug) {
             deleteNamedDraft(slug);
         }
-        saveNamedDraft(result.snapshot);
-        return result;
+        saveNamedDraft(snapshot);
+        return snapshot;
     }, [buildSnapshot, slug]);
 
     /** `path` with the `?e2e=` mode flag this page carries, so a test run
@@ -636,17 +616,17 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
     }, [searchParams]);
 
     const handleSaveDraft = useCallback(() => {
-        const result = saveCanvasAsDraft();
-        if (!result) return;
+        const snapshot = saveCanvasAsDraft();
+        if (!snapshot) return;
         // After a save, the saved draft is the newest copy of this work: neither the
         // autosave the canvas wrote nor the draft's own autosave stays, and
         // the canvas autosaves under the draft from here on.
         clearAutosave(autosaveOwnerRef.current);
-        clearAutosave(result.snapshot.slug);
-        autosaveOwnerRef.current = result.snapshot.slug;
-        savedDraftRef.current = result.snapshot;
-        setName(result.snapshot.name);
-        setSlug(result.snapshot.slug);
+        clearAutosave(snapshot.slug);
+        autosaveOwnerRef.current = snapshot.slug;
+        savedDraftRef.current = snapshot;
+        setName(snapshot.name);
+        setSlug(snapshot.slug);
         // Land on the designer's lists, where the newly-saved draft appears
         // under "Your drafts".
         router.push(keepingE2e("/processes/designer"));
@@ -660,13 +640,13 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
         // draft first: the page then sees the exact bytes that will be
         // published. The wallet does NOT open here — the review page's
         // "Confirm publish" is the only place it opens.
-        const result = saveCanvasAsDraft();
-        if (!result) return;
+        const snapshot = saveCanvasAsDraft();
+        if (!snapshot) return;
         // After the review's save, the draft's own autosave is older than what was saved. The new
         // design's autosave stays, so the back button returns to the canvas.
-        clearAutosave(result.snapshot.slug);
-        if (autosaveOwnerRef.current === result.snapshot.slug) savedDraftRef.current = result.snapshot;
-        router.push(keepingE2e(designerViewHref(result.snapshot.slug, "intent=publish")));
+        clearAutosave(snapshot.slug);
+        if (autosaveOwnerRef.current === snapshot.slug) savedDraftRef.current = snapshot;
+        router.push(keepingE2e(designerViewHref(snapshot.slug, "intent=publish")));
     }, [saveCanvasAsDraft, router, keepingE2e]);
 
     // A draft saves as soon as there's a node to save. Publishing, though, puts
@@ -676,7 +656,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
     // from the hash, so editing them never re-slugs.
     const canSaveDraft = orders.length > 0;
     const publishBlockedReason = orders.length === 0
-        ? "Add at least one order to the canvas."
+        ? EMPTY_CANVAS
         : name.trim() === "" ? "Name your process design."
         : summary.trim() === "" ? "Add a short description."
         : description.trim() === "" ? "Add a full description."
@@ -685,10 +665,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
 
     // The composition as publish would build it — the input to the live
     // identity readout. Null while the canvas is empty (nothing to identify).
-    const identitySnapshot = useMemo(() => {
-        const result = buildSnapshot();
-        return result.ok ? result.snapshot : null;
-    }, [buildSnapshot]);
+    const identitySnapshot = useMemo(() => buildSnapshot(), [buildSnapshot]);
 
     // What each node shows on the canvas: the clauses composed on it, or —
     // for an agreement binding a registered agreement — that agreement's
@@ -757,10 +734,7 @@ function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: R
                     ← Process designs
                 </Link>
                 <CompositionAssist
-                    getSnapshot={() => {
-                        const result = buildSnapshot();
-                        return result.ok ? result.snapshot : null;
-                    }}
+                    getSnapshot={buildSnapshot}
                     onImportProcessDesign={handleImportProcessDesign}
                 />
                 {savedHint && (

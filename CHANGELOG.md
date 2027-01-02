@@ -15,6 +15,69 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The SDK, the site and the relay hold each job once
+
+The audit of repeats went through the SDK, the site's library and pages, and the relay. Each job
+they did in two places is now done in one, and the faults met on the way are corrected. No path
+found loses, locks or misdirects a party's tokens. No contract and no part of the proof program
+changed.
+
+- **A failed read is said and read again.** A finding of the token report that is not determined
+  says whether the chain could not be read (`readFailed`), and so does a balance trace that failed.
+  The token panel of the checkout, the orders and the sign page then says so and reads again. A beacon whose
+  implementation could not be read is named as such. The analyst and the site count the contents no
+  gateway answered for, apart from those that are not there. The audit page's hash search says when
+  a read it needs failed. The banner that says the network cannot be reached asks the endpoint the
+  page itself reads through.
+- **A silent gateway no longer holds a read.** The site gives each IPFS gateway 30 seconds, as the
+  agents' runtime does, and then asks the next one. It set no limit before, so a gateway that took
+  the connection and never answered kept the others from being asked. The figure stands once, in the
+  SDK (`IPFS_GATEWAY_TIMEOUT_MS`). An agreement that no gateway served is a failed read; the site
+  took it for an agreement that is not there when the last gateway answered an error status.
+- **Member profiles.** A token whose symbol could not be read holds the profile back, with the
+  reason and a button that reads it again; it was left out of the profile before. The form's draft
+  keeps that row, so a reload no longer loses the typed address, and the review page refuses to
+  publish a draft that holds one.
+- **Orders and payouts.** Resolving and attesting refuse an order row that does not hash to its own
+  order hash before the wallet is asked for anything. The payout panel has a Clear button, which
+  removes the stored routing contract. The order list is read again after an act in the same tab. An
+  amount in the chain's native token carries that token's own symbol and decimals. A dispatch race
+  waits two minutes for replies unless the buyer sets another time. A checkout quantity the buyer
+  has not entered is refused in the sentence the price breakdown shows.
+- **The audit page.** The hash search finds every hash the evidence file's appendix lists,
+  attestation fingerprints included. Two orders that carry the same attested content each show their
+  own read of it.
+- **The contracts page and the deployment check.** Both hash a contract's code, and judge a link or
+  a value the deployment states, by the SDK's one rule. The contracts page now shows a stated link
+  that is no address as different; it compared the deployment record's address instead.
+- **Process designs.** An agreement pinned without a name of its own is named after the design and
+  its order, "<design> · order 1", by the site and by the seeding script, and keeps its summary. The
+  designer refuses a pasted design whose process-wide clauses are a list.
+- **Sealed messages.** Sealed bytes that are not whole bytes of hex are refused as malformed before
+  any key is tried. A sealed delivery whose artifact is not whole bytes of hex is not read.
+- **The relay.** It writes its state file through no link, readable by its own user alone, and
+  under a temporary name no other write uses. When it starts it removes the temporary files
+  that an interrupted run left beside its state file and its journal, and no other file. Its routes,
+  its refusals and its figures are the same.
+- **The scripts.** A script that waits for a transaction refuses one that another transaction
+  replaced; the same call sent again at another gas price still counts.
+- **A log read is asked again in more cases.** The SDK finds a pruned history or a rate limit up to
+  fifteen causes deep in a node's error; it stopped at seven.
+- **The SDK's exports.** Removed: `orderFeeCalls`, whose job `orderFeeBundle` with
+  `coreCommittingCall` does, and `DELEGATION_TYPES`, which `delegationTypedData` replaces. Renamed:
+  `ROOT_AUTHORITY` is `DELEGATION_ROOT_AUTHORITY`, and the type `PublishedSealingKeyField` of
+  `/handoff` is `MemberSealingKey`. Added at the root: `codeDigests`, `linkExpectation`,
+  `statedValue`, `IPFS_GATEWAY_TIMEOUT_MS`, `ForeignLogError`, `logPlace`, `documentFailureText`, `fetchIpfsBytes`,
+  `readDocumentAt`, `walkDocumentAddresses`, `pinnedAgreement` and `CHECKOUT_QUANTITY_SOURCE`, with
+  the types `CodeDigests`, `LinkExpectation`, `StatedValue`, `CommitmentDomain`,
+  `UnsignedDelegation`, `DocumentAnswer` and `DocumentReadOptions`. Added to `/clauses`:
+  `isStageNumber`. Added to `/derive`: `readAttestationContent`, `recoverAttestationContents`,
+  `projectCorpusGraphs`, `newestFirst` and `CONTENT_READ_CONCURRENCY`, with `AttestationContent`,
+  `CorpusGraphs` and `RecoveredContents`. Added to `/handoff`: `openSealedOrderWithAnyKey` and
+  `sealedOrderMessage`. Added to `/agent`: the types `PayloadCheckArgs`, `DesignReader` and
+  `SellerHandlerOpts`. Added to `/signer`: the type `TypedDataToSign`. `ERC20_ABI` gains `transfer`
+  and `transferFrom`.
+
 ### The scripts, the workflows and the configuration hold each job once
 
 The audit of repeats went on to the deployment and devnet scripts, the agents' runtime, CI and the
@@ -57,8 +120,8 @@ part of the proof program changed.
   same phrases, those that tell the protocol as having one equilibrium. The Vitest rules that refuse
   a test which cannot fail stand once for the SDK and the site.
 - **The SDK's new exports.** The SDK exports `errorMessage`, `safeJsonParse`,
-  `safeJsonFromResponse`, `MAX_IPFS_DOCUMENT_BYTES`, and `DELEGATION_TYPES` with `ROOT_AUTHORITY`,
-  by which the DAO's delegation script signs. It also exports the content publishers, which were the
+  `safeJsonFromResponse`, `MAX_IPFS_DOCUMENT_BYTES`, and `DELEGATION_ROOT_AUTHORITY` with
+  `delegationTypedData`, by which the DAO's delegation script signs. It also exports the content publishers, which were the
   site's: `nodePublisher`, `pinServiceInterface`, `pinServiceInterfaces`,
   `registerPinServiceInterface` and their types. No export of the SDK was removed or renamed.
 - **No commit hook is installed.** `husky`, `lint-staged` and the root `prepare` script are removed.
@@ -200,7 +263,7 @@ the storage layout and the results are the same, and `abi/` did not change.
 - **Jobs written twice (step 6 of the plan).** The rule for a transaction the wallet replaced was
   written in the SDK's agent loop and in the site; it is now `minedTransaction`
   (`sdk/src/minedTransaction.ts`, exported), used by both with their messages unchanged. The
-  site's `isValidAddress` calls the SDK's `isAddressHex`, and its own `isBytesHex` is gone. The
+  site checks an address with the SDK's `isAddressHex`, and its own `isBytesHex` is gone. The
   seeding plan reads the clause files through `loadAuthoredSpecs`. Each package keeps one
   `errorText`. `frontend/playwright.config.ts` reads the settings file through `readEnvLines`.
   Five jobs stay, because one home would cross packages that do not import one another or touch
@@ -1999,7 +2062,7 @@ give the detail of each change.
 #### Added
 
 - The order fee: `ORDER_FEE_GAS_DIVISOR`, `ORDER_FEE_SHARES`, `MULTICALL3_ADDRESS`, `MULTICALL3_ABI`,
-  `orderFee`, `orderFeeShares`, `orderFeeCalls`, `orderFeeBundle`, `coreCommittingCall`,
+  `orderFee`, `orderFeeShares`, `orderFeeBundle`, `coreCommittingCall`,
   `planOrderFee`, `readBaseFee`, `readProcessDesigner` and `commitWithOrderFee`, with `OrderFeeRole`,
   `OrderFeeRecipients`, `OrderFeeShare`, `OrderFeeQuote`, `ProcessDesigner`, `ProcessDesignerReader`,
   `Call3Value`, `CommittingCall` and `OrderFeePlanClient`.

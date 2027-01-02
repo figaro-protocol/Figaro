@@ -36,9 +36,10 @@ import {
     type ProcessDesign,
 } from "@figaro-protocol/sdk";
 import { getRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
-import { clauseDesignFills, entriesWithLoadedSpec, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
+import { clauseDesignFills, clauseTitleOrKey, entriesWithLoadedSpec, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { truncateHex } from "@/lib/shared/formatHex";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 
@@ -118,15 +119,15 @@ export interface ComposedClause {
      *  the spec is not loaded. */
     clauseId?: string;
     version?: number;
-    /** The spec's title, or the key when the spec is not loaded. */
+    /** The spec's title, or the key's short form when the spec is not loaded. */
     title: string;
 }
 
 /** The label of one clause key from the loaded spec: its title, name and
- *  version, or the key itself while the spec is not loaded. */
+ *  version, or the key's short form while the spec is not loaded. */
 function clauseLabel(clauseKey: Hex): { clauseId?: string; version?: number; title: string } {
     const spec = getClauseSpec(clauseKey);
-    return spec ? { clauseId: spec.clauseId, version: spec.version, title: spec.title } : { title: clauseKey };
+    return spec ? { clauseId: spec.clauseId, version: spec.version, title: spec.title } : { title: clauseTitleOrKey(clauseKey) };
 }
 
 /** How a review names one clause: the spec's own name and version beside a
@@ -140,12 +141,11 @@ export function composedClauseLabel(clause: Pick<ComposedClause, "clauseKey" | "
  *  `processDesignComposedByAgreement`, keyed the same way. Any spec is anyone's
  *  registration and two specs may share a name, so a review shows the
  *  spec's version beside its name, read from the spec the key names. */
-export function processDesignComposedClauses(hydrated: HydratedProcessDesign): Record<string, ComposedClause[]> {
-    const byAgreement = processDesignComposedByAgreement(hydrated);
+export function processDesignComposedClauses(byAgreement: ReturnType<typeof processDesignComposedByAgreement>): Record<string, ComposedClause[]> {
     return Object.fromEntries(
-        hydrated.processDesign.agreements.map((agreement) => [
-            agreement.id,
-            (Object.keys(byAgreement[agreement.id] ?? {}) as Hex[]).map((clauseKey) => ({ clauseKey, ...clauseLabel(clauseKey) })),
+        Object.entries(byAgreement).map(([agreementId, clauses]) => [
+            agreementId,
+            (Object.keys(clauses) as Hex[]).map((clauseKey) => ({ clauseKey, ...clauseLabel(clauseKey) })),
         ]),
     );
 }
@@ -194,26 +194,22 @@ export function projectSnapshotForReview(snapshot: DesignSnapshot): SnapshotRevi
         const hydrated = builtToHydrated(built);
         const { processDesignHash } = serializeProcessDesign(processDesign);
         const byAgreement = processDesignComposedByAgreement(hydrated);
-        const clausesByAgreement = processDesignComposedClauses(hydrated);
+        const clausesByAgreement = processDesignComposedClauses(byAgreement);
         const boundIds = new Set(Object.keys(snapshot.registeredByOrderId ?? {}));
         const composedByOrderId: Record<string, Record<string, Record<string, unknown>>> = {};
         const composedClausesByOrderId: Record<string, ComposedClause[]> = {};
-        snapshot.orders.forEach((order, index) => {
+        const entries = snapshot.orders.map((order, index) => {
             const entry = processDesign.agreements[index];
-            if (entry === undefined) return;
-            composedByOrderId[order.orderHash] = byAgreement[entry.id] ?? {};
-            composedClausesByOrderId[order.orderHash] = clausesByAgreement[entry.id] ?? [];
+            composedByOrderId[order.orderHash] = byAgreement[entry.id];
+            composedClausesByOrderId[order.orderHash] = clausesByAgreement[entry.id];
+            return { orderId: order.orderHash, agreementHash: entry.agreementHash, bound: boundIds.has(order.orderHash) };
         });
         return {
             ok: true,
             processDesign,
             hydrated,
             newAgreements: built.agreements,
-            entries: snapshot.orders.map((order, index) => ({
-                orderId: order.orderHash,
-                agreementHash: processDesign.agreements[index].agreementHash,
-                bound: boundIds.has(order.orderHash),
-            })),
+            entries,
             processDesignHash,
             slug: deriveProcessDesignSlug(processDesignHash),
             composedByOrderId,
@@ -321,7 +317,7 @@ export function unfilledProcessDesignClauses(
         for (const field of spec.fields) {
             if (!field.required || !fills.includes(field.name)) continue;
             if (isFilledValue(values?.[field.name])) continue;
-            missing.push({ clauseKey, clauseTitle: spec.title ?? clauseKey, fieldLabel: field.label ?? field.name });
+            missing.push({ clauseKey, clauseTitle: clauseTitleOrKey(clauseKey), fieldLabel: fieldLabel(field) });
         }
     }
     return missing;

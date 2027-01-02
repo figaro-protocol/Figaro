@@ -37,8 +37,8 @@ export { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE } from "./c
 export { ERC20_ABI, PROOF_GATEWAY_ABI } from "./outside/abis.js";
 
 // A deployed contract's code against a release's build
-export { maskImmutables, splitMetadata, DEPLOYMENT_LINKS, STATED_CONSTANTS } from "./releaseCode.js";
-export type { CodeRange, MetadataSplit } from "./releaseCode.js";
+export { codeDigests, linkExpectation, maskImmutables, splitMetadata, statedValue, DEPLOYMENT_LINKS, STATED_CONSTANTS } from "./releaseCode.js";
+export type { CodeDigests, CodeRange, LinkExpectation, MetadataSplit, StatedValue } from "./releaseCode.js";
 
 // Swap-funded bond legs (WitnessSwapAndCommitCoordinator's off-chain half)
 export {
@@ -124,6 +124,7 @@ export {
     type DecodedLog,
     type LogPosition,
     logReadRetry,
+    ForeignLogError,
     PRUNED_HISTORY_ATTEMPTS,
     RATE_LIMIT_ATTEMPTS,
     type LogReadRetryKind,
@@ -140,6 +141,7 @@ export {
 export {
     checkEndpointLogAgreement,
     fetchEndpointLogAgreement,
+    logPlace,
 } from "./logAgreement.js";
 export type {
     EndpointLogSet,
@@ -198,7 +200,7 @@ export {
     isNewProcessId,
     ZERO_PROCESS_ID,
 } from "./commitments.js";
-export type { CommitmentParams } from "./commitments.js";
+export type { CommitmentDomain, CommitmentParams } from "./commitments.js";
 
 // Bond calculator
 export {
@@ -236,7 +238,6 @@ export {
     MULTICALL3_ABI,
     orderFee,
     orderFeeShares,
-    orderFeeCalls,
     orderFeeBundle,
     coreCommittingCall,
     planOrderFee,
@@ -253,18 +254,18 @@ export {
     BATCH_LANDING_ABI,
     DELEGATIONS_PARAMETERS,
     DELEGATION_FRAMEWORK,
-    DELEGATION_TYPES,
+    DELEGATION_ROOT_AUTHORITY,
     ETH_ALLOWANCE_PERMISSION,
     EXECUTIONS_PARAMETERS,
-    ROOT_AUTHORITY,
     batchOrderCost,
     batchOrderFeesPaidIn,
+    delegationTypedData,
     grantsOrderAllowance,
     orderAllowanceRequest,
     requestOrderAllowance,
     signOrderAllowance,
 } from "./orderPayment.js";
-export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
+export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, UnsignedDelegation, WalletRpc } from "./orderPayment.js";
 export type { OrderFeeRole, OrderFeePaid, OrderFeeBundleCalls, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // A failed read: the contract's refusal, by kind, or the read's own failure.
@@ -405,8 +406,10 @@ export {
 export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
 // The protobuf encoders and the varint reader the content address is computed with
 export { lengthDelimited, readVarint, varint } from "./contentAddress.js";
-// The one size-capped read of a response body
-export { readCappedBytes, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
+// The one size-capped read of a response body, and the walk over the IPFS gateways
+export { readCappedBytes, IPFS_GATEWAY_TIMEOUT_MS, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
+export { documentFailureText, fetchIpfsBytes, readDocumentAt, walkDocumentAddresses } from "./cappedRead.js";
+export type { DocumentAnswer, DocumentReadOptions } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
 export { forEachConcurrently } from "./boundedConcurrency.js";
 export {
@@ -430,6 +433,7 @@ export {
     composeOrderAgreement,
     buildOrderAgreement,
     parseProjectionHints,
+    pinnedAgreement,
     readBlockHints,
     readProjectionHints,
     isKnownCombine,
@@ -523,6 +527,7 @@ export {
     missingCatalogueMeasures,
     planSubOrderSellers,
     registerRateQuantitySource,
+    CHECKOUT_QUANTITY_SOURCE,
     resolveSubOrderPricing,
     listedPriceInSmallestUnit,
 } from "./checkoutPlan.js";
@@ -597,7 +602,6 @@ export type {
     MemberBrandingMetadata,
     MemberAgentServices,
     MemberAssetReferences,
-    MemberSealingKey,
     CoSellerBinding,
     ProcessDesignBindingRecord,
     BuyerProcessDesignSubscription,
@@ -605,6 +609,7 @@ export type {
     MemberProfileReader,
     ProcessDesignBindingCheck,
 } from "./memberProfile.js";
+export type { MemberSealingKey } from "./handoff/sealingKey.js";
 
 // Member catalog document — the volatile item list pinned to
 // MemberProfileMetadata.catalogURI. Types + strict parser.

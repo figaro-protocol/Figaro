@@ -91,6 +91,24 @@ function DisagreementBanner({ disagreements }: { disagreements: readonly History
     );
 }
 
+/** The waits of the tries made before the page's endpoint is called
+ *  unreachable, and the wait of each try of the background poll after them. */
+const FIRST_TRIES_MS = [1500, 2500, 4000];
+const POLL_MS = 5000;
+
+/** Whether the page's endpoint answers a block number within `ms`. */
+async function endpointAnswers(publicClient: NonNullable<ReturnType<typeof usePublicClient>>, ms: number): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<boolean>((settle) => { timer = setTimeout(() => settle(false), ms); });
+    try {
+        return await Promise.race([publicClient.getBlockNumber().then(() => true), late]);
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 function UnreachableBanner() {
     const publicClient = usePublicClient();
     const [available, setAvailable] = useState<boolean | null>(null);
@@ -98,67 +116,23 @@ function UnreachableBanner() {
     useEffect(() => {
         let mounted = true;
 
-        // Perform a short series of attempts before declaring the RPC unreachable.
-        // If any attempt succeeds we mark available and continue background polling.
-        const initialAttempts = async () => {
-            if (!publicClient) {
-                if (mounted) setAvailable(false);
-                return;
+        // A few tries with a growing wait before the banner shows.
+        const firstTries = async () => {
+            let answered = false;
+            for (const ms of publicClient ? FIRST_TRIES_MS : []) {
+                answered = await endpointAnswers(publicClient!, ms);
+                if (answered) break;
             }
-
-            const timeout = (ms: number) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
-
-            const tryOnce = async (ms: number) => {
-                const race = Promise.race([timeout(ms)]);
-                // Try wagmi publicClient first, then fall back to the window helper if present.
-                const tryClient = async () => {
-                    try {
-                        if (publicClient?.getBlockNumber) return await publicClient.getBlockNumber();
-                    } catch (e) {
-                        // swallow and try fallback
-                    }
-                    try {
-                        const figaroWin = window as typeof window & { figaroPublicClient?: { getBlockNumber: () => Promise<bigint> } };
-                        const wp = figaroWin.figaroPublicClient;
-                        if (wp?.getBlockNumber) return await wp.getBlockNumber();
-                    } catch (e) {
-                        // swallow
-                    }
-                    throw new Error('no-client');
-                };
-
-                return Promise.race([tryClient(), race]);
-            };
-
-            // Try a few times with modest backoff before showing the banner.
-            const attempts = [1500, 2500, 4000];
-            for (let t of attempts) {
-                try {
-                    await tryOnce(t);
-                    if (mounted) setAvailable(true);
-                    return;
-                } catch (e) {
-                    // continue to next attempt
-                }
-            }
-
-            // After initial attempts failed, mark unavailable but continue polling
-            if (mounted) setAvailable(false);
+            if (mounted) setAvailable(answered);
         };
 
-        // Background poll: keep trying to discover the RPC. If found, flip to available.
+        // Then keep asking: an endpoint that answers again removes the banner.
         const poll = async () => {
-            if (!publicClient) return;
-            try {
-                await publicClient.getBlockNumber();
-                if (mounted) setAvailable(true);
-            } catch (e) {
-                // ignore and allow next poll
-            }
+            if (publicClient && await endpointAnswers(publicClient, POLL_MS) && mounted) setAvailable(true);
         };
 
-        initialAttempts();
-        const id = setInterval(poll, 5000);
+        void firstTries();
+        const id = setInterval(() => void poll(), POLL_MS);
         return () => {
             mounted = false;
             clearInterval(id);

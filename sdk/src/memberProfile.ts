@@ -45,7 +45,7 @@ import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
 import type { Agreement } from "./agreement.js";
 import { deriveProcessDesignSlug } from "./process.js";
-import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./handoff/sealingKey.js";
+import { isCanonicalPublicKey, SEALING_KEY_SCHEME, type MemberSealingKey } from "./handoff/sealingKey.js";
 import { verifyPublishedSealingKey, type PublishedSealingKey } from "./handoff/auth.js";
 
 // ── Dependent identity types ──────────────────────────────────────────────────
@@ -89,34 +89,6 @@ export type MemberAgentServices = Record<string, string>;
 /** Asset URIs associated with the member's branding. */
 export interface MemberAssetReferences {
     imageBaseURI?: string;
-}
-
-/**
- * The public key an order is sealed to before any carrier holds it
- * (`sealToKey`, `sealOrder` in `@figaro-protocol/sdk/handoff`). The member's
- * tooling makes the keypair for sealing alone and keeps the private half; the
- * profile carries the public half.
- *
- * What binds the key to the wallet: the wallet's own EIP-712 signature over
- * the key, the chain id and the wallet's address (`signature`, over
- * `sealingKeyTypedData` in `./handoff/auth.js`). `profileSealingKey` takes a
- * key only when that signature recovers to the member the caller names, so a
- * profile that reached the caller from a lying endpoint, a poisoned event
- * cache or an `https://` host names no key the member did not sign. The
- * signature does not say the profile is the member's latest: a source that
- * serves an older profile of the same member serves a key the member once
- * signed. No contract reads the key.
- */
-// lint-allow-duplicate-symbol: the profile's field type; MemberSealingKeyPanel is the frontend panel that publishes one
-export interface MemberSealingKey {
-    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`. */
-    scheme: string;
-    /** X-Wing key: 2,432 lowercase hex characters, no `0x`. */
-    publicKeyHex: string;
-    /** The member's EIP-712 signature over `sealingKeyTypedData` for this key
-     *  and chain: 65 bytes as `0x` hex. A key without one is parsed and never
-     *  sealed to. */
-    signature?: string;
 }
 
 /** Geographic anchor for the member. */
@@ -318,13 +290,7 @@ function parseCoSellerBindingArray(value: unknown, path: string): CoSellerBindin
     if (value === undefined) return undefined;
     return asArrayOf(value, path, (entry, entryPath) => {
         const record = asRecord(entry, entryPath);
-        const addressesRaw = record.addresses;
-        if (!Array.isArray(addressesRaw)) {
-            throw new Error(`${entryPath}.addresses must be an array of addresses.`);
-        }
-        const addresses = addressesRaw.map((addr, j) =>
-            asAddress(addr, `${entryPath}.addresses[${j}]`),
-        );
+        const addresses = asArrayOf(record.addresses, `${entryPath}.addresses`, asAddress);
         const itemIds = parseCoSellerItemIds(record.itemIds, addresses, `${entryPath}.itemIds`);
         return {
             clauseKey: asClauseKey(record.clauseKey, `${entryPath}.clauseKey`),
@@ -352,9 +318,7 @@ function parseCoSellerItemIds(
         if (!designated.has(address)) {
             throw new Error(`${path} key ${key} is not one of the binding's addresses.`);
         }
-        const id = asOptionalString(itemId, `${path}.${address}`);
-        if (id === undefined) throw new Error(`${path}.${address} must be a string.`);
-        out[address] = id;
+        out[address] = asString(itemId, `${path}.${address}`);
     }
     return out;
 }
@@ -378,13 +342,11 @@ const KNOWN_PATHS: readonly ResolutionUniverse[] = ["direct", "batch"];
  *  written for a later reader still parses; an empty list is no declaration. */
 function parseBindingPaths(value: unknown, path: string): ResolutionUniverse[] | undefined {
     if (value === undefined) return undefined;
-    if (!Array.isArray(value)) throw new Error(`${path} must be an array.`);
     const out: ResolutionUniverse[] = [];
-    value.forEach((entry, index) => {
-        if (typeof entry !== "string") throw new Error(`${path}[${index}] must be a string.`);
+    for (const entry of asArrayOf(value, path, asString)) {
         const known = KNOWN_PATHS.find((p) => p === entry);
         if (known && !out.includes(known)) out.push(known);
-    });
+    }
     return out.length > 0 ? out : undefined;
 }
 
@@ -619,6 +581,14 @@ export function projectAgentServices(value: unknown): AgentServiceInfo {
 
 // ── The paths a binding accepts, and the relay a profile names ───────────────
 
+/** The profile's binding of a process design, or undefined when it binds none. */
+function bindingFor(
+    profile: Pick<MemberProfileMetadata, "processDesignBindings">,
+    processDesignHash: `0x${string}`,
+): ProcessDesignBindingRecord | undefined {
+    return profile.processDesignBindings?.find((b) => hexEqual(b.processDesignHash, processDesignHash));
+}
+
 /**
  * The paths the profile's seller accepts an order of `processDesignHash` on:
  * the binding's declared `paths`, the direct path alone where it declares
@@ -628,8 +598,7 @@ export function acceptedPaths(
     profile: Pick<MemberProfileMetadata, "processDesignBindings">,
     processDesignHash: `0x${string}`,
 ): ResolutionUniverse[] {
-    const binding = (profile.processDesignBindings ?? [])
-        .find((b) => hexEqual(b.processDesignHash, processDesignHash));
+    const binding = bindingFor(profile, processDesignHash);
     if (!binding) return [];
     return binding.paths ?? ["direct"];
 }
@@ -717,9 +686,7 @@ export async function checkSellerBindsProcessDesign(
     if (!profile) {
         return { ok: false, reason: `the seller ${seller} publishes no member profile, so it has bound no process design, ${named} included` };
     }
-    const bound = (profile.processDesignBindings ?? [])
-        .some((b) => hexEqual(b.processDesignHash, processDesignHash));
-    if (!bound) {
+    if (!bindingFor(profile, processDesignHash)) {
         return { ok: false, reason: `the seller ${seller} has not bound ${named} in its member profile` };
     }
     if (path !== undefined && !acceptedPaths(profile, processDesignHash).includes(path)) {

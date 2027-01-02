@@ -18,8 +18,12 @@ export interface OrderActsStrip {
     current: string | null;
 }
 
+const APPROVE = { id: "approve", label: "Approve your bond" } as const;
+/** The last act as a seller reads it. */
+const BUYER_CLOSES = { id: "close", label: "Buyer closes the process" } as const;
+
 const BUYER_ACTS = [
-    { id: "approve", label: "Approve your bond" },
+    APPROVE,
     { id: "sign", label: "Sign the order" },
     { id: "send", label: "Send it to the seller" },
     { id: "seller", label: "Seller signs, order committed" },
@@ -49,18 +53,18 @@ export function buyerCheckoutStrip(step: OrderFlowStep, approving: boolean): Ord
 }
 
 const SELLER_ACTS = [
-    { id: "approve", label: "Approve your bond" },
+    APPROVE,
     { id: "sign", label: "Counter-sign" },
     { id: "commit", label: "Order committed" },
-    { id: "close", label: "Buyer closes the process" },
+    BUYER_CLOSES,
 ] as const;
 
 const OFFER_ACTS = [
-    { id: "approve", label: "Approve your bond" },
+    APPROVE,
     { id: "sign", label: "Counter-sign the offer" },
     { id: "return", label: "Return it to the buyer" },
     { id: "buyer", label: "Buyer chooses and commits" },
-    { id: "close", label: "Buyer closes the process" },
+    BUYER_CLOSES,
 ] as const;
 
 /** The seller's acts at `/sign`, on the live path: a buyer-signed order

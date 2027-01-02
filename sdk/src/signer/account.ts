@@ -11,7 +11,7 @@
 import * as net from "node:net";
 import type { Address, Hex, LocalAccount } from "viem";
 import { toAccount } from "viem/accounts";
-import { wireStringify } from "./wire.js";
+import { wireStringify, type SignerOp, type WireResponse } from "./wire.js";
 import { strippingReviver } from "../safeJson.js";
 
 export interface SocketSignerConfig {
@@ -26,7 +26,7 @@ let nextId = 1;
 
 function request(
     config: SocketSignerConfig,
-    op: string,
+    op: SignerOp,
     params: unknown,
 ): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
@@ -47,11 +47,9 @@ function request(
             clearTimeout(timer);
             conn.end();
             try {
-                const res = JSON.parse(buffer.slice(0, nl), strippingReviver) as {
-                    ok: boolean; result?: Record<string, unknown>; error?: string;
-                };
+                const res = JSON.parse(buffer.slice(0, nl), strippingReviver) as WireResponse;
                 if (res.ok && res.result) resolve(res.result);
-                else reject(new Error(res.error || "signer refused"));
+                else reject(new Error((!res.ok && res.error) || "signer refused"));
             } catch (e) {
                 reject(e);
             }

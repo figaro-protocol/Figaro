@@ -38,6 +38,7 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
 vi.mock("@/lib/core/eventCache", () => ({ openHistoryView: async () => ({ client: { getTransaction: (a: { hash: string }) => h.tx(a), getTransactionReceipt: (a: { hash: string }) => h.receipt(a) } }) }));
 
 import { batchLandings, orderFeeDetails, readOrderFeePaid, readOrderFeesPaid, withOrderFees, type TransactionReader } from "@/lib/data/audit/orderFeesPaid";
+import { activeChain } from "@/lib/shared/chains";
 import { DESIGNER } from "../support/parties";
 import { eventBytes } from "./__fixtures__/coreLogs";
 import { FEE_ENFORCER as ENFORCER, FEE_FOUNDER, FEE_SELLER as SELLER } from "../../../test/fixtures/tradeAddresses";
@@ -103,6 +104,17 @@ describe("orderFeeDetails", () => {
         expect(details.orderFeePaidBy).toBe(SENDER);
         expect(details.orderFeePaidTo.toLowerCase()).toBe(`${DESIGNER} 0.0006 eth; ${DAO} 0.0004 eth`);
         expect(orderFeeDetails(null)).toEqual({});
+    });
+
+    it("states the fee in the symbol and the decimals of the chain's own native token", async () => {
+        const kept = activeChain.nativeCurrency;
+        const chain = activeChain as { nativeCurrency: typeof kept };
+        chain.nativeCurrency = { name: "Other", symbol: "OTH", decimals: 15 };
+        try {
+            expect(orderFeeDetails(await readOrderFeePaid(reading(withFee), hash("a1"), hash("0a"), [])).orderFee).toBe("1 OTH");
+        } finally {
+            chain.nativeCurrency = kept;
+        }
     });
 });
 

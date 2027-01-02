@@ -1,6 +1,6 @@
 import { defineChain, type Chain } from "viem";
 import * as viemChains from "viem/chains";
-import { hexEqual, isValidAddress } from "./evm";
+import { hexEqual, isAddressHex } from "./evm";
 import { PUBLISHED_RECORDS, buildRecord, type DeploymentRecord } from "./deploymentRecords";
 
 /** Anvil's default chainId — the single source for the devnet chain id. */
@@ -95,7 +95,7 @@ export function resolvePageDeployment(
         const exact = onChain.find((r) => hexEqual(r.figaroCore, core));
         return exact ? { kind: "published", record: exact } : { kind: "unlisted", chainId, core };
     }
-    if (buildOnChain && isValidAddress(build.figaroCore)) return { kind: "build", named: true };
+    if (buildOnChain && isAddressHex(build.figaroCore)) return { kind: "build", named: true };
     if (onChain.length > 0) return { kind: "published", record: onChain[0] };
     return buildOnChain ? { kind: "build", named: true } : { kind: "unlisted", chainId, core: null };
 }
@@ -115,7 +115,7 @@ export function listedDeployments(
     build: DeploymentRecord = buildRecord(buildChain.id),
     published: readonly DeploymentRecord[] = listedPublished,
 ): DeploymentRecord[] {
-    const own = isValidAddress(build.figaroCore) ? [build] : [];
+    const own = isAddressHex(build.figaroCore) ? [build] : [];
     return [...own, ...published.filter((r) => showable(r) && !own.some((o) => sameDeployment(o, r)))];
 }
 

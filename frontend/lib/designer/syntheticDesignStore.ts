@@ -22,7 +22,7 @@
  * own copies of one draft and is never part of what a party signs.
  */
 
-import { canonicalize } from "@figaro-protocol/sdk";
+import { canonicalize, isPlainRecord } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
 import {
     readJsonStorage,
@@ -196,25 +196,11 @@ function readSnapshot(key: string): DesignSnapshot | null {
 }
 
 /** Whether two snapshots hold the same design: every field but the slug and
- *  the two timestamps, an absent map read as an empty one. */
+ *  the two timestamps, a field left out read as an empty one. */
 function sameDesign(a: DesignSnapshot, b: DesignSnapshot): boolean {
-    const content = (s: DesignSnapshot) => {
-        const serialized = serializeSnapshot(s);
-        return {
-            name: serialized.name,
-            summary: serialized.summary ?? "",
-            description: serialized.description ?? "",
-            imageURI: serialized.imageURI ?? "",
-            imageAlt: serialized.imageAlt ?? "",
-            processId: serialized.processId,
-            nextOrderIndex: serialized.nextOrderIndex,
-            nextSellerIndex: serialized.nextSellerIndex,
-            orders: serialized.orders,
-            clausesByOrderId: serialized.clausesByOrderId ?? {},
-            registeredByOrderId: serialized.registeredByOrderId ?? {},
-            processDesignClauses: serialized.processDesignClauses ?? {},
-        };
-    };
+    const content = (s: DesignSnapshot) => Object.fromEntries(Object.entries(serializeSnapshot(s)).filter(([field, value]) =>
+        !["slug", "createdAt", "updatedAt"].includes(field)
+        && value !== undefined && value !== "" && !(isPlainRecord(value) && Object.keys(value).length === 0)));
     // Keys sorted at every depth, so the order fields were written in does not count.
     return canonicalize(content(a)) === canonicalize(content(b));
 }

@@ -13,7 +13,8 @@
 import { generateOrderKeypair, type EphemeralKeypair } from "@figaro-protocol/sdk/handoff";
 import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 
-const ECDH_KEYS_STORAGE_KEY = "figaro-ecdh-keys";
+/** The session storage key of every ceremony's keypair. */
+export const ECDH_KEYS_STORAGE_KEY = "figaro-ecdh-keys";
 
 /** A stored keypair carries a creation stamp so an ABANDONED ceremony's key
  *  material can be swept by age (an order that never resolves has no terminal

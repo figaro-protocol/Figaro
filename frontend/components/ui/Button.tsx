@@ -59,7 +59,7 @@ const buttonVariants = cva(
                 // the row's consistency wins and the whole row is compact.
                 // Two 28px targets need a real gap between them, or they fail
                 // WCAG 2.5.8's spacing test.
-                compact: "min-h-7 px-3 text-xs",
+                compact: "min-h-7 px-3 py-1.5 text-xs rounded",
                 // Compact's 28px height and its rules, one step smaller in
                 // text and padding, square-cornered: a control inside a form
                 // field's own row.

@@ -7,7 +7,7 @@
 import { ContentImage } from "@/components/shared/ContentImage";
 import { InitialsAvatar } from "@/components/shared/InitialsAvatar";
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
-import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { memberPictureUri } from "@/lib/registries/memberListing";
 
 /**
  * MemberLogo — renders the member's logo from IPFS/HTTP, with two
@@ -41,7 +41,7 @@ export function MemberLogo({
     // IPFS-only: a raw http(s) branding locator is attacker-authorable and
     // hotlinking it deanonymizes the viewer (finding 3). Non-IPFS logos resolve
     // to null and fall through to the initials / neutral placeholder below.
-    const logoURI = branding?.logoURI && resolveMemberDocumentUri(branding.logoURI) ? branding.logoURI : null;
+    const logoURI = memberPictureUri(branding?.logoURI);
 
     if (isLoading) {
         return (

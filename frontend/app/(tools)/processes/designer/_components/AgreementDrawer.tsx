@@ -29,18 +29,17 @@ import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { Order } from "@/lib/core/store";
 import { Button } from "@/components/ui/Button";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { cn } from "@/lib/shared/utils";
 import {
-    warmRegisteredAgreement,
     getRegisteredAgreement,
-    useRegisteredAgreementsVersion,
     usePublishedAgreements,
 } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { useAllRegisteredClauses, type RegisteredClauseEvent } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsProcessDesignScoped, clauseDesignFills, isLiveRegistration } from "@/lib/shared/clauseSpecSource";
+import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsProcessDesignScoped, clauseDesignFills, isLiveRegistration, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { hexEqual } from "@/lib/shared/evm";
 import { ClausesByArticle } from "@/components/runtime/ClausesByArticle";
@@ -402,11 +401,7 @@ function RegisteredAgreementsPanel({
     const liveAgreements = presentValue(agreementsRead);
     // Re-renders as each document is read and verified (the labels read the
     // session cache).
-    useRegisteredAgreementsVersion();
-    useEffect(() => {
-        for (const row of liveAgreements ?? []) warmRegisteredAgreement(row.agreementHash, row.contentURI);
-        if (boundAgreementHash) warmRegisteredAgreement(boundAgreementHash);
-    }, [liveAgreements, boundAgreementHash]);
+    useWarmAgreements(liveAgreements, useMemo(() => (boundAgreementHash ? { bound: boundAgreementHash } : undefined), [boundAgreementHash]));
     const label = (agreementHash: `0x${string}`): string => {
         const doc = getRegisteredAgreement(agreementHash);
         const key = truncateHex(agreementHash, { head: 10, tail: 4 });
@@ -660,15 +655,12 @@ function ClauseControl({
     const spec = getClauseSpec(clauseKey);
     return (
         <div>
-            <label className="flex items-center gap-2 text-xs text-ink-body">
-                {/* Raw: a checkbox, which the Input primitive does not model. */}
-                <input
-                    type="checkbox"
-                    className="h-3.5 w-3.5"
-                    checked={selected}
-                    onChange={(e) => onToggleClause?.(clauseKey, e.target.checked)}
-                    data-testid={`drawer-registry-clause-${clauseKey}`}
-                />
+            <ChoiceRow
+                type="checkbox"
+                checked={selected}
+                onChange={(e) => onToggleClause?.(clauseKey, e.target.checked)}
+                testId={`drawer-registry-clause-${clauseKey}`}
+            >
                 <span
                     className={`text-xs text-ink-primary${spec?.description ? " cursor-help" : ""}`}
                     title={spec?.description}
@@ -676,7 +668,7 @@ function ClauseControl({
                     {clauseTitleOrKey(clauseKey)}
                     {spec ? <span className="ml-1 font-mono text-[10px] text-ink-muted" title={clauseKey}>v{spec.version}</span> : null}
                 </span>
-            </label>
+            </ChoiceRow>
             {selected && spec && spec.fields.length > 0 && (
                 <div className="ml-6 mt-2 space-y-3">
                     {spec.fields

@@ -48,7 +48,8 @@ export {
 
 // ── Witness content addressing ──────────────────────────────────────────────
 
-export { witnessContentCid, witnessContentCidBase32 } from "./witnessContent.js";
+export { readAttestationContent, witnessContentCid, witnessContentCidBase32 } from "./witnessContent.js";
+export type { AttestationContent } from "./witnessContent.js";
 
 // ── Withdraw gate (commits==resolves) ─────────────────────────────────────────
 
@@ -126,6 +127,11 @@ export type {
     OverlayEntry,
     OverlayGraph,
 } from "./overlay.js";
+
+// ── One reader's corpus: contents recovered, events projected ───────────────
+
+export { CONTENT_READ_CONCURRENCY, newestFirst, projectCorpusGraphs, recoverAttestationContents } from "./corpus.js";
+export type { CorpusGraphs, RecoveredContents } from "./corpus.js";
 
 // ── Composition projections (venue-parameterized) ───────────────────────────
 

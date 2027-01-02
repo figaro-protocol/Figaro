@@ -75,7 +75,7 @@ export function ReclaimStakeRow({
                 <ReclaimStakeButton
                     reclaim={reclaim}
                     testId={`${family}-withdraw-button`}
-                    className="py-1.5 rounded border-default text-ink-heading font-semibold disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                    className="border-default text-ink-heading font-semibold disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                 />
             </div>
             <ReclaimStakeNotices reclaim={reclaim} testIdPrefix={`${family}-withdraw`} />

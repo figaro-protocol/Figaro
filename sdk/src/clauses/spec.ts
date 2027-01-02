@@ -12,7 +12,7 @@
  */
 
 import { isPortablePattern, isRunnablePattern } from "./safeRegex.js";
-import { siblingDefaults, standsAlone } from "./fieldValue.js";
+import { LONE_SURROGATE_MESSAGE, siblingDefaults, standsAlone } from "./fieldValue.js";
 import { hasLoneSurrogate, isDecimalIntegerString, isPlainRecord } from "../types.js";
 import { setOwnField } from "../safeJson.js";
 
@@ -370,17 +370,40 @@ export function fieldSetRuleErrors(fields: readonly FieldSpec[], path: string): 
     return errors;
 }
 
-/** A field spec's bound on a count (`minLength`, `maxItems`): `undefined` when
- *  the spec carries none, and `null`, with the error pushed, when it carries
- *  anything but a non-negative integer. */
-function countBound(raw: Record<string, unknown>, name: string, path: string, errors: SpecParseError[]): number | undefined | null {
-    const value = raw[name];
-    if (value === undefined) return undefined;
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-        errors.push({ path: `${path}.${name}`, message: `${name} must be a non-negative integer` });
-        return null;
+/** Reads a field spec's bounds on a count (`minLength`, `maxItems`) onto
+ *  `spec`. False, with the error pushed, when one it carries is anything but
+ *  a non-negative integer. */
+function readCountBounds<K extends string>(
+    raw: Record<string, unknown>,
+    spec: { [Name in K]?: number },
+    names: readonly K[],
+    path: string,
+    errors: SpecParseError[],
+): boolean {
+    for (const name of names) {
+        const value = raw[name];
+        if (value === undefined) continue;
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+            errors.push({ path: `${path}.${name}`, message: `${name} must be a non-negative integer` });
+            return false;
+        }
+        spec[name] = value as (typeof spec)[K];
     }
-    return value;
+    return true;
+}
+
+/** Whether `name` names a field, with the error pushed when it does not. */
+function isFieldName(name: unknown, path: string, errors: SpecParseError[]): name is string {
+    if (typeof name === "string" && name.length > 0) return true;
+    errors.push({ path: `${path}.name`, message: "field name must be a non-empty string" });
+    return false;
+}
+
+/** Whether `required` is a field's `required`, with the error pushed when it is not. */
+function isRequiredFlag(required: unknown, path: string, errors: SpecParseError[]): required is boolean {
+    if (typeof required === "boolean") return true;
+    errors.push({ path: `${path}.required`, message: "required must be a boolean" });
+    return false;
 }
 
 function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[], depth: number): FieldSpec | null {
@@ -389,15 +412,9 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
         return null;
     }
     const name = raw.name;
-    if (typeof name !== "string" || name.length === 0) {
-        errors.push({ path: `${path}.name`, message: "field name must be a non-empty string" });
-        return null;
-    }
+    if (!isFieldName(name, path, errors)) return null;
     const required = raw.required;
-    if (typeof required !== "boolean") {
-        errors.push({ path: `${path}.required`, message: "required must be a boolean" });
-        return null;
-    }
+    if (!isRequiredFlag(required, path, errors)) return null;
     const description = raw.description;
     if (description !== undefined && typeof description !== "string") {
         errors.push({ path: `${path}.description`, message: "description must be a string when present" });
@@ -461,11 +478,7 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
                 }
                 spec.formatFromField = raw.formatFromField;
             }
-            for (const bound of ["minLength", "maxLength"] as const) {
-                const count = countBound(raw, bound, path, errors);
-                if (count === null) return null;
-                if (count !== undefined) spec[bound] = count;
-            }
+            if (!readCountBounds(raw, spec, ["minLength", "maxLength"], path, errors)) return null;
             if (raw.pattern !== undefined) {
                 if (typeof raw.pattern !== "string") {
                     errors.push({ path: `${path}.pattern`, message: "pattern must be a string (regex)" });
@@ -491,19 +504,14 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
         }
         case "integer": {
             const spec: IntegerFieldSpec = { ...base, type: "integer" };
-            if (raw.min !== undefined) {
-                if (typeof raw.min !== "number" || !Number.isSafeInteger(raw.min)) {
-                    errors.push({ path: `${path}.min`, message: "min must be an integer" });
+            for (const key of ["min", "max"] as const) {
+                const bound = raw[key];
+                if (bound === undefined) continue;
+                if (typeof bound !== "number" || !Number.isSafeInteger(bound)) {
+                    errors.push({ path: `${path}.${key}`, message: `${key} must be an integer` });
                     return null;
                 }
-                spec.min = raw.min;
-            }
-            if (raw.max !== undefined) {
-                if (typeof raw.max !== "number" || !Number.isSafeInteger(raw.max)) {
-                    errors.push({ path: `${path}.max`, message: "max must be an integer" });
-                    return null;
-                }
-                spec.max = raw.max;
+                spec[key] = bound;
             }
             return spec;
         }
@@ -584,22 +592,12 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
             }
             // An item's own `name` and `required` are replaced here, and are
             // still held to their shapes when the spec writes them.
-            if (raw.items.name !== undefined && (typeof raw.items.name !== "string" || raw.items.name.length === 0)) {
-                errors.push({ path: `${path}.items.name`, message: "field name must be a non-empty string" });
-                return null;
-            }
-            if (raw.items.required !== undefined && typeof raw.items.required !== "boolean") {
-                errors.push({ path: `${path}.items.required`, message: "required must be a boolean" });
-                return null;
-            }
+            if (raw.items.name !== undefined && !isFieldName(raw.items.name, `${path}.items`, errors)) return null;
+            if (raw.items.required !== undefined && !isRequiredFlag(raw.items.required, `${path}.items`, errors)) return null;
             const items = parseFieldSpec({ ...raw.items, name: "*", required: true }, `${path}.items`, errors, depth + 1);
             if (items === null) return null;
             const spec: ArrayFieldSpec = { ...base, type: "array", items };
-            for (const bound of ["minItems", "maxItems"] as const) {
-                const count = countBound(raw, bound, path, errors);
-                if (count === null) return null;
-                if (count !== undefined) spec[bound] = count;
-            }
+            if (!readCountBounds(raw, spec, ["minItems", "maxItems"], path, errors)) return null;
             return spec;
         }
         case "object": {
@@ -654,7 +652,7 @@ function loneSurrogateIssues(raw: Record<string, unknown>, errors: SpecParseErro
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
         const [value, path] = next;
         if (typeof value === "string") {
-            if (hasLoneSurrogate(value)) errors.push({ path, message: "string holds a lone UTF-16 surrogate" });
+            if (hasLoneSurrogate(value)) errors.push({ path, message: LONE_SURROGATE_MESSAGE });
         } else if (Array.isArray(value)) {
             for (let i = 0; i < value.length; i++) pending.push([value[i], `${path}[${i}]`]);
         } else if (isPlainRecord(value)) {

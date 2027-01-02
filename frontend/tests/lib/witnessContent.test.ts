@@ -41,6 +41,7 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { limitsReachedAtOnce, silentFetch } from "../support/silentGateway";
 import { storageEntries, storageRefusesWrites } from "../support/browserState";
 import golden from "../../../test/fixtures/witness-content-golden.json";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
@@ -217,6 +218,15 @@ describe("fetchWitnessContent", () => {
 
     it("resolves absence (a 404, a withheld or erased payload) as null", async () => {
         expect(await fetchWitnessContent(GOLDEN_REF, { fetch: stubFetch(new Uint8Array(), false) })).toBeNull();
+    });
+
+    it("throws when a gateway failed or did not answer, never absence", async () => {
+        const answering = (status: number) => vi.fn().mockResolvedValue({ ok: false, status, statusText: "", headers: { get: () => null } });
+        await expect(fetchWitnessContent(GOLDEN_REF, { fetch: answering(500) })).rejects.toThrow("answered 500");
+        await expect(fetchWitnessContent(GOLDEN_REF, { fetch: vi.fn().mockRejectedValue(new TypeError("Failed to fetch")) })).rejects.toThrow("gave no answer");
+        limitsReachedAtOnce();
+        await expect(fetchWitnessContent(GOLDEN_REF, { fetch: silentFetch })).rejects.toThrow("gave no answer (TimeoutError");
+        vi.restoreAllMocks();
     });
 
     it("rejects a malformed fingerprint without fetching", async () => {
@@ -429,6 +439,18 @@ function keepTwoContents(order: Hex) {
     keepPrivateWitnessContent(H, { orderHash: order, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
     return { a, b };
 }
+
+describe("the stage in a kept entry's storage key", () => {
+    it("is read one way: an entry keyed under a stage no attestation can have (300) is neither counted nor exported", () => {
+        const { a } = keepTwoContents(`0x${"3e".repeat(32)}`);
+        const [key, text] = keptEntries().find(([k]) => k.endsWith(keccak256(a)))!;
+        window.localStorage.removeItem(key);
+        window.localStorage.setItem(key.replace(`:1:${keccak256(a)}`, `:300:${keccak256(a)}`), text);
+        expect(keptEntries()).toHaveLength(2);
+        expect(countHeldWitnessContent(H)).toBe(1);
+        expect(JSON.parse(exportKeptWitnessContent(H)!).entries.map((e: { stage: number }) => e.stage)).toEqual([1]);
+    });
+});
 
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;

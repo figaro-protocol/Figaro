@@ -25,12 +25,11 @@ cd frontend && npm install
 # Rust deps for prover
 cd prover && cargo fetch
 
-# SP1 toolchain for prover (cargo prove + the succinct guest toolchain). The
-# release is the one prover/Cargo.lock resolves for sp1-sdk — read it, never
-# type it (the CI workflows and the prover box make the same read):
-curl -L https://sp1up.succinct.xyz | bash
-sp1up --version "v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' prover/Cargo.lock)"
 ```
+
+The prover also needs the SP1 toolchain (`cargo prove` and the succinct guest
+toolchain), at the release `prover/Cargo.lock` names: install it as
+`prover/README.md` § "Prerequisites" says.
 
 ### IPFS (Kubo) — native, not Docker
 

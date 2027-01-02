@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { keccak256 } from "viem";
 import { labelHash, upperHex } from "./hex.js";
-import { asAddress, asArrayOf, asBoolean, asClauseKey, asEnum, asOptionalAddress, asOptionalNumber, asOptionalString, asRecord, asString } from "../src/documentParse.js";
+import { asAddress, asArrayOf, asBoolean, asClauseKey, asOptionalEnum, asOptionalAddress, asOptionalNumber, asOptionalString, asRecord, asString } from "../src/documentParse.js";
 import { strippedKeyPath, strippingReviver } from "../src/safeJson.js";
 import { depthsOverParents, topologicalOrder } from "../src/topology.js";
 import { witnessContentCid, witnessContentCidBase32 } from "../src/derive/witnessContent.js";
@@ -29,8 +29,8 @@ describe("documentParse — each helper refuses the wrong shape, naming the path
         expect(() => asArrayOf("x", "$.list", asString)).toThrow("$.list must be an array.");
         expect(asOptionalNumber(undefined, "$.n")).toBeUndefined();
         expect(() => asOptionalNumber(Number.NaN, "$.n")).toThrow("$.n must be a number.");
-        expect(asEnum("pickup", new Set(["pickup", "delivery"]), "$.mode")).toBe("pickup");
-        expect(() => asEnum("teleport", new Set(["pickup", "delivery"]), "$.mode")).toThrow("$.mode must be one of: pickup, delivery.");
+        expect(asOptionalEnum("pickup", new Set(["pickup", "delivery"]), "$.mode")).toBe("pickup");
+        expect(() => asOptionalEnum("teleport", new Set(["pickup", "delivery"]), "$.mode")).toThrow("$.mode must be one of: pickup, delivery.");
     });
 
     it("an address is any 20-byte hex, of either case; a clause key is 32 bytes", () => {

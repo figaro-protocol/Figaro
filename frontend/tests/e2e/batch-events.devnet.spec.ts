@@ -72,6 +72,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { keccak256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { ECDH_KEYS_STORAGE_KEY } from '@/lib/data/handoff/ecdh';
 import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, primeRegisteredClauseSpecs, readLocalDeploymentConfig, routeTwoLegs, spentAllowance, anchoredProcessDesign, deployed, sendAs } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, submitRelayCommit, withRelay } from './relayProcess';
@@ -235,20 +236,20 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             // from a relay.
             await witnessAgreement(page, [BUYER.address], commitment.checkoutHash, agreement);
             const ecdhKey = `${BUYER.address.toLowerCase()}:${orderHash}`;
-            await page.addInitScript((storeKey: string) => {
+            await page.addInitScript(([keysAt, storeKey]) => {
                 // The buyer's tab holds a sealed-handoff key for the order (seeded once, so a later
                 // navigation does not put back what the purge removed).
                 if (!window.sessionStorage.getItem('batch-events-seeded')) {
                     window.sessionStorage.setItem('batch-events-seeded', '1');
-                    window.sessionStorage.setItem('figaro-ecdh-keys', JSON.stringify({
+                    window.sessionStorage.setItem(keysAt, JSON.stringify({
                         [storeKey]: { privateKeyHex: '11'.repeat(32), publicKeyHex: '02' + '22'.repeat(32), createdAt: Date.now() },
                     }));
                 }
-            }, ecdhKey);
-            const ecdhHeld = () => page.evaluate((key) => {
-                const store = JSON.parse(window.sessionStorage.getItem('figaro-ecdh-keys') ?? '{}');
+            }, [ECDH_KEYS_STORAGE_KEY, ecdhKey] as const);
+            const ecdhHeld = () => page.evaluate(([keysAt, key]) => {
+                const store = JSON.parse(window.sessionStorage.getItem(keysAt) ?? '{}');
                 return key in store;
-            }, ecdhKey);
+            }, [ECDH_KEYS_STORAGE_KEY, ecdhKey] as const);
 
             // ── The order page, while the order is still open: the batched attestation. ──
             await openOrderPage(page, BUYER.address, processId, undefined, 60000);

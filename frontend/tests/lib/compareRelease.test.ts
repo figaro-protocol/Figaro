@@ -151,6 +151,13 @@ describe("the constants", () => {
         expect(ls[0].comparisons).toEqual([{ against: "the address the expected-values file states for this link", value: CORE, result: "same" }]);
     });
 
+    // Fails if a stated value that is no address is passed over and the
+    // record's address compared in its place: the deployment check fails on it.
+    it("holds a link to a stated value that is no address, which nothing matches", () => {
+        const { lines: ls } = lines(deployed, { figaroCore: CORE }, {}, { links: { "attestationCoordinator.core": "0xabc" } });
+        expect(ls[0].comparisons).toEqual([{ against: "the address the expected-values file states for this link", value: '"0xabc"', result: "differs" }]);
+    });
+
     // Fails if "absent" is read as an address, or a getter the code has is
     // taken for the stated absence.
     it("holds a link stated absent to a getter the contract refuses", () => {

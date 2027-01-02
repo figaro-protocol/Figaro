@@ -1,23 +1,17 @@
 /**
- * Commerce service types — the abstraction boundary between UI and chain.
- *
- * Components consume `useCommerce()` for identity and `useCheckout(token)` for
- * the full checkout lifecycle. Nothing downstream of these hooks imports from
- * wagmi directly.
+ * Commerce service types: what `useCommerce()` answers (the connected wallet's
+ * address) and the handle `useCheckout(token, spender)` gives the checkout.
  */
 
-import type { OrderPreview } from "@/lib/checkout/orderPreview";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import type { BuyerFundingRequest, NotSentReason, OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
+import type { OrderFlowStep, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 
 // ── Identity ────────────────────────────────────────────────────
 
 
 export interface CommerceIdentity {
     address: `0x${string}` | undefined;
-    isConnected: boolean;
-    chainId: number;
 }
 
 // ── Token state ─────────────────────────────────────────────────
@@ -44,6 +38,10 @@ interface OrderFlowState {
     error: string | null;
     payload: CommitmentPayload | null;
 }
+
+/** The order flow's own functions: the checkout's signing functions take
+ *  their shapes from it. */
+type OrderCommitmentFlow = ReturnType<typeof useOrderCommitmentFlow>;
 
 // ── useCheckout return type ─────────────────────────────────────
 
@@ -75,12 +73,12 @@ export interface CheckoutHandle {
     // payload then holds BOTH signatures and arrives commit-ready; their
     // `onNotSent` is told of a sub-order signed and kept, not sent, and why
     // (`NotSentReason`).
-    signRoot: (preview: OrderPreview, funding?: BuyerFundingRequest) => Promise<CommitmentPayload>;
-    signAndShare: (preview: OrderPreview, funding?: BuyerFundingRequest, opts?: { sellerSig?: `0x${string}`; onNotSent?: (payload: CommitmentPayload, reason: NotSentReason) => void }) => Promise<CommitmentPayload>;
+    signRoot: OrderCommitmentFlow["signCommitment"];
+    signAndShare: OrderCommitmentFlow["signAndShare"];
     // Quotes the swap leg of every order of one checkout before its first
     // signature and refuses a sum of caps above the allowance; the returned
     // request carries each order's quote to its sign.
-    quoteBuyerFunding: (previews: readonly OrderPreview[], funding: BuyerFundingRequest) => Promise<BuyerFundingRequest>;
+    quoteBuyerFunding: OrderCommitmentFlow["quoteBuyerFunding"];
 
     // Order status
     order: OrderFlowState;

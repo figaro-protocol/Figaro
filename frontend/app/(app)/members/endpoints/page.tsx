@@ -17,11 +17,7 @@ export default function OnboardingEndpointsPage() {
         <OnboardingShell
             stepId="endpoints"
             title="Your endpoints"
-            description={
-                <p>
-                    {DESCRIPTION} <EndpointsNote />
-                </p>
-            }
+            description={<>{DESCRIPTION} <EndpointsNote /></>}
         >
             <OnboardingEndpointsForm nextHref="/members/review" />
         </OnboardingShell>

@@ -49,7 +49,7 @@ where
 /// A contract address from `key`, the zero address (none configured) when
 /// unset.
 fn env_address(key: &str) -> Address {
-    env_parsed(key, "0x0000000000000000000000000000000000000000")
+    env_parsed(key, &Address::ZERO.to_string())
 }
 
 /// The relay's refusal to start: what `error!` takes is logged, and the

@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import type { BaseFigureProps, FigureText } from "@/components/figures/BaseFigureProps";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 import { TextLines } from "@/components/figures/TextLines";
@@ -12,7 +11,7 @@ interface DesignGraphNode {
     branch?: boolean;
 }
 
-export interface DesignGraphCollapseFigureProps extends BaseFigureProps {
+export interface DesignGraphCollapseFigureProps extends BaseFigureProps, FigureText {
     /** The design-layer graph, in operational order. */
     designNodes: readonly DesignGraphNode[];
     /** The commit sequence FigaroCore sees, in commit order. */
@@ -31,9 +30,6 @@ export interface DesignGraphCollapseFigureProps extends BaseFigureProps {
      *  branch column and the right panel begins at x=206, so a longer line runs
      *  under the commit sequence. */
     branchNote?: string;
-    figureTitle: string;
-    figureDesc: string;
-    caption: ReactNode;
 }
 
 /**

@@ -10,7 +10,7 @@
 import { getAddress, type PublicClient } from "viem";
 import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { activeChain } from "@/lib/shared/chains";
-import { isEmptyHex, isValidAddress } from "@/lib/shared/evm";
+import { isEmptyHex, isAddressHex } from "@/lib/shared/evm";
 
 type Stored = Record<string, unknown>;
 
@@ -30,16 +30,16 @@ export function contractSetting(storageKey: string): ContractSetting {
     return {
         read(chainId = activeChain.id) {
             const value = readJsonStorage<Stored>(storageKey, {})[String(chainId)];
-            return typeof value === "string" && isValidAddress(value) ? (value as `0x${string}`) : null;
+            return typeof value === "string" && isAddressHex(value) ? (value as `0x${string}`) : null;
         },
         write(address, chainId = activeChain.id) {
             const next: Record<string, string> = {};
             for (const [id, value] of Object.entries(readJsonStorage<Stored>(storageKey, {}))) {
-                if (id !== String(chainId) && typeof value === "string" && isValidAddress(value)) next[id] = value;
+                if (id !== String(chainId) && typeof value === "string" && isAddressHex(value)) next[id] = value;
             }
             if (address !== null) {
                 const trimmed = address.trim();
-                if (!isValidAddress(trimmed)) return false;
+                if (!isAddressHex(trimmed)) return false;
                 next[String(chainId)] = trimmed;
             }
             return writeJsonStorage(storageKey, next);
@@ -64,7 +64,7 @@ export async function checkContractCode(
     address: string,
 ): Promise<{ status: "code"; address: `0x${string}` } | ContractCheckRefusal> {
     const trimmed = address.trim();
-    if (!isValidAddress(trimmed)) return { status: "refused", reason: `Not an address: ${trimmed || "(empty)"}.` };
+    if (!isAddressHex(trimmed)) return { status: "refused", reason: `Not an address: ${trimmed || "(empty)"}.` };
     const checksummed = getAddress(trimmed);
     let code: `0x${string}` | undefined;
     try {

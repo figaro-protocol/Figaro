@@ -27,7 +27,7 @@
  *      the others are not affected.
  *
  * The sealed payload is bounded (`PRIVATE_FILINGS_MAX_COUNT` entries,
- * `PRIVATE_FILINGS_MAX_BYTES` of encoded content in all), refused over the
+ * `CEREMONY_MAX_BYTES` of encoded content in all), refused over the
  * bound by the sender before it seals, and by the receiver twice: a sealed
  * message longer than any payload within the bound makes
  * (`PRIVATE_FILINGS_MAX_BLOB_CHARS`) before it is opened, and a payload
@@ -35,8 +35,9 @@
  */
 import type { Hex } from "viem";
 import { anchorAttestationContent } from "@figaro-protocol/sdk";
+import { isStageNumber } from "@figaro-protocol/sdk/clauses";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
-import { hexEqual, isBytes32Hex, isBytesHex, isUint8Stage } from "@/lib/shared/evm";
+import { hexEqual, isBytes32Hex, isBytesHex } from "@/lib/shared/evm";
 import {
     encodedSetPrivacy,
     keepReceivedWitnessContent,
@@ -46,6 +47,7 @@ import {
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import type { AnchorExpectation } from "./handoffAnchorState";
 import {
+    CEREMONY_MAX_BYTES,
     openCeremonyBlob,
     requestCeremonyKey,
     sendCeremonyBlob,
@@ -62,10 +64,6 @@ export function filingsCeremonyId(orderId: string): string {
 /** The most entries one sealed payload carries. */
 export const PRIVATE_FILINGS_MAX_COUNT = 64;
 
-/** The most encoded content, in bytes, one sealed payload carries in all:
- *  the content delivery's channel-sized cap. */
-export const PRIVATE_FILINGS_MAX_BYTES = 128 * 1024;
-
 /** The most characters of the sealed text one entry spends beside its
  *  content's hex: the keys, the order hash, the clause key, the content
  *  reference and the stage, written as `sendPrivateFilings` writes them
@@ -78,7 +76,7 @@ const ENTRY_TEXT_BESIDE_CONTENT = 320;
  *  a longer blob before it decrypts or parses anything, so the bound holds
  *  whatever size the transport lets through. */
 export const PRIVATE_FILINGS_MAX_BLOB_CHARS = Math.ceil(
-    ((2 * PRIVATE_FILINGS_MAX_BYTES + PRIVATE_FILINGS_MAX_COUNT * ENTRY_TEXT_BESIDE_CONTENT + 16 + 28) * 4) / 3,
+    ((2 * CEREMONY_MAX_BYTES + PRIVATE_FILINGS_MAX_COUNT * ENTRY_TEXT_BESIDE_CONTENT + 16 + 28) * 4) / 3,
 );
 
 /** One private filing: where it sits on the chain, and its encoded bytes. */
@@ -113,12 +111,15 @@ function placeKey(att: { clauseId: string; stage: number; contentRef: string }):
     return `${att.clauseId}:${att.stage}:${att.contentRef}`.toLowerCase();
 }
 
+/** The bound of one delivery, as both refusals state it. */
+const BOUND_SENTENCE = `A delivery of private filings carries at most ${PRIVATE_FILINGS_MAX_COUNT} filings and ${Math.round(CEREMONY_MAX_BYTES / 1024)} KiB of content`;
+
 /** The refusal of a list over the bound, in the words both sides show;
  *  null within it. */
 function boundRefusal(filings: readonly { content: string }[]): string | null {
     const bytes = filings.reduce((sum, f) => sum + Math.max(0, f.content.length - 2) / 2, 0);
-    if (filings.length > PRIVATE_FILINGS_MAX_COUNT || bytes > PRIVATE_FILINGS_MAX_BYTES) {
-        return `A delivery of private filings carries at most ${PRIVATE_FILINGS_MAX_COUNT} filings and ${Math.round(PRIVATE_FILINGS_MAX_BYTES / 1024)} KiB of content; this one holds ${filings.length} filings and ${Math.ceil(bytes / 1024)} KiB.`;
+    if (filings.length > PRIVATE_FILINGS_MAX_COUNT || bytes > CEREMONY_MAX_BYTES) {
+        return `${BOUND_SENTENCE}; this one holds ${filings.length} filings and ${Math.ceil(bytes / 1024)} KiB.`;
     }
     return null;
 }
@@ -207,7 +208,7 @@ function readEntry(raw: unknown, orderId: string): PrivateFiling | null {
     if (!raw || typeof raw !== "object") return null;
     const e = raw as Record<string, unknown>;
     if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isBytes32Hex(e.contentRef)) return null;
-    if (!isUint8Stage(e.stage)) return null;
+    if (!isStageNumber(e.stage)) return null;
     if (!isBytesHex(e.content)) return null;
     if (!hexEqual(e.orderHash as string, orderId)) return null;
     const content = anchorAttestationContent(e.content as Hex, e.contentRef as Hex);
@@ -240,7 +241,7 @@ export async function decryptPrivateFilings(params: {
     if (params.blobB64.length > PRIVATE_FILINGS_MAX_BLOB_CHARS) {
         return {
             filings: [], dropped: 0,
-            refusal: `A delivery of private filings carries at most ${PRIVATE_FILINGS_MAX_COUNT} filings and ${Math.round(PRIVATE_FILINGS_MAX_BYTES / 1024)} KiB of content; this sealed message is larger than any such delivery, so it was not opened.`,
+            refusal: `${BOUND_SENTENCE}; this sealed message is larger than any such delivery, so it was not opened.`,
         };
     }
     const entries = await openCeremonyBlob(params, filingsCeremonyId(params.orderId), readFilingsList);

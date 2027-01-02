@@ -65,6 +65,8 @@ describe("parseProcessDesignJson", () => {
         expect(narrow(r, "ok", false).error).toMatch(/clause key/);
         const terms = parseProcessDesignJson(JSON.stringify({ ...processDesign, processDesignClauses: { "some-term": {} } }));
         expect(terms.ok).toBe(false);
+        const list = parseProcessDesignJson(JSON.stringify({ ...processDesign, processDesignClauses: [] }));
+        expect(narrow(list, "ok", false).error).toMatch(/maps clause keys/);
     });
 
     it("accepts a bare process design, and the handoff bundle with its agreements", () => {

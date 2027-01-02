@@ -18,6 +18,8 @@ import { fetchAgreement, saveAgreementUri, witnessedAgreementUri } from "@/lib/c
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { SELLER_2 } from "../support/parties";
+import { limitsReachedAtOnce, silentFetch } from "../support/silentGateway";
+import { IMAGE_CID } from "../support/contentAddress";
 import { AGREEMENT, evidenceTransport } from "../support/witnessedAgreement";
 
 const TAMPERED: Agreement = { ...AGREEMENT, clauses: [{ clause: `0x${"0c".repeat(32)}`, data: { payment: "2" } }] };
@@ -45,6 +47,26 @@ describe("fetchAgreement keeps only a body that hashes to its checkoutHash", () 
         expect(await fetchAgreement(checkoutHash, "ipfs://QmSwapped", { evidenceTransport: transport, holder: HOLDER }))
             .toEqual({ status: "absent" });
         expect(witnessedAgreementUri(HOLDER, checkoutHash)).not.toBe("ipfs://QmSwapped");
+    });
+});
+
+describe("fetchAgreement when no gateway serves the agreement", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+    });
+
+    it.each([404, 500, 504])("the first gateway stays silent and the last answers %d: the read failed, never an agreement that is not there", async (status) => {
+        vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
+        limitsReachedAtOnce();
+        const asked: string[] = [];
+        vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+            asked.push(new URL(url).origin);
+            return asked.length === 1 ? silentFetch(url, init) : Promise.resolve(new Response("", { status }));
+        });
+        expect(await fetchAgreement(computeCheckoutHash(AGREEMENT), `ipfs://${IMAGE_CID}`)).toEqual({ status: "failed" });
+        expect(asked).toHaveLength(2);
     });
 });
 

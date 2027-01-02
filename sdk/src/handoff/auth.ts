@@ -36,7 +36,7 @@ import { buildDomain } from "../commitments.js";
 import { hexEqual, isSignature65Hex, isAddressHex } from "../types.js";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "./messages.js";
 import type { SealedReplyKey } from "./ecdh.js";
-import { isCanonicalPublicKey, SEALING_KEY_SCHEME } from "./sealingKey.js";
+import { isCanonicalPublicKey, SEALING_KEY_SCHEME, type MemberSealingKey } from "./sealingKey.js";
 
 /** The two ECDH ceremony messages carry wallet authentication. */
 export type AuthenticatedEcdhMessage = EcdhPubkeyMessage | EcdhWrappedKeyMessage;
@@ -80,8 +80,13 @@ export interface HandoffMessageFields {
 
 /** The typed data a sender passes to `signTypedData` for one message. */
 export function handoffMessageTypedData(fields: HandoffMessageFields, deployment: HandoffDeployment) {
+    return messageTypedData(fields, buildDomain(deployment.chainId, deployment.contract));
+}
+
+/** One `HandoffMessage` under `domain`: every kind is put together here. */
+function messageTypedData<Domain>(fields: HandoffMessageFields, domain: Domain) {
     return {
-        domain: buildDomain(deployment.chainId, deployment.contract),
+        domain,
         types: HANDOFF_MESSAGE_TYPES,
         primaryType: "HandoffMessage" as const,
         message: {
@@ -267,27 +272,14 @@ export function sealingKeyTypedData(fields: SealingKeyFields) {
         throw new Error("The sealing key is not a public key in its one spelling.");
     }
     const member = fields.member.toLowerCase() as Address;
-    return {
-        domain: sealingKeyDomain(fields.chainId),
-        types: HANDOFF_MESSAGE_TYPES,
-        primaryType: "HandoffMessage" as const,
-        message: {
-            kind: "SEALING_KEY",
-            ceremony: SEALING_KEY_SCHEME,
-            sender: member,
-            recipient: member,
-            ts: 0n,
-            bodyHash: keccak256(toBytes(fields.publicKeyHex)),
-        },
-    };
-}
-
-/** A sealing key as a member profile publishes it (`MemberSealingKey`). */
-export interface PublishedSealingKeyField {
-    scheme: string;
-    publicKeyHex: string;
-    /** The member's EIP-712 signature over `sealingKeyTypedData`. */
-    signature?: string;
+    return messageTypedData({
+        kind: "SEALING_KEY",
+        ceremony: SEALING_KEY_SCHEME,
+        sender: member,
+        recipient: member,
+        ts: 0,
+        body: fields.publicKeyHex,
+    }, sealingKeyDomain(fields.chainId));
 }
 
 /**
@@ -306,7 +298,7 @@ export interface PublishedSealingKeyField {
  */
 export async function signedSealingKey(params: SealingKeyFields & {
     sign: (typedData: ReturnType<typeof sealingKeyTypedData>) => Promise<Hex>;
-}): Promise<PublishedSealingKeyField & { signature: string }> {
+}): Promise<MemberSealingKey & { signature: string }> {
     const field = {
         scheme: SEALING_KEY_SCHEME,
         publicKeyHex: params.publicKeyHex,
@@ -341,7 +333,7 @@ export type PublishedSealingKey =
  * a key, and every key its profile names is `unbound`. Never throws.
  */
 export async function verifyPublishedSealingKey(
-    key: PublishedSealingKeyField | null | undefined,
+    key: MemberSealingKey | null | undefined,
     expect: { member: string; chainId: number },
 ): Promise<PublishedSealingKey> {
     if (!key || key.scheme !== SEALING_KEY_SCHEME || !isCanonicalPublicKey(key.publicKeyHex)) return { status: "absent" };

@@ -7,15 +7,13 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenTransfer from "@/lib/core/useTokenTransfer";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { hexEqual } from "@/lib/shared/evm";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
-import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 
 type Address = `0x${string}`;
 
@@ -81,16 +79,13 @@ interface Props {
  */
 export function PartyTransferPanel({ token, self, orders, onBatchPath }: Props) {
     const recipients = useMemo(() => transferRecipients(orders, self), [orders, self]);
-    const { decimals, loading: decimalsLoading } = useTokenDecimals(token);
-    const { data: symbol } = useTokenSymbol(token);
+    const { decimals, decimalsLoading, symbol, figure } = useTokenFigure(token);
     const { read: balanceRead, refetch: refetchBalance } = useTokenBalance(token, self);
     const { transfer, transferCall, isSending } = useTokenTransfer({ tokenAddress: token, owner: self });
     const [to, setTo] = useState<string>("");
     const [amount, setAmount] = useState("");
     const { error, run } = useBusyAction();
     const [sent, setSent] = useState<{ hash: Address; to: Address; amount: bigint } | null>(null);
-
-    const unit = typeof symbol === "string" && symbol.length > 0 ? symbol : null;
 
     const parsed = parseSendableToken(amount, decimals);
     const amountRefused = typedAmountRefusal(amount, decimals);
@@ -128,7 +123,7 @@ export function PartyTransferPanel({ token, self, orders, onBatchPath }: Props) 
             </p>
             {balanceRead.status === "present" && decimals !== undefined && (
                 <p className="text-xs text-ink-body" data-testid="party-transfer-balance">
-                    Your balance: {tokenFigureWithSymbol(balanceRead.value, decimals, unit)}
+                    Your balance: {figure(balanceRead.value)}
                 </p>
             )}
             {balanceRead.status === "failed" && (
@@ -162,7 +157,7 @@ export function PartyTransferPanel({ token, self, orders, onBatchPath }: Props) 
                         ))}
                     </Select>
                     <label className="block text-xs text-ink-muted" htmlFor="party-transfer-amount">
-                        Amount{unit ? ` (${unit})` : ""}
+                        Amount{symbol ? ` (${symbol})` : ""}
                     </label>
                     <Input
                         id="party-transfer-amount"
@@ -204,7 +199,7 @@ export function PartyTransferPanel({ token, self, orders, onBatchPath }: Props) 
                     proseClassName="text-xs text-ink-body"
                     rows={[
                         { label: "To", value: sent.to, testId: "party-transfer-sent-to" },
-                        { label: "Amount", value: tokenFigureWithSymbol(sent.amount, decimals, unit), testId: "party-transfer-sent-amount" },
+                        { label: "Amount", value: figure(sent.amount), testId: "party-transfer-sent-amount" },
                         { label: "Transaction", value: sent.hash, transaction: sent.hash, testId: "party-transfer-sent-tx" },
                     ]}
                 />

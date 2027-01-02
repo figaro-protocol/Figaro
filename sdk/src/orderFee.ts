@@ -26,6 +26,7 @@ import { CORE_ABI } from "./abis.js";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from "./registries/abis.js";
 import { isNewProcessId } from "./commitments.js";
 import { contractRefusal } from "./contractRefusal.js";
+import { requireAccount } from "./requireAccount.js";
 import { assertOrderFitsResolveCap, commitAndResolveGasOfOrder } from "./gasCeilings.js";
 import { hexEqual, type Address, type Commitment, type FigaroAddresses, type Hex } from "./types.js";
 
@@ -192,17 +193,6 @@ export function orderFeeBundle(
     return { calls, value: shares.reduce((sum, s) => sum + s.value, 0n) };
 }
 
-/** `orderFeeBundle` with `FigaroCore.commit` as the committing call. */
-export function orderFeeCalls(
-    core: Address,
-    commitment: Commitment,
-    buyerSig: Hex,
-    sellerSig: Hex,
-    shares: readonly OrderFeeShare[],
-): { calls: Call3Value[]; value: bigint } {
-    return orderFeeBundle(shares, coreCommittingCall(core, commitment, buyerSig, sellerSig));
-}
-
 // ── Reading it back ────────────────────────────────────────────────────────
 
 /** A bundle's calls as an order fee's bundle lays them out (`orderFeeBundle`):
@@ -341,6 +331,12 @@ export interface OrderFeePlanClient {
     }): Promise<{ result: readonly { success: boolean; returnData: Hex }[] }>;
 }
 
+/** Whether `address` holds code on the client's chain. */
+async function holdsCode(client: Pick<OrderFeePlanClient, "getCode">, address: Address): Promise<boolean> {
+    const code = await client.getCode({ address });
+    return code !== undefined && code !== "0x";
+}
+
 /** Whether `share`'s account takes it from `account` within
  *  `ORDER_FEE_RECIPIENT_GAS`. Throws when the node could not run the trial:
  *  a failed read is no refusal. */
@@ -379,13 +375,11 @@ export async function planOrderFee(
     multicall3: Address = MULTICALL3_ADDRESS,
 ): Promise<{ calls: Call3Value[]; value: bigint } & OrderFeeQuote> {
     const recipients: OrderFeeRecipients = { ...read, founder: founderOf(chainId) };
-    const code = await client.getCode({ address: multicall3 });
-    if (code === undefined || code === "0x") throw new Error(`Multicall3 has no code at ${multicall3} on this chain`);
+    if (!await holdsCode(client, multicall3)) throw new Error(`Multicall3 has no code at ${multicall3} on this chain`);
     // The DAO's address must hold code (`docs/DESIGN_DECISIONS.md` § 62): a
     // record that names an empty address would send the DAO's share, and
     // every share transferred to it, to an account nobody may hold.
-    const daoCode = await client.getCode({ address: recipients.dao });
-    if (daoCode === undefined || daoCode === "0x") {
+    if (!await holdsCode(client, recipients.dao)) {
         throw new Error(`the DAO's address ${recipients.dao} holds no code on this chain, so the order fee cannot be paid: nothing was sent`);
     }
 
@@ -450,8 +444,7 @@ export async function commitWithOrderFee(
     processDesignHash?: Hex,
     multicall3: Address = MULTICALL3_ADDRESS,
 ): Promise<{ hash: Hex } & OrderFeeQuote> {
-    const account = walletClient.account;
-    if (!account) throw new Error("the wallet client has no account to send the bundle from");
+    const account = requireAccount(walletClient, "commitWithOrderFee");
     const dao = addresses.daoTreasury;
     if (!dao) throw new Error("the deployment record names no DAO treasury, so the order fee cannot be paid: nothing was sent");
     await assertOrderFitsResolveCap(publicClient, addresses.core, commitment.processId);

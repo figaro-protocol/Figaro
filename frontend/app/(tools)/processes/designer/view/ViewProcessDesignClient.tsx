@@ -49,7 +49,7 @@ import { TopologyCanvas } from "@/components/runtime/TopologyCanvas";
 import { Button } from "@/components/ui/Button";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { AgreementDrawer } from "../_components/AgreementDrawer";
-import { ProcessDesignClausesPanel } from "../_components/ProcessDesignClausesPanel";
+import { OrderAgreement, ProcessDesignClausesPanel } from "../_components/ProcessDesignClausesPanel";
 import { ProcessDesignIdentity } from "../_components/ProcessDesignIdentity";
 import {
     discardPublishedDraft,
@@ -77,8 +77,7 @@ import {
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { deriveProcessDesignSlug } from "@figaro-protocol/sdk";
-import { truncateHex } from "@/lib/shared/formatHex";
-import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { designerEditHref, forkPublishedProcessDesign } from "@/lib/designer/forkProcessDesign";
 import { hexEqual } from "@/lib/shared/evm";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
@@ -148,7 +147,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     } | null>(null);
     const { publish } = usePublishProcessDesign();
     const { address } = useAccount();
-    const { withdraw } = useWithdrawProcessDesign();
+    const { requestWithdrawal } = useWithdrawProcessDesign();
     // The reclaim of this published design's stake, the registries' one
     // (`ReclaimStake`): offered to the wallet the binding names as registrant
     // and to no one else. A draft, and a page with nothing read, has no target.
@@ -156,7 +155,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     const reclaim = useReclaimStake({
         target: resolved.kind === "published" ? { kind: "process-design", processDesignHash: resolved.processDesignHash } : null,
         noun: "process design",
-        withdraw,
+        withdraw: requestWithdrawal,
         signerIsRegistrant: !!publishedBinding && !!address && hexEqual(publishedBinding.registeredBy, address),
         stakeWithdrawn: publishedBinding?.stakeWithdrawn === true,
     });
@@ -250,10 +249,8 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
                 // The binding is authoritative for registeredBy + withdrawn
                 // state. A failed read is `failed` — never the event's
                 // registeredBy with a not-withdrawn assumption.
-                const binding = await readNetworkDocument("ViewProcessDesignClient.bindings", async () => {
-                    const b = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, row.processDesignHash, client);
-                    return b && { registeredBy: b[0], stakeWithdrawn: b[2] };
-                });
+                const binding = await readNetworkDocument("ViewProcessDesignClient.bindings", () =>
+                    readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, row.processDesignHash, client));
                 if (canceled) return;
                 // Only a registration whose stake is read surfaces.
                 if (binding.status !== "present") {
@@ -306,11 +303,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     // The registered agreements a draft binds are an input to the walk too:
     // read each from the list of keys under the agreement kind (chain → IPFS, verified against its
     // key) into the session the build reads; each read re-runs it.
-    const agreementsVersion = useRegisteredAgreementsVersion();
-    useEffect(() => {
-        if (resolved.kind !== "draft") return;
-        for (const key of Object.values(resolved.snapshot.registeredByOrderId ?? {})) warmRegisteredAgreement(key);
-    }, [resolved]);
+    const agreementsVersion = useWarmAgreements(undefined, resolved.kind === "draft" ? resolved.snapshot.registeredByOrderId : undefined);
     const review = useMemo(
         () => (resolved.kind === "draft" ? projectSnapshotForReview(resolved.snapshot) : null),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -361,7 +354,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
         let canceled = false;
         readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, reviewedHash, client).then((binding) => {
             if (canceled) return;
-            setAnchoredBinding(binding && { registeredBy: binding[0] });
+            setAnchoredBinding(binding);
         }).catch(() => { /* unknown — publish's simulate stays the backstop */ });
         return () => {
             canceled = true;
@@ -696,16 +689,13 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
                                 </code>
                                 . Each agreement binds one agreement by key:
                             </p>
-                            <ul className="text-xs text-warning-fg font-mono space-y-0.5">
+                            <ul className="text-xs text-warning-fg space-y-0.5">
                                 {review.entries.map((entry, index) => (
                                     <li key={entry.orderId} data-testid={`review-entry-${index}`} data-agreement-hash={entry.agreementHash}>
-                                        <span className="font-sans">Order {index + 1}: </span>
-                                        <span title={entry.agreementHash}>{truncateHex(entry.agreementHash, { head: 10, tail: 6 })}</span>
-                                        <span className="font-sans">
-                                            {entry.bound
-                                                ? " — registered agreement, bound as is"
-                                                : " — composed here; registered on publish"}
-                                        </span>
+                                        <OrderAgreement index={index} agreementHash={entry.agreementHash} />
+                                        {entry.bound
+                                            ? " — registered agreement, bound as is"
+                                            : " — composed here; registered on publish"}
                                     </li>
                                 ))}
                             </ul>

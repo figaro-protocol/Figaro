@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import {
+    CHECKOUT_QUANTITY_SOURCE,
     isDecimalAmountString,
     listRateQuantitySources,
     type CatalogItemMetadata,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/registries/onboardingState";
 import { PRICE_FORMAT_REASON, parseCatalogCsv, uid } from "@/lib/registries/parseCatalogCsv";
 import {
+    DEFAULT_UNIT_SYSTEM,
     gramsToInput,
     lengthUnitLabel,
     massUnitLabel,
@@ -40,7 +42,8 @@ import { plural } from "@/lib/shared/utils";
 import { ClauseValuesEditor } from "@/components/members/ClauseValuesEditor";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import type { KnownClause } from "@/lib/shared/clauseSpecSource";
-import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
+import { filledClauseValues } from "@/lib/checkout/checkoutDerivations";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
 import {
     catalogClausesForBindings,
     catalogFieldsOfClause,
@@ -85,8 +88,8 @@ interface FormItem {
     height: string;
     /** Catalog-sourced clause values (freight class, hazmat, cold-chain, …),
      *  keyed by clause key → field values. Filled through spec-driven controls;
-     *  empty entries stripped at save. */
-    clauseValues: Record<string, Record<string, unknown>>;
+     *  an empty entry is never kept (`filledClauseValues`). */
+    clauseValues: ClauseFields;
     /** "fixed" (price = the item's price) or "rate" (price = a rate per
      *  `rateUnit`; payment resolves at checkout via `rateQuantitySource`). */
     pricingPolicy: "fixed" | "rate";
@@ -113,7 +116,7 @@ function emptyItem(): FormItem {
         clauseValues: {},
         pricingPolicy: "fixed",
         rateUnit: "",
-        rateQuantitySource: "checkout-quantity",
+        rateQuantitySource: CHECKOUT_QUANTITY_SOURCE,
     };
 }
 
@@ -131,30 +134,14 @@ function fromItem(item: CatalogItemMetadata, unitSystem: UnitSystem): FormItem {
         length: mmToInput(item.lengthMm, unitSystem),
         width: mmToInput(item.widthMm, unitSystem),
         height: mmToInput(item.heightMm, unitSystem),
-        clauseValues: item.clauseValues ?? {},
+        clauseValues: filledClauseValues(item.clauseValues ?? {}),
         pricingPolicy: item.pricingPolicy ?? "fixed",
         rateUnit: item.rateUnit ?? "",
-        rateQuantitySource: item.rateQuantitySource ?? "checkout-quantity",
+        rateQuantitySource: item.rateQuantitySource ?? CHECKOUT_QUANTITY_SOURCE,
     };
 }
 
-/** Strip empty field-values and empty clauses; return undefined when nothing
- *  is filled (so the item omits the key rather than storing `{}`). */
-function clauseValuesForSave(
-    values: Record<string, Record<string, unknown>>,
-): Record<string, Record<string, unknown>> | undefined {
-    const out: Record<string, Record<string, unknown>> = {};
-    for (const [clauseKey, data] of Object.entries(values)) {
-        const kept = Object.fromEntries(
-            Object.entries(data).filter(([, v]) => isFilledValue(v)),
-        );
-        if (Object.keys(kept).length) out[clauseKey] = kept;
-    }
-    return Object.keys(out).length ? out : undefined;
-}
-
 function toItem(form: FormItem, unitSystem: UnitSystem): CatalogItemMetadata {
-    const clauseValues = clauseValuesForSave(form.clauseValues);
     return {
         id: form.id,
         name: form.name.trim(),
@@ -168,7 +155,7 @@ function toItem(form: FormItem, unitSystem: UnitSystem): CatalogItemMetadata {
         lengthMm: parseInputToMm(form.length, unitSystem),
         widthMm: parseInputToMm(form.width, unitSystem),
         heightMm: parseInputToMm(form.height, unitSystem),
-        ...(clauseValues && { clauseValues }),
+        ...(Object.keys(form.clauseValues).length > 0 && { clauseValues: form.clauseValues }),
         ...(form.pricingPolicy === "rate"
             ? {
                 pricingPolicy: "rate" as const,
@@ -203,7 +190,7 @@ export function OnboardingCatalogForm({
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("catalog");
 
     const [items, setItems] = useState<FormItem[]>([emptyItem()]);
-    const [unitSystem, setUnitSystem] = useState<UnitSystem>("metric");
+    const [unitSystem, setUnitSystem] = useState<UnitSystem>(DEFAULT_UNIT_SYSTEM);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [importErrors, setImportErrors] = useState<string[]>([]);
     const [importedCount, setImportedCount] = useState<number | null>(null);
@@ -233,7 +220,7 @@ export function OnboardingCatalogForm({
     // items with the local default `[emptyItem()]`.
     // It runs during render, once: the draft is React state already read.
     if (!hydrated && loaded) {
-        const storedUnitSystem = state.catalog?.unitSystem ?? "metric";
+        const storedUnitSystem = state.catalog?.unitSystem ?? DEFAULT_UNIT_SYSTEM;
         setUnitSystem(storedUnitSystem);
         const stored = state.catalog?.items;
         if (stored && stored.length > 0) {

@@ -24,7 +24,7 @@ import { attestationLog, word } from "./__fixtures__/coreLogs";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as withheldB, cachedGetLogsMock, CLIENT, directAttestation as withheldA } from "../support/graphCorpusNet";
 
 const { gateway, params } = vi.hoisted(() => ({
-    gateway: { release: null as null | (() => void), asked: 0 },
+    gateway: { release: null as null | (() => void), asked: 0, down: false },
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
@@ -33,6 +33,7 @@ const { gateway, params } = vi.hoisted(() => ({
 vi.mock("@/lib/core/witnessContent", () => ({
     fetchWitnessContent: () => {
         gateway.asked += 1;
+        if (gateway.down) return Promise.reject(new Error("no gateway answered"));
         return new Promise((resolve) => {
             const previous = gateway.release;
             gateway.release = () => {
@@ -53,6 +54,7 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         cachedGetLogsMock.mockReset();
         gateway.release = null;
         gateway.asked = 0;
+        gateway.down = false;
         cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) => {
             if (opts.eventName !== "Attestation") return [];
             const address = opts.address.toLowerCase();
@@ -80,6 +82,23 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         });
         await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 2 most recent\./));
         expect(screen.getByTestId("corpus-line").textContent).toMatch(/2 attestations across 1 clause family/);
+    });
+
+    it("says how many contents no gateway answered for, and reads those again", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            gateway.down = true;
+            render(<DataExplorer />);
+            await waitFor(() => expect(screen.getByTestId("corpus-line").textContent)
+                .toMatch(/substance recovered for 0 of the 2 most recent\. No gateway answered for 2, which are read again\./));
+            gateway.down = false;
+            await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+            await waitFor(() => expect(gateway.asked).toBe(4));
+            await act(async () => { gateway.release?.(); await flushReads(); });
+            await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).not.toMatch(/No gateway answered/));
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("holds at most eight content reads open at once, and still asks for every one", async () => {

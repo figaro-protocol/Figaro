@@ -21,6 +21,7 @@ import {
     getAddress, getTransactionType, hexToBytes, recoverTransactionAddress, type Address, type Hex, type TransactionSerializable,
 } from "viem";
 import type { SignerCustody } from "./custody.js";
+import type { TypedDataToSign } from "./gate.js";
 import { hexEqual } from "../types.js";
 
 /** The one call a Ledger transport makes: an APDU out, the reply (with its
@@ -123,9 +124,7 @@ export async function ledgerCustody(opts: LedgerCustodyOptions): Promise<SignerC
     return {
         address,
         async signTypedData(typedData) {
-            const td = typedData as unknown as {
-                domain: Record<string, unknown>; types: Record<string, unknown>; primaryType: string; message: Record<string, unknown>;
-            };
+            const td = typedData as unknown as TypedDataToSign;
             const domainSeparator = hashDomainSeparator({ domain: td.domain } as never);
             const structHash = hashStruct({ data: td.message, primaryType: td.primaryType, types: td.types } as never);
             const sig = await send(transport, INS_SIGN_EIP712_HASHED, 0x00, new Uint8Array([

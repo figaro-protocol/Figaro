@@ -159,9 +159,19 @@ function profileTokens(profile: BelongingProfile): Map<string, string | null> {
     return named;
 }
 
+/** The process designs the profile declares, lowercased. */
+function declaredDesigns(profile: BelongingProfile): Set<string> {
+    return new Set((profile.processDesignBindings ?? []).map((b) => lc(b.processDesignHash)));
+}
+
+/** The counts of one entry of the wallet's participation, without what it counts for. */
+function countsOf({ processCount, ordersAsBuyer, ordersAsSeller }: { processCount: number; ordersAsBuyer: number; ordersAsSeller: number }) {
+    return { processCount, ordersAsBuyer, ordersAsSeller };
+}
+
 function designsOf(profile: BelongingProfile, facts: BelongingMarketFacts | null): string[] {
     return [...new Set([
-        ...(profile.processDesignBindings ?? []).map((b) => lc(b.processDesignHash)),
+        ...declaredDesigns(profile),
         ...(facts?.participation.designs ?? []).map((d) => d.design),
     ])].sort();
 }
@@ -198,7 +208,7 @@ export function memberBelonging(
     const facts = presentValue(market);
     const balances = presentValue(holdings);
     const named = profileTokens(profile);
-    const declared = new Set((profile.processDesignBindings ?? []).map((b) => lc(b.processDesignHash)));
+    const declared = declaredDesigns(profile);
 
     const designs = designsOf(profile, facts).map((design): BelongingDesign => {
         const took = facts?.participation.designs.find((d) => d.design === design);
@@ -207,7 +217,7 @@ export function memberBelonging(
             design,
             name: facts?.designNames.get(design) ?? null,
             declared: declared.has(design),
-            tookPart: took ? { processCount: took.processCount, ordersAsBuyer: took.ordersAsBuyer, ordersAsSeller: took.ordersAsSeller } : null,
+            tookPart: took ? countsOf(took) : null,
             gate: pins === undefined ? { kind: "unread" } : pins.length === 0 ? { kind: "ungated" } : { kind: "gated", tokens: pins.map(lc) },
         };
     });
@@ -220,7 +230,7 @@ export function memberBelonging(
             named: named.has(token),
             balance: balances === null ? undefined : balances.get(token) ?? null,
             tookPart: took
-                ? { processCount: took.processCount, ordersAsBuyer: took.ordersAsBuyer, ordersAsSeller: took.ordersAsSeller, unattributedProcessCount: took.unattributedProcessCount }
+                ? { ...countsOf(took), unattributedProcessCount: took.unattributedProcessCount }
                 : null,
             gates: designs.filter((d) => d.gate.kind === "gated" && d.gate.tokens.includes(token)).map((d) => d.design),
         };

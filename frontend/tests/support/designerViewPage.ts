@@ -60,7 +60,7 @@ vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => (
     fetchHydratedProcessDesign: async () => view.hydrate ? view.hydrate() : ({ processDesign: { name: "Point of sale", agreements: [], ...view.doc }, agreements: {} }),
 }));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawProcessDesign: () => ({ withdraw: view.withdraw }),
+    useWithdrawProcessDesign: () => ({ requestWithdrawal: view.withdraw }),
     useStakeClaim: () => ({ release: view.release, claim: view.claim, refetch: () => undefined }),
 }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => ({

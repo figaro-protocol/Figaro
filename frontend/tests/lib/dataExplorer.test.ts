@@ -8,7 +8,7 @@
  * corridors exist", and that a wallet with no history is an answer.
  */
 import { describe, it, expect } from "vitest";
-import { projectProcessGraph } from "@figaro-protocol/sdk/derive";
+import { projectProcessGraph, TRUTH_BOUNDARY_GLOSS } from "@figaro-protocol/sdk/derive";
 import type {
     MarketShapeGroup,
     OverlayGraph,
@@ -18,7 +18,6 @@ import type {
 } from "@figaro-protocol/sdk/derive";
 import { OrderState, PROVENANCE_LEAF_KEY } from "@figaro-protocol/sdk";
 import {
-    BOUNDARY_GLOSS,
     GRAPH_LAYERS,
     dataExplorerBreadcrumb,
     denominationRows,
@@ -81,7 +80,7 @@ describe("the layers carry their truth boundaries", () => {
         expect(unbounded.map((layer) => layer.view)).toEqual(["trade"]);
         for (const layer of GRAPH_LAYERS) {
             if (layer.boundary === null) continue;
-            expect(BOUNDARY_GLOSS[layer.boundary]).toMatch(/\S{3,}/);
+            expect(TRUTH_BOUNDARY_GLOSS[layer.boundary]).toMatch(/\S{3,}/);
         }
         expect(graphLayer("value-flow").boundary).toBe("composition-derived");
         expect(graphLayer("wallet").boundary).toBe("protocol-enforced");

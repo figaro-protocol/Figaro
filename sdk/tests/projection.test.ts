@@ -26,6 +26,7 @@ import {
     publicForm,
     hashClauseData,
     parseProjectionHints,
+    pinnedAgreement,
     readBlockHints,
     serializeProcessDesign,
     specHasPrivateField,
@@ -926,6 +927,24 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
         const shouted = { clauses: { ...COMMERCE, [upperHex(LAW)]: {} } };
         expect(build(shouted)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(shouted)}`, "i"));
         expect(build({ clauses: { ...COMMERCE } })).not.toThrow();
+    });
+});
+
+describe("pinnedAgreement — the document an agreement is pinned as", () => {
+    const [first, second] = [`0x${"a1".repeat(32)}`, `0x${"B2".repeat(32)}`] as const;
+    const entry = (i: number, agreementHash: `0x${string}`) => ({ id: `agreement-${i}`, agreementHash, clauses: {}, follows: [] });
+    const design = { name: "Courier run", agreements: [entry(0, first), entry(1, second), entry(2, second)] };
+
+    it("names an unnamed agreement after the design and the first order that binds it, and keeps its other words", () => {
+        expect(pinnedAgreement(design, first, { clauses: {} })).toEqual({ name: "Courier run · order 1", clauses: {} });
+        expect(pinnedAgreement(design, second.toLowerCase() as typeof second, { summary: "By hand", clauses: {} }))
+            .toEqual({ name: "Courier run · order 2", summary: "By hand", clauses: {} });
+    });
+
+    it("leaves an agreement that has a name as it is, and gives none where the design has none", () => {
+        const named = { name: "Counter sale", clauses: {} };
+        expect(pinnedAgreement(design, first, named)).toBe(named);
+        expect(pinnedAgreement({ agreements: design.agreements }, first, { clauses: {} })).toEqual({ clauses: {} });
     });
 });
 

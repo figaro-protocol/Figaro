@@ -16,11 +16,7 @@ export default function OnboardingCatalogPage() {
         <OnboardingShell
             stepId="catalog"
             title="Your catalog"
-            description={
-                <p>
-                    {DESCRIPTION}
-                </p>
-            }
+            description={DESCRIPTION}
         >
             <OnboardingCatalogForm />
         </OnboardingShell>

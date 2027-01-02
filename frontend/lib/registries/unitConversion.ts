@@ -15,6 +15,9 @@
 
 import type { UnitSystem } from "@figaro-protocol/sdk";
 
+/** The units a catalog is shown in when it names none. */
+export const DEFAULT_UNIT_SYSTEM: UnitSystem = "metric";
+
 // ── Conversion constants ─────────────────────────────────────────────────────
 
 /** 1 oz = 28.349523125 grams (international avoirdupois ounce). */
@@ -42,11 +45,10 @@ function format(
     metric: number | undefined,
     factor: number,
     system: UnitSystem,
-    imperialSuffix: string,
-    metricSuffix: string,
+    unit: string,
 ): string {
     if (metric === undefined || metric <= 0) return "";
-    return system === "imperial" ? `${toInput(metric, factor, system)} ${imperialSuffix}` : `${metric} ${metricSuffix}`;
+    return `${system === "imperial" ? toInput(metric, factor, system) : metric} ${unit}`;
 }
 
 // ── Editor input parsing (member-typed string → metric number) ─────────────
@@ -130,7 +132,7 @@ export function lengthUnitLabel(system: UnitSystem): string {
  * the unit suffix.
  */
 export function formatMass(grams: number | undefined, system: UnitSystem): string {
-    return format(grams, GRAMS_PER_OUNCE, system, "oz", "g");
+    return format(grams, GRAMS_PER_OUNCE, system, massUnitLabel(system));
 }
 
 /**
@@ -139,5 +141,5 @@ export function formatMass(grams: number | undefined, system: UnitSystem): strin
  * unit suffix.
  */
 export function formatVolume(ml: number | undefined, system: UnitSystem): string {
-    return format(ml, ML_PER_FLOZ, system, "fl oz", "ml");
+    return format(ml, ML_PER_FLOZ, system, volumeUnitLabel(system));
 }

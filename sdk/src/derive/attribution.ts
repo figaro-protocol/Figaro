@@ -18,6 +18,10 @@
  * contested and unattributed: neither is taken over the other, and no later
  * one replaces an earlier one. A process no attestation names is
  * unattributed.
+ *
+ * A reader that holds a process's own agreement needs no statement about it:
+ * the agreement, verified against the signed `checkoutHash`, carries the leaf
+ * itself. What it holds therefore comes before what anyone attested.
  */
 
 import { isBytes32Hex, type Hex } from "../types.js";
@@ -27,9 +31,10 @@ import type { OverlayGraph } from "./overlay.js";
 /** A process's process design, and the source that names it. */
 export interface ProcessDesignAttribution {
     processDesignHash: Hex;
-    /** `attestation`: a party to the order attested the leaf, and its
-     *  `contentRef` names the pair. */
-    source: "attestation";
+    /** `held`: the reader holds an agreement of the process, and its leaf
+     *  names the design. `attestation`: a party to the order attested the
+     *  leaf, and its `contentRef` names the pair. */
+    source: "held" | "attestation";
 }
 
 export interface ProcessDesignAttributions {
@@ -48,10 +53,13 @@ export interface AttributionInput {
      *  attestation whose content was not recovered attributes when its
      *  `contentRef` is `provenanceContentRef` of one of these pairs. */
     designs?: readonly { processDesignHash: Hex; agreementHashes: readonly Hex[] }[];
+    /** The provenance of each agreement the reader holds, already verified
+     *  against its order's `checkoutHash`, with the process it was signed in. */
+    held?: readonly { processId: Hex; processDesignHash: unknown }[];
 }
 
-/** Each process's process design, from the provenance leaf's attestations.
- *  Pure. */
+/** Each process's process design, from the agreements the reader holds, else
+ *  from the provenance leaf's attestations. Pure. */
 export function attributeProcessDesigns(input: AttributionInput): ProcessDesignAttributions {
     const byContentRef = new Map<string, Hex>();
     for (const { processDesignHash, agreementHashes } of input.designs ?? []) {
@@ -63,6 +71,11 @@ export function attributeProcessDesigns(input: AttributionInput): ProcessDesignA
     }
 
     const byProcess = new Map<string, ProcessDesignAttribution>();
+    for (const { processId, processDesignHash } of input.held ?? []) {
+        // A process design hash is a bytes32; anything else there is a
+        // party's free text, and attributes nothing.
+        if (isBytes32Hex(processDesignHash)) byProcess.set(processId.toLowerCase(), { processDesignHash, source: "held" });
+    }
     const attested = new Map<string, Set<string>>();
     const named = new Map<string, Hex>();
     for (const graph of input.overlays) {
@@ -90,6 +103,7 @@ export function attributeProcessDesigns(input: AttributionInput): ProcessDesignA
 
     const contested = new Set<string>();
     for (const [processId, designs] of attested) {
+        if (byProcess.has(processId)) continue;
         if (designs.size > 1) {
             contested.add(processId);
             continue;

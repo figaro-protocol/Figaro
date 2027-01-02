@@ -23,7 +23,6 @@ vi.mock("@/lib/core/eventCache", async () => ({
 const processDesignsMock = vi.fn();
 vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
     usePublishedProcessDesigns: () => processDesignsMock(),
-    useAllPublishedProcessDesigns: () => processDesignsMock(),
 }));
 
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({

@@ -40,21 +40,18 @@ import {
     searchNaming,
     showDeployment,
 } from "@/lib/shared/chains";
-import { hexEqual, isValidAddress } from "@/lib/shared/evm";
+import { hexEqual, isAddressHex } from "@/lib/shared/evm";
 import { shortHash } from "@/lib/shared/formatHex";
 import { useMounted } from "@/lib/shared/useMounted";
 import { isEvidenceDisplayPath } from "@/lib/shared/evidenceDisplayPath";
 import { SHELL_NOTE_CLASS, WARNING_STRIP_CLASS } from "@/components/runtime/shellStripClasses";
-
-/** The route whose link names everything it reads (its header: a deliberate orphan). */
-const readsWhatItsLinkNames = isEvidenceDisplayPath;
 
 function AddressNamesDeployment() {
     const pathname = usePathname();
     const query = useSearchParams();
     useEffect(() => {
         const record = pageRecord();
-        if (!record || !isValidAddress(record.figaroCore)) return;
+        if (!record || !isAddressHex(record.figaroCore)) return;
         // A null state is Next's own way in: its router takes the new address
         // as the page's, so `useSearchParams` and later navigations agree with it.
         if (searchNaming(window.location.search, record) !== window.location.search) {
@@ -76,7 +73,7 @@ function WalletAtEntryNamesDeployment() {
         const restored = atEntry.current;
         atEntry.current = false;
         if (!restored || pageDeployment.kind !== "build" || pageDeployment.named) return;
-        if (readsWhatItsLinkNames(pathname)) return;
+        if (isEvidenceDisplayPath(pathname)) return;
         if (chainId === undefined || chainId === activeChain.id) return;
         const target = deploymentOn(chainId);
         if (target) window.location.replace(hrefNaming(target));
@@ -133,7 +130,7 @@ export function PageDeploymentNotice() {
     );
 
     if (pageDeployment.kind === "unlisted") {
-        if (readsWhatItsLinkNames(pathname)) return null;
+        if (isEvidenceDisplayPath(pathname)) return null;
         const { chainId, core } = pageDeployment;
         return (
             <div

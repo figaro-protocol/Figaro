@@ -553,30 +553,30 @@ describe("the seller's bound process designs — the offer leg refuses an order 
 describe("checkPayloadTerms — the one term check the offer leg and the race draft leg share", () => {
     it("passes a clean payload and names the payload's noun in the refusal of a different seller", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        expect((await checkPayloadTerms(offer, SELLER.address, "offer", undefined, undefined, null, BOUND)).ok).toBe(true);
-        const other = await checkPayloadTerms(offer, BUYER.address, "offer", undefined, undefined, null, BOUND);
+        expect((await checkPayloadTerms("offer", "whole", offer, SELLER.address, undefined, undefined, null, BOUND)).ok).toBe(true);
+        const other = await checkPayloadTerms("offer", "whole", offer, BUYER.address, undefined, undefined, null, BOUND);
         expect(other).toEqual({ ok: false, reason: "offer names a different seller" });
-        const draftSide = await checkPayloadTerms(offer, BUYER.address, "draft", undefined, undefined, null, BOUND);
+        const draftSide = await checkPayloadTerms("draft", "whole", offer, BUYER.address, undefined, undefined, null, BOUND);
         expect(draftSide).toEqual({ ok: false, reason: "draft names a different seller" });
     });
 
     it("refuses an agreement that does not hash to the committed checkoutHash, and an offer whose binding no reader can check", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const hashCheck = await checkPayloadTerms(reworded(offer), SELLER.address, "offer", undefined, undefined, null, BOUND);
+        const hashCheck = await checkPayloadTerms("offer", "whole", reworded(offer), SELLER.address, undefined, undefined, null, BOUND);
         expect(hashCheck.ok).toBe(false);
         expect(hashCheck.reason).toMatch(/agreement does not hash to the committed checkoutHash/);
         // No profile reader: whether the seller bound the design cannot be
         // read, so the offer is refused. A profile that binds another design
         // is refused in the suite on the seller's bound process designs above.
-        const unread = await checkPayloadTerms(offer, SELLER.address, "offer", undefined, undefined, null, undefined);
+        const unread = await checkPayloadTerms("offer", "whole", offer, SELLER.address, undefined, undefined, null, undefined);
         expect(unread.ok).toBe(false);
         expect(unread.reason).toMatch(/no member-profile reader is given/);
     });
 
     it("applies the operator's economic floor when a policy is given", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        expect((await checkPayloadTerms(offer, SELLER.address, "offer", TIGHT, undefined, null, BOUND)).ok).toBe(false);
-        expect((await checkPayloadTerms(offer, SELLER.address, "offer", policy, undefined, null, BOUND)).ok).toBe(true);
+        expect((await checkPayloadTerms("offer", "whole", offer, SELLER.address, TIGHT, undefined, null, BOUND)).ok).toBe(false);
+        expect((await checkPayloadTerms("offer", "whole", offer, SELLER.address, policy, undefined, null, BOUND)).ok).toBe(true);
     });
 });
 

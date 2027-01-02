@@ -2,6 +2,11 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { activeChain } from "@/lib/shared/chains";
 import { CONTRACTS } from "@/lib/core/contracts";
+import type { ClauseFields } from "@/lib/shared/clauseFields";
+
+/** Whether a cart line is the one of this item from this seller. */
+const isLine = (item: CartItem, catalogItemId: string, sellerId: string): boolean =>
+    item.catalogItemId === catalogItemId && item.sellerId === sellerId;
 
 /** A line in the buyer's cart — items selected from a seller's catalog.
  *  Internal to the store; consumers receive it structurally via `useCartStore`
@@ -19,7 +24,7 @@ interface CartItem {
      *  a data product's license terms, …), copied from the catalog item —
      *  the checkout fold lands them on the matching clause leaves. Keyed by
      *  clause key → field values. */
-    clauseValues?: Record<string, Record<string, unknown>>;
+    clauseValues?: ClauseFields;
 }
 
 interface CartStore {
@@ -47,9 +52,7 @@ export const useCartStore = create<CartStore>()(
             addItem: (newItem) =>
                 set((state) => {
                     const existingIndex = state.items.findIndex(
-                        (item) =>
-                            item.catalogItemId === newItem.catalogItemId &&
-                            item.sellerId === newItem.sellerId
+                        (item) => isLine(item, newItem.catalogItemId, newItem.sellerId),
                     );
                     if (existingIndex >= 0) {
                         const updated = [...state.items];
@@ -65,9 +68,7 @@ export const useCartStore = create<CartStore>()(
             removeItem: (catalogItemId, sellerId) =>
                 set((state) => {
                     const existingIndex = state.items.findIndex(
-                        (item) =>
-                            item.catalogItemId === catalogItemId &&
-                            item.sellerId === sellerId
+                        (item) => isLine(item, catalogItemId, sellerId),
                     );
                     if (existingIndex < 0) return state;
                     const updated = [...state.items];
@@ -84,10 +85,7 @@ export const useCartStore = create<CartStore>()(
 
             removeLine: (catalogItemId, sellerId) =>
                 set((state) => ({
-                    items: state.items.filter(
-                        (item) =>
-                            !(item.catalogItemId === catalogItemId && item.sellerId === sellerId),
-                    ),
+                    items: state.items.filter((item) => !isLine(item, catalogItemId, sellerId)),
                 })),
 
             clearCart: () => set({ items: [] }),

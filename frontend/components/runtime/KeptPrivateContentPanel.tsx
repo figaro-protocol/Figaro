@@ -29,6 +29,7 @@ import {
     importKeptWitnessContent,
 } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
+import { messageSigner } from "@/lib/data/handoff/handoffMessagingService";
 import { holdingsKeyFromWallet, isHoldingsFile, openHoldings, sealHoldings } from "@/lib/data/holdingsFile";
 import { Button } from "@/components/ui/Button";
 import { FilePick } from "@/components/ui/FilePick";
@@ -80,7 +81,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
     const keyFromWallet = useCallback(async () => {
         if (!walletClient) return { refusal: "Connect the wallet to encrypt or open an encrypted file." };
         try {
-            return await holdingsKeyFromWallet((message) => walletClient.signMessage({ message }), holder, window.location.origin);
+            return await holdingsKeyFromWallet(messageSigner(walletClient), holder, window.location.origin);
         } catch {
             return { refusal: "The wallet did not sign, so no key was derived." };
         }
@@ -146,13 +147,13 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
                 </p>
             )}
             <div className="flex flex-wrap gap-2">
-                <Button type="button" size="compact" variant="outline" onClick={handleExport} disabled={count === 0} data-testid="kept-private-content-export" className="py-1.5 rounded">
+                <Button type="button" size="compact" variant="outline" onClick={handleExport} disabled={count === 0} data-testid="kept-private-content-export">
                     Export
                 </Button>
-                <Button type="button" size="compact" variant="outline" onClick={() => void handleEncryptedExport()} disabled={count === 0} data-testid="kept-private-content-export-encrypted" className="py-1.5 rounded">
+                <Button type="button" size="compact" variant="outline" onClick={() => void handleEncryptedExport()} disabled={count === 0} data-testid="kept-private-content-export-encrypted">
                     Export encrypted
                 </Button>
-                <Button type="button" size="compact" variant="outline" onClick={() => fileInput.current?.click()} data-testid="kept-private-content-import" className="py-1.5 rounded">
+                <Button type="button" size="compact" variant="outline" onClick={() => fileInput.current?.click()} data-testid="kept-private-content-import">
                     Import a file
                 </Button>
                 <FilePick
@@ -163,7 +164,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
                     onPick={(file) => void handleImport(file)}
                 />
                 {confirmRemove ? (
-                    <Button type="button" size="compact" variant="destructive" onClick={handleRemove} data-testid="kept-private-content-remove-confirm" className="py-1.5 rounded">
+                    <Button type="button" size="compact" variant="destructive" onClick={handleRemove} data-testid="kept-private-content-remove-confirm">
                         Remove {plural(count, "entry", "entries")}: only an export keeps them
                     </Button>
                 ) : null}
@@ -176,7 +177,7 @@ export function KeptPrivateContentPanel({ holder, refreshKey = 0, onChanged }: P
                     </p>
                 ) : null}
                 {confirmRemove ? null : (
-                    <Button type="button" size="compact" variant="outline" onClick={() => setConfirmRemove(true)} disabled={count === 0} data-testid="kept-private-content-remove" className="py-1.5 rounded">
+                    <Button type="button" size="compact" variant="outline" onClick={() => setConfirmRemove(true)} disabled={count === 0} data-testid="kept-private-content-remove">
                         Remove from this browser
                     </Button>
                 )}

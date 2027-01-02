@@ -2,12 +2,12 @@ import { bytesToHex, getAddress, zeroAddress, type Address } from "viem";
 
 /** The zero address: viem's, under the name this site reads it by. */
 export const ZERO_ADDRESS: Address = zeroAddress;
-// The bytes32 sentinels, the shape predicates and case-insensitive hex
-// equality (a missing value equals nothing) — single home is the SDK;
+// The bytes32 sentinels, the shape predicates, a log's place on the chain and
+// case-insensitive hex equality (a missing value equals nothing) — single home is the SDK;
 // re-exported here so frontend call sites keep one import path.
 import { hexEqual, isAddressHex } from "@figaro-protocol/sdk";
-export { ZERO_BYTES32, ZERO_PROCESS_ID, isBytes32Hex, isBytesHex } from "@figaro-protocol/sdk";
-export { hexEqual };
+export { ZERO_BYTES32, ZERO_PROCESS_ID, isBytes32Hex, isBytesHex, logPlace } from "@figaro-protocol/sdk";
+export { hexEqual, isAddressHex };
 
 /** The items whose address none before them has, letter case ignored, in order. */
 export function firstOfEachAddress<T>(items: readonly T[], addressOf: (item: T) => string): T[] {
@@ -36,37 +36,15 @@ export function isEmptyHex<T extends string>(
     return !hex || hex === "0x";
 }
 
-/**
- * True iff `addr` is a 0x-prefixed 20-byte hex string. Format-only: accepts
- * lowercase, valid checksum, AND mixed-case-with-bad-checksum (the last is
- * flagged `checksum-invalid` by `addressIntegrity`, but it's still a
- * syntactically valid 40-hex address). Returns a type predicate so callers can
- * narrow `string` to `` `0x${string}` `` inside an `if` block.
- */
-export function isValidAddress(addr: string): addr is `0x${string}` {
-    return isAddressHex(addr);
-}
-
 /** A deployment record's field as an address: `""` where the record has none. */
 export function recordAddress(value: string | undefined): `0x${string}` {
     return (value || "") as `0x${string}`;
 }
 
-/** True for a whole number a `uint8` holds, the type of an attestation's stage. */
-export function isUint8Stage(n: unknown): n is number {
-    return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 255;
-}
-
-/** A log's place on the chain: its block, its transaction and its index there,
- *  the key two readings of one log are deduplicated by. */
-export function logPlace(log: { blockNumber?: unknown; transactionHash?: unknown; logIndex?: unknown }): string {
-    return `${log.blockNumber}:${log.transactionHash}:${log.logIndex}`;
-}
-
 /** `addr` when it is a well-formed address, else null: an absent or malformed
  *  entry is "not on this network", never an address handed to a call. */
 export function validAddressOrNull(addr: `0x${string}`): `0x${string}` | null {
-    return isValidAddress(addr) ? addr : null;
+    return isAddressHex(addr) ? addr : null;
 }
 
 export type AddressIntegrity =
@@ -85,7 +63,7 @@ export type AddressIntegrity =
 
 export function addressIntegrity(addr: string): AddressIntegrity {
     if (!addr) return "empty";
-    if (!isValidAddress(addr)) return "not-address";
+    if (!isAddressHex(addr)) return "not-address";
     if (hexEqual(addr, ZERO_ADDRESS)) return "zero";
     if (addr === addr.toLowerCase()) return "lowercase";
     try {
@@ -116,6 +94,6 @@ export function normalizeAddressParam(raw: string): {
     typed: `0x${string}` | undefined;
 } {
     const lower = raw.toLowerCase();
-    const typed = isValidAddress(lower) ? lower : undefined;
+    const typed = isAddressHex(lower) ? lower : undefined;
     return { lower, typed };
 }

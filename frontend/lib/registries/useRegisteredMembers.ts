@@ -2,14 +2,13 @@
 
 /**
  * The one reader of the member list: every member the members registry
- * holds, read WALLETLESSLY through the shared registry scan
- * (`createRegistryEventScan`), as the list of keys' families are read.
+ * holds, read WALLETLESSLY through the shared registry hook
+ * (`createRegistryRead`), as the list of keys' families are read.
  *
- * The scan reads three streams of `MembersRegistry`: `MemberRegistered`,
- * `MemberProfileUpdated` and `MemberWithdrawalRequested`. The SDK parses them
- * and folds them (`parseMembersRegistryLogs`, `reconstructDiscovery`): the
- * latest lifecycle event of an address wins, and a withdrawal REQUEST ends
- * the live stake, as `requestWithdrawal` clears it in the contract. Surfacing
+ * The rows are the registry's one read and one fold
+ * (`getMemberRegistrations`): the latest lifecycle event of an address wins,
+ * and a withdrawal REQUEST ends the live stake, as `requestWithdrawal`
+ * clears it in the contract. Surfacing
  * derives from the live stake alone: a member whose withdrawal was requested
  * is dropped, unless the caller asks for the withdrawn set (`includeWithdrawn`,
  * the registry explorer's archival view).
@@ -28,12 +27,13 @@
  */
 
 import { useEffect, useMemo } from "react";
-import { parseMembersRegistryLogs, type MemberProfileMetadata, type MemberCatalogMetadata } from "@figaro-protocol/sdk";
-import { foldMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
-import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
-import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
+import type { MemberProfileMetadata, MemberCatalogMetadata } from "@figaro-protocol/sdk";
+import { getMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
+import { getMembersRegistry } from "@/lib/registries/contracts";
+import { createRegistryRead, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
+import { activeChain } from "@/lib/shared/chains";
 import { useDocumentReads } from "@/lib/shared/useDocumentReads";
 import { ABSENT, PENDING, mapRead, present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 
@@ -50,19 +50,10 @@ export interface RegisteredMemberRow extends MemberRegistration {
     catalog: NetworkRead<MemberCatalogMetadata | null>;
 }
 
-const useMembersRegistryScan = createRegistryEventScan<MemberRegistration>({
+const useMembersRegistryScan = createRegistryRead<MemberRegistration>({
     getRegistry: getMembersRegistry,
-    abi: MEMBERS_REGISTRY_ABI,
-    registeredEventName: "MemberRegistered",
-    updatedEventName: "MemberProfileUpdated",
-    // The DE-SURFACING event, never `MemberWithdrawn`: the request ends the
-    // live stake at once, and the claim can land a cooldown later.
-    withdrawnEventName: "MemberWithdrawalRequested",
     label: "useRegisteredMembers",
-    toRows: (registeredLogs, withdrawnLogs) => foldMemberRegistrations({
-        registered: parseMembersRegistryLogs(registeredLogs).registered,
-        withdrawn: parseMembersRegistryLogs(withdrawnLogs).withdrawn,
-    }),
+    readRows: async (_registry, read) => (await getMemberRegistrations(activeChain.id, read)).members,
 });
 
 const sameUri = (uri: string) => uri;
@@ -152,7 +143,8 @@ export type ProfiledMemberRow = RegisteredMemberRow & { profile: MemberProfileMe
 /**
  * Project the live members into a list whose claimed bindings are checked
  * against the process designs the list of keys holds (the registry is the
- * authority; a member's profile only claims its bindings). The projection is
+ * authority; a member's profile only claims its bindings): `project` is handed
+ * each member with the bindings the list of keys holds, and no other. The projection is
  * pending while the members read, the list of keys read, or any member's first
  * profile read is in flight; failed or absent when either read is. A member
  * whose profile could not be read, or that `project` returns null for, is left
@@ -161,7 +153,7 @@ export type ProfiledMemberRow = RegisteredMemberRow & { profile: MemberProfileMe
 export function projectCheckedMembers<T>(
     members: NetworkRead<readonly RegisteredMemberRow[]>,
     published: NetworkRead<readonly { processDesignHash: string }[]>,
-    project: (row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>) => T | null,
+    project: (row: ProfiledMemberRow) => T | null,
 ): NetworkRead<T[]> {
     if (members.status !== "present" || published.status !== "present") return unreadOf([members, published]);
     if (members.value.some((r) => r.profilePending && !r.stakeWithdrawn)) return PENDING;
@@ -169,7 +161,9 @@ export function projectCheckedMembers<T>(
     const out: T[] = [];
     for (const row of members.value) {
         if (row.stakeWithdrawn || !row.profile) continue;
-        const projected = project(row as ProfiledMemberRow, publishedHashes);
+        const processDesignBindings = row.profile.processDesignBindings
+            ?.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
+        const projected = project({ ...row, profile: { ...row.profile, processDesignBindings } });
         if (projected !== null) out.push(projected);
     }
     return present(out);

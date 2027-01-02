@@ -29,7 +29,6 @@ export {
     verifyPublishedSealingKey,
     verifySealedReplyKey,
     type PublishedSealingKey,
-    type PublishedSealingKeyField,
     type SealingKeyFields,
     type UnboundSealingKeyReason,
     type AuthenticatedEcdhMessage,
@@ -67,15 +66,18 @@ export {
     isCanonicalPublicKey,
     isSealingKeyPair,
     SEALING_KEY_SCHEME,
+    type MemberSealingKey,
 } from "./sealingKey.js";
 
 export {
     MAX_SEALED_ORDER_MESSAGE_BYTES,
     newThreadId,
     openSealedOrder,
+    openSealedOrderWithAnyKey,
     parseSealedOrderMessage,
     ReplyKeyRefusedError,
     sealAnswer,
+    sealedOrderMessage,
     sealOrder,
     serializeSealedOrderMessage,
     type OpenedOrder,

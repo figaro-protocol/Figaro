@@ -103,7 +103,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         await waitFor(() => expect(result.current.status === "present" && !result.current.value.substance.recovering).toBe(true));
         if (result.current.status !== "present") return;
         const corpus = result.current.value;
-        expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, total: 1, recovering: false });
+        expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, unread: 0, total: 1, recovering: false });
         expect(venuePosture(corpus.valueFlow.edges, corpus.fundingUnread)).toEqual({ state: "no-legs", unread: { receipts: 0, transactions: 0 } });
         expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect([...corpus.tokenMeta.values()]).toEqual([{ symbol: "", decimals: 18 }]);

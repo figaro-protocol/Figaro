@@ -8,44 +8,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { domainSeparator, toHex, type Address, type Hex } from "viem";
-import { codeDigests, immutableWords, shortString } from "@/lib/shared/runtimeCode";
+import { immutableWords, shortString } from "@/lib/shared/runtimeCode";
 import fixture from "../../../test/fixtures/release-code-artifact.json";
 
 const code = fixture.deployedBytecode.object as Hex;
 const ranges = Object.values(fixture.deployedBytecode.immutableReferences).flat();
-
-/** Replace the byte at `at` with `value`. */
-const withByte = (hex: Hex, at: number, value: string): Hex =>
-    `0x${hex.slice(2, 2 + at * 2)}${value}${hex.slice(2 + at * 2 + 2)}`;
-const byteAt = (hex: Hex, at: number) => hex.slice(2 + at * 2, 2 + at * 2 + 2);
-
-describe("codeDigests", () => {
-    const entry = { immutables: [{ ranges }] };
-    const tailAt = (code.length - 2) / 2 - 2 - 51;
-
-    // Fails if maskedKeccak and executableKeccak are swapped, or one hash is computed for both.
-    it("a changed metadata byte moves maskedKeccak and leaves executableKeccak", () => {
-        const base = codeDigests(code, entry);
-        const otherSource = codeDigests(withByte(code, tailAt + 10, byteAt(code, tailAt + 10) === "00" ? "01" : "00"), entry);
-        expect(otherSource.executableKeccak).toBe(base.executableKeccak);
-        expect(otherSource.maskedKeccak).not.toBe(base.maskedKeccak);
-        expect(base.length).toBe((code.length - 2) / 2);
-    });
-
-    it("a changed instruction moves both", () => {
-        const base = codeDigests(code, entry);
-        const other = codeDigests(withByte(code, 0, "61"), entry);
-        expect(other.executableKeccak).not.toBe(base.executableKeccak);
-        expect(other.maskedKeccak).not.toBe(base.maskedKeccak);
-    });
-
-    // Fails if the immutables are not zeroed before hashing.
-    it("an immutable's value moves neither", () => {
-        const filled = ranges.reduce<Hex>((c, r) => `0x${c.slice(2, 2 + r.start * 2)}${"ab".repeat(r.length)}${c.slice(2 + (r.start + r.length) * 2)}`, code);
-        expect(filled).not.toBe(code);
-        expect(codeDigests(filled, entry)).toEqual(codeDigests(code, entry));
-    });
-});
 
 describe("immutableWords", () => {
     // Fails if a word is read at the wrong offset or the wrong length.

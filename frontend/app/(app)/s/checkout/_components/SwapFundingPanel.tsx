@@ -14,6 +14,7 @@
  * `useFundingMargin`; the witness signing itself rides the sign/accept step.
  */
 import { Button } from "@/components/ui/Button";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { Input } from "@/components/ui/Input";
 import { FormField } from "@/components/ui/FormField";
 import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
@@ -96,25 +97,19 @@ function FundingTokenOption({
     const { decimals } = useTokenDecimals(token.address as `0x${string}`);
     const { read: balance } = useTokenBalance(token.address as `0x${string}`, party);
     return (
-        <label
-            className="flex items-center justify-between gap-2 rounded border border-default px-3 py-2 text-sm cursor-pointer has-[:checked]:border-ink-heading"
-            data-testid={`funding-token-option-${token.address.toLowerCase()}`}
+        <ChoiceRow
+            type="radio"
+            name="funding-token"
+            checked={selected}
+            onChange={onSelect}
+            rowTestId={`funding-token-option-${token.address.toLowerCase()}`}
+            className="flex items-center gap-2 rounded border border-default px-3 py-2 text-sm cursor-pointer has-[:checked]:border-ink-heading"
         >
-            <span className="flex items-center gap-2">
-                {/* Raw: a radio, which the Input primitive does not model. */}
-                <input
-                    type="radio"
-                    name="funding-token"
-                    checked={selected}
-                    onChange={onSelect}
-                    className="accent-ink-heading"
-                />
-                <span className="font-medium text-ink-primary">{token.symbol}</span>
-            </span>
-            <span className="text-ink-muted tabular-nums">
+            <span className="font-medium text-ink-primary">{token.symbol}</span>
+            <span className="ml-auto text-ink-muted tabular-nums">
                 {balance.status === "present" ? `${tokenFigure(balance.value, decimals)} held` : balance.status === "pending" ? "…" : null}
             </span>
-        </label>
+        </ChoiceRow>
     );
 }
 

@@ -91,9 +91,8 @@ export function MobileNav({ links }: MobileNavProps) {
     const triggerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
 
-    const { ungrouped, groups: allGroups } = groupLinks(links);
     // As on desktop: the three doors and the wallet's menu, on every page.
-    const groups = allGroups;
+    const { ungrouped, groups } = groupLinks(links);
     const holder = sectionHoldingReader(groups, pathname);
 
     // Close menu when route changes (avoids unmounting Link before navigation

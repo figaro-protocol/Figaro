@@ -24,7 +24,7 @@ import {
     type TermField,
 } from "@/lib/checkout/designTerms";
 import { FaqList } from "@/components/process-designs/FaqList";
-import { PROSE_LINK } from "@/components/shared/proseLink";
+import { HEADING_LINK, PROSE_LINK } from "@/components/shared/proseLink";
 
 /**
  * DesignAgreements — one registered process design's agreements, read as
@@ -358,7 +358,7 @@ function DesignAgreementsRecord() {
         return (
             <QueryParamNone>
                 This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it, or pick a process on{" "}
-                <a href="/communities" className="text-ink-heading underline hover:text-ink-body">the communities page</a>.
+                <a href="/communities" className={HEADING_LINK}>the communities page</a>.
             </QueryParamNone>
         );
     }

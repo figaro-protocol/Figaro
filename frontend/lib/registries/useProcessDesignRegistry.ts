@@ -13,7 +13,7 @@
  * `useWithdrawProcessDesign` in `@/lib/registries/useWithdrawStake`.
  */
 
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import {
     anchorProcessDesign,
     type Anchored,
@@ -25,7 +25,7 @@ import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/reg
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createKeyRegistryScan, useDesurfaced } from "@/lib/registries/registryEventScan";
+import { createKeyRegistryScan, useDesurfaced, type KeyRegistryRow } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 import { hydrateAnchoredProcessDesign, getProcessDesignRefusal, getRegisteredAgreementLoadError } from "@/lib/registries/useAgreementRegistry";
 
@@ -54,18 +54,9 @@ export interface PublishOutcome {
  * event data. The slug exists nowhere on-chain — it is derived here as a
  * pure function of processDesignHash (`deriveProcessDesignSlug`).
  */
-interface PublishedProcessDesign {
+interface PublishedProcessDesign extends Omit<KeyRegistryRow, "key"> {
     slug: string;
-    registeredBy: `0x${string}`;
     processDesignHash: `0x${string}`;
-    contentURI: string;
-    blockNumber: bigint;
-    transactionHash: `0x${string}`;
-    /** True when the registeredBy reclaimed the registration stake (K4:
-     *  surfacing derives from the live stake — withdraw = de-surface).
-     *  The binding itself is permanent; committed processes are
-     *  unaffected. */
-    stakeWithdrawn: boolean;
 }
 
 /** The list of keys' `register` revert table, by error name. Used
@@ -121,15 +112,6 @@ export function usePublishedProcessDesigns(
     opts?: { includeWithdrawn?: boolean; ownAct?: boolean },
 ) {
     return useDesurfaced(useProcessDesignRegistryScan({ registeredBy, ownAct: opts?.ownAct }), registeredBy, opts);
-}
-
-/**
- * Convenience wrapper for the unfiltered "all published process designs" case.
- * Used by surfaces like the onboarding process-design-picker that need every
- * registered process design regardless of who registered it.
- */
-export function useAllPublishedProcessDesigns(opts?: { ownAct?: boolean }) {
-    return usePublishedProcessDesigns(undefined, opts);
 }
 
 /**
@@ -222,7 +204,7 @@ async function fetchProcessDesignByHash(
     const registry = getKeyRegistry();
     if (!registry) return null;
     const binding = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, processDesignHash);
-    return binding ? fetchProcessDesign(binding[3], processDesignHash) : null;
+    return binding ? fetchProcessDesign(binding.contentURI, processDesignHash) : null;
 }
 
 /**

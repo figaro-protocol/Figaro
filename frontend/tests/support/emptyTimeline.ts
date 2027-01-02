@@ -12,6 +12,7 @@ export function emptyTimeline(over: Partial<ProcessTimeline>): ProcessTimeline {
         scannedFromBlock: 0n,
         generatedAt: "2000-01-01T00:00:00.000Z",
         events: [],
+        orderFees: new Map(),
         participants: [],
         missing: [],
         summary: { orderCount: 0, resolvedCount: 0, totalPayment: "0", totalSellerPayout: "0", totalBuyerPayout: "0" },

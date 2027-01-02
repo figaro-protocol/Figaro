@@ -23,7 +23,7 @@
  *     to pay, and that share goes to the DAO, so the fee stays the same.
  * A chain whose founder or DAO is not stated is refused, and nothing is sent.
  */
-import { encodeFunctionData, formatEther, type Abi } from "viem";
+import { encodeFunctionData, type Abi } from "viem";
 import {
     MULTICALL3_ABI,
     MULTICALL3_ADDRESS,
@@ -45,7 +45,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { pageRecord } from "@/lib/shared/chains";
 import { getKeyRegistry } from "@/lib/registries/contracts";
-import { isValidAddress, isEmptyHex } from "@/lib/shared/evm";
+import { isAddressHex, isEmptyHex } from "@/lib/shared/evm";
 import { simulateWrite, simulateWriteVerify, type ContractCall, type WriteContractAsync } from "@/lib/shared/contractWrite";
 
 type Address = `0x${string}`;
@@ -73,7 +73,7 @@ export async function readOrderFeeRecipients(
 ): Promise<{ recipients: OrderFeeRecipients; checks: FeeRecipientCheck[] }> {
     const founder = founderOf(chainId);
     const dao = pageRecord()?.daoTreasury;
-    if (!dao || !isValidAddress(dao)) {
+    if (!dao || !isAddressHex(dao)) {
         throw new Error(`The deployment record names no DAO treasury on chain ${chainId}, so the order fee cannot be paid. Nothing was sent.`);
     }
     const code = await client.getCode({ address: dao });
@@ -144,11 +144,6 @@ export async function quoteOrderFee(
     const { recipients, checks } = await readOrderFeeRecipients(client, chainId, agreement);
     const feeWei = orderFee(isNewProcessId(commitment.processId), await readBaseFee(client));
     return { feeWei, shares: orderFeeShares(feeWei, recipients), checks };
-}
-
-/** An amount of wei in ETH, as the confirmation prints it. */
-export function feeInEther(wei: bigint): string {
-    return `${formatEther(wei)} ETH`;
 }
 
 /** The client `sendWithOrderFee` reads, simulates and waits through. */

@@ -60,10 +60,10 @@ differs from the verifier's refuses to start. One script holds the recipe, and
 the release workflow and each release body run the same one. It refuses a
 checkout that is not clean at the commit it is given, pulls SP1's build image by
 its pinned digest, builds the guest in it and puts it where the relay's build
-reads it:
+reads it. Install SP1 first, as `prover/README.md` § "Prerequisites" says, then
+run from the repository's root:
 
 ```sh
-curl -L https://sp1up.succinct.xyz | bash && sp1up --version "$(bash scripts/prover-box/sp1-version.sh)"
 bash scripts/prover-box/build-guest.sh "$(git rev-parse HEAD)"
 bash scripts/prover-box/build-sequencer.sh --build-only
 ```

@@ -20,13 +20,14 @@
  * Process-scoped. Mount it in any process detail view.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useChainId } from "wagmi";
 import { Card } from "@/components/ui/Card";
+import { PinErasureControl } from "@/components/runtime/PinErasureControl";
+import { HEADING_LINK } from "@/components/shared/proseLink";
 import { Button } from "@/components/ui/Button";
 import { useMounted } from "@/lib/shared/useMounted";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { extractErrorMessage } from "@/lib/shared/errors";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { saveBlob } from "@/lib/shared/download";
 import { PublishError } from "@/components/shared/PublishError";
@@ -61,8 +62,11 @@ export function RecoursePanel({
 
     const agreements = useAgreementsOfOrders(orders ?? NO_ORDERS);
 
-    const { busy: loading, error, setError, run } = useBusyAction();
+    const { busy: loading, error, run } = useBusyAction();
     const [bundleCID, setBundleCID] = useState<string | null>(null);
+    // Each pin has its own unpin control, whose outcome is that pin's alone.
+    const [pinRound, setPinRound] = useState(0);
+    const pinnedBundle = useMemo(() => (bundleCID ? [bundleCID] : []), [bundleCID]);
     const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
 
     // Build the process-scoped audit bundle in-browser, pin it to IPFS.
@@ -88,6 +92,7 @@ export function RecoursePanel({
             const cid = await evidenceTransport.pinBlob(blob);
             setPdfBlob(blob);
             setBundleCID(cid);
+            setPinRound((n) => n + 1);
             if (priorCID && priorCID !== cid) {
                 // Best-effort: a superseded bundle must not outlive its successor.
                 await evidenceTransport.unpin(priorCID).catch(() => undefined);
@@ -97,16 +102,7 @@ export function RecoursePanel({
 
     // Erase the pinned bundle (the PDF stays downloadable locally until the
     // panel unmounts) — the party who pinned the evidence erases it.
-    const handleUnpin = useCallback(async () => {
-        if (!bundleCID) return;
-        setError(null);
-        try {
-            await evidenceTransport.unpin(bundleCID);
-            setBundleCID(null);
-        } catch (e: unknown) {
-            setError(extractErrorMessage(e, "Failed to unpin the evidence bundle"));
-        }
-    }, [bundleCID, evidenceTransport, setError]);
+    const unpinBundle = useCallback((cid: string) => evidenceTransport.unpin(cid), [evidenceTransport]);
 
     const handleDownload = useCallback(() => {
         if (!pdfBlob) return;
@@ -161,7 +157,7 @@ export function RecoursePanel({
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         data-testid="dispute-open-forum"
-                                        className="ml-2 whitespace-nowrap text-ink-heading hover:text-ink-body underline"
+                                        className={`ml-2 whitespace-nowrap ${HEADING_LINK}`}
                                     >
                                         Open a dispute →
                                     </a>
@@ -189,7 +185,7 @@ export function RecoursePanel({
                         size="compact"
                         disabled={loading}
                         data-testid="dispute-evidence-prepare"
-                        className="self-start py-1.5 rounded disabled:cursor-not-allowed"
+                        className="self-start disabled:cursor-not-allowed"
                     >
                         {loading ? "Building…" : bundleCID ? "Rebuild evidence bundle" : "Prepare evidence bundle"}
                     </Button>
@@ -209,19 +205,19 @@ export function RecoursePanel({
                                 variant="link"
                                 size="sm"
                                 data-testid="dispute-evidence-download"
-                                className="px-0 self-start text-xs text-ink-heading hover:text-ink-body underline"
+                                className={`px-0 self-start text-xs ${HEADING_LINK}`}
                             >
                                 Download evidence bundle (PDF)
                             </Button>
-                            <Button
-                                onClick={() => void handleUnpin()}
-                                variant="quietLink"
-                                size="sm"
-                                data-testid="dispute-evidence-unpin"
-                                className="ml-3"
-                            >
-                                Unpin from IPFS
-                            </Button>
+                            <PinErasureControl
+                                key={pinRound}
+                                hashes={pinnedBundle}
+                                testidPrefix="dispute-evidence-unpin"
+                                unpinOne={unpinBundle}
+                                buttonLabel="Unpin from IPFS"
+                                erasingLabel="Unpinning…"
+                                doneLabel="Evidence bundle unpinned from your IPFS node, so do not hand this URI to the forum: rebuild the bundle to pin it again. A gateway or another node may still hold a copy."
+                            />
                         </div>
                     )}
                 </div>

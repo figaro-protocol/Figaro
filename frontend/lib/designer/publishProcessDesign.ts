@@ -48,11 +48,12 @@ import {
     type SpecSource,
     deriveProcessDesignSlug,
     maxOrdersResolvablePerProcess,
+    pinnedAgreement,
 } from "@figaro-protocol/sdk";
 import { snapshotToProcessDesign } from "@/lib/designer/draftToProcessDesign";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, KEY_REGISTRY_UNSET, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import {
     readAgreementBinding,
     agreementRegisterRevertMessage,
@@ -62,8 +63,6 @@ import {
     type PublishOutcome,
 } from "@/lib/registries/useProcessDesignRegistry";
 import { resolveCapSentence } from "@/lib/shared/errors";
-
-const KEY_REGISTRY_UNSET = "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).";
 
 const AGREEMENT_NOT_CREATED = "The agreement registration was not created.";
 
@@ -76,6 +75,19 @@ export interface RegisteredAgreementOutcome {
      *  registry already bound the key (first write wins; nothing was sent). */
     hash: `0x${string}` | null;
     ipfsURI: string | null;
+}
+
+/** The list of keys a registration writes to, and the stake it asks for one. */
+interface RegistryStake {
+    registry: `0x${string}`;
+    deposit: bigint;
+}
+
+/** Read once for each registration on its own, and once for a whole publish:
+ *  the process design and its new agreements go to one registry at one stake. */
+async function readRegistryStake(client: RegistrationClient): Promise<RegistryStake> {
+    const registry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
+    return { registry, deposit: await readRegistrationDeposit(client, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME) };
 }
 
 /** An agreement registration ready to send: its key, its pinned document and the `register` call. */
@@ -94,6 +106,8 @@ interface PreparedAgreement {
  * every registration before it sends one.
  */
 async function prepareAgreement(args: {
+    /** Asked for only once the key is known to be free. */
+    readStake: () => Promise<RegistryStake>;
     client: RegistrationClient;
     address: `0x${string}`;
     doc: RegisteredAgreement;
@@ -102,11 +116,10 @@ async function prepareAgreement(args: {
     readBinding?: typeof readAgreementBinding;
     specs?: SpecSource;
 }): Promise<PreparedAgreement | null> {
-    const { client, address, doc, agreementHash, ipfs = DEFAULT_IPFS_SERVICE, readBinding = readAgreementBinding } = args;
+    const { client, readStake, address, doc, agreementHash, ipfs = DEFAULT_IPFS_SERVICE, readBinding = readAgreementBinding } = args;
     assertPublicClauseValues(doc.clauses, args.specs ?? specSource(), "the agreement");
-    const registry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
     if (await readBinding(agreementHash, client as never)) return null;
-    const deposit = await readRegistrationDeposit(client, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
+    const { registry, deposit } = await readStake();
     // The pinned document carries the designer's words beside the clauses;
     // the key is over the clauses alone.
     const { uri } = await ipfs.publishJSON(JSON.parse(canonicalize(doc)));
@@ -140,10 +153,10 @@ async function sendAgreement(
  * its new agreements. A key the registry already binds is reported as such,
  * and nothing is sent.
  */
-export async function registerAgreement(args: Parameters<typeof prepareAgreement>[0] & {
+export async function registerAgreement(args: Omit<Parameters<typeof prepareAgreement>[0], "readStake"> & {
     writeContractAsync: Parameters<typeof simulateWriteVerify>[0]["writeContractAsync"];
 }): Promise<RegisteredAgreementOutcome> {
-    const prepared = await prepareAgreement(args);
+    const prepared = await prepareAgreement({ ...args, readStake: () => readRegistryStake(args.client) });
     if (!prepared) return { agreementHash: args.agreementHash, hash: null, ipfsURI: null };
     return sendAgreement(prepared, args);
 }
@@ -202,7 +215,6 @@ export function usePublishProcessDesign() {
         snapshot: DesignSnapshot,
         reviewedProcessDesignHash?: `0x${string}`,
     ): Promise<PublishOutcome> {
-        const registry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
         const client = requirePresent(publicClient, NO_STAKE_CLIENT);
         const address = requirePresent(connected, "Connect a wallet before publishing.");
         // Hard cap = the resolve ceiling: every order must resolve in one atomic
@@ -216,7 +228,7 @@ export function usePublishProcessDesign() {
                 `Process design has ${snapshot.orders.length} orders; ${resolveCapSentence(perProcessCap)} Compose multiple processes instead.`,
             );
         }
-        const deposit = await readRegistrationDeposit(client, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
+        const stake = await readRegistryStake(client as never);
         // Publish the no-hash process design: per order, who's bound, its
         // topology parents, and the selected clauses. The fingerprint forms later
         // at checkout when the parties fill the clause fields.
@@ -257,11 +269,11 @@ export function usePublishProcessDesign() {
         for (const doc of Object.values(built.agreements)) assertPublicClauseValues(doc.clauses, specs, "the agreement");
         const ipfs = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(json));
         const processDesignCall = {
-            address: registry,
+            address: stake.registry,
             abi: KEY_REGISTRY_ABI as Abi,
             functionName: "register",
             args: [PROCESS_DESIGN_KIND, processDesignHash, ipfs.uri],
-            value: deposit,
+            value: stake.deposit,
             account: address,
             revertMessage: processDesignRegisterRevertMessage(slug),
         };
@@ -275,12 +287,8 @@ export function usePublishProcessDesign() {
         // registration.
         const toRegister: PreparedAgreement[] = [];
         for (const agreementHash of Object.keys(built.agreements) as `0x${string}`[]) {
-            const index = processDesign.agreements.findIndex((s) => hexEqual(s.agreementHash, agreementHash));
-            const doc: RegisteredAgreement = {
-                ...(processDesign.name ? { name: `${processDesign.name} · order ${index + 1}` } : {}),
-                clauses: built.agreements[agreementHash].clauses,
-            };
-            const prepared = await prepareAgreement({ client: client as never, address, doc, agreementHash, specs });
+            const doc = pinnedAgreement(processDesign, agreementHash, built.agreements[agreementHash]);
+            const prepared = await prepareAgreement({ readStake: async () => stake, client: client as never, address, doc, agreementHash, specs });
             if (!prepared) continue;
             await simulateWrite(client, prepared.call);
             toRegister.push(prepared);

@@ -49,13 +49,14 @@ fn every_clause_spec_canonicalizes_to_the_sdk_key() {
 }
 
 /// The canonical form's number and key rules, pinned by one key in both
-/// languages: `test/fixtures/clause-key-canonical-form.json` holds floats,
-/// integers above 2^53 and index-like keys. The SDK's leg is "clause keys —
+/// languages: `test/fixtures/clause-key-canonical-form.json` holds the key and
+/// a spec of floats, integers above 2^53 and index-like keys. The SDK's leg is "clause keys —
 /// the canonical form's numbers and index-like keys" in
-/// `sdk/tests/clauseKeys.test.ts`, with the same key.
+/// `sdk/tests/clauseKeys.test.ts`.
 #[test]
 fn the_canonical_form_vector_hashes_to_the_sdk_key() {
-    let mut spec = fixture("clause-key-canonical-form.json");
+    let vector = fixture("clause-key-canonical-form.json");
+    let mut spec = vector["spec"].clone();
     spec.as_object_mut().expect("spec object").remove("block");
     let bytes = canonicalize(&spec);
     assert!(bytes.contains(r#""stages":{"0":["#), "{bytes}");
@@ -74,8 +75,7 @@ fn the_canonical_form_vector_hashes_to_the_sdk_key() {
     );
     assert_eq!(
         keccak256(bytes.as_bytes()),
-        B256::from_str("0xb63f111646773cc201705869797963e352d7e816b9d4b365315115f330916d1a")
-            .expect("bytes32"),
+        B256::from_str(vector["key"].as_str().expect("hex key")).expect("bytes32"),
         "the Rust canonical form hashes to the SDK's key"
     );
 }

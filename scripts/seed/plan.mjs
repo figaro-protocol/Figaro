@@ -25,16 +25,16 @@ import { loadAuthoredSpecs } from "../../frontend/scripts/populate-clauses.mjs";
 import { plannedRegistrations } from "../check-deployment-registrars.mjs";
 import { plannedMembers } from "../check-deployment-members.mjs";
 import { isProgram } from "../run-as-program.mjs";
+import { statedValue } from "../../sdk/src/releaseCode.ts";
 
-/** The wallet name's address: `{ address }` or `{ error }`. */
+/** The wallet name's address: `{ address }`, or `{ error }` with the reason,
+ *  beside `undecided` when the file names the wallet and gives it no address yet. */
 export function walletAddress(expected, record, name) {
-    const spec = expected.wallets?.[name];
-    if (spec === undefined || spec === null) return { error: `the expectations file names no wallet "${name}"` };
-    if (typeof spec === "string") return { address: spec };
-    if (spec.record) {
-        return record[spec.record] ? { address: record[spec.record] } : { error: `wallet "${name}" is the record's "${spec.record}", which this record does not name` };
-    }
-    return { error: `wallet "${name}" is unreadable: ${JSON.stringify(spec)}` };
+    const stated = statedValue({ wallet: name }, record, expected);
+    if (stated.kind === "value") return { address: stated.value };
+    if (stated.kind === "error") return { error: stated.why };
+    if (stated.kind === "undecided") return { undecided: true, error: `the expectations file gives wallet "${name}" no address yet` };
+    return { error: `wallet "${name}" is stated by the code it holds, which gives no address` };
 }
 
 /** The wallet name a plan (`registrations`) gives a clause, by the spec's own

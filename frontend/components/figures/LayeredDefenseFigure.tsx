@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import type { BaseFigureProps, FigureText } from "@/components/figures/BaseFigureProps";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
 interface LayeredDefenseLayer {
@@ -9,7 +8,7 @@ interface LayeredDefenseLayer {
     note: string;
 }
 
-export interface LayeredDefenseFigureProps extends BaseFigureProps {
+export interface LayeredDefenseFigureProps extends BaseFigureProps, Partial<FigureText> {
     /** Exactly five layers, INSIDE OUT. Position is load-bearing: the inner
      *  three are drawn inside the reach boundary and the outer two outside it,
      *  so a caller reordering them changes what the figure asserts. Defaults to
@@ -22,9 +21,6 @@ export interface LayeredDefenseFigureProps extends BaseFigureProps {
      *  Defaults to /faq's coinage, which is /faq's and belongs to it — a
      *  paper naming the same boundary in its own register passes its own. */
     boundaryRingLabel?: string;
-    figureTitle?: string;
-    figureDesc?: string;
-    caption?: ReactNode;
 }
 
 // /faq's own ranked list and wording ("the smart contract", "the data", "reach into the

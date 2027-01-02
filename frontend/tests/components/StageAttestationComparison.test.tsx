@@ -22,10 +22,16 @@ import { keccak256, type Hex } from "viem";
 const published = new Map<string, Hex>();
 // The copies this browser kept of its own private witnesses, by order and reference.
 const held = new Map<string, Hex>();
+// The references no gateway answers for.
+const unanswered = new Set<string>();
+function gatewayRead(ref: string): Hex | null {
+    if (unanswered.has(ref)) throw new Error("no gateway answered");
+    return published.get(ref) ?? null;
+}
 vi.mock("@/lib/core/witnessContent", () => ({
     fetchWitnessContent: async (ref: string) => published.get(ref.toLowerCase()) ?? null,
     resolveHeldWitnessContent: async (_holder: unknown, place: { orderHash: string; contentRef: string }) =>
-        held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? published.get(place.contentRef.toLowerCase()) ?? null,
+        held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? gatewayRead(place.contentRef.toLowerCase()),
 }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: SELLER, chainId: CHAIN_ID }) }));
 
@@ -192,6 +198,26 @@ describe("StageAttestationComparison — the parties' filings under one process-
         expect((await verdict(SHARED)).textContent).toBe("agree");
     });
 
+    it("content no gateway answered for is said as a failed read, not as unavailable, and is read again", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const down = filing(SHARED, SELLER, { ...variation, note: "Read on the second try" });
+            unanswered.add(down.contentRef);
+            render(<StageAttestationComparison attestations={[filing(SHARED, BUYER, variation), down]} />);
+            const el = await verdict(SHARED);
+            expect(el.textContent).toBe("content could not be read");
+            const row = within(screen.getByTestId(`stage-comparison-${SHARED.toLowerCase()}-1`)).getByTestId(`stage-filing-${SELLER}-${ORDER_A}`);
+            expect(row.textContent).toContain("No gateway answered for this content. It is read again.");
+            expect(row.textContent).not.toContain("content not available");
+            unanswered.clear();
+            await vi.advanceTimersByTimeAsync(10_000);
+            await waitFor(() => expect(el.textContent).toBe("differ on: Note"));
+        } finally {
+            unanswered.clear();
+            vi.useRealTimers();
+        }
+    });
+
     it("content that does not resolve compares nothing", async () => {
         render(<StageAttestationComparison attestations={[filing(SHARED, BUYER, variation), filing(SHARED, SELLER, null)]} />);
         const el = await verdict(SHARED);
@@ -241,4 +267,16 @@ describe("StageAttestationComparison — a private stage, read by the party that
         expect(other.textContent).not.toContain("5C");
         expect(other.querySelector("dl")).toBeNull();
     });
+
+    it.each([["first", [ORDER_A, ORDER_B]], ["last", [ORDER_B, ORDER_A]]])(
+        "one filing on two orders with the same content, the kept copy's order listed %s: the copy answers for its own order alone", async (_place, orders) => {
+            const mine = encodeContentFromSpec(getClauseSpec(PRIVATE_READING)!, { reading: "6C", blinding: `0x${"e3".repeat(32)}` }, { stage: 1 });
+            held.set(`${ORDER_A}:${keccak256(mine)}`, mine);
+            render(<StageAttestationComparison attestations={orders.map((orderHash): RuntimeAttestation => ({
+                clauseId: PRIVATE_READING, orderHash, stage: 1, attester: BUYER, contentRef: keccak256(mine), blockNumber: ++block, universe: "direct",
+            }))} />);
+            expect((await verdict(PRIVATE_READING)).textContent).toBe("one party only");
+            expect(screen.getByTestId(`stage-filing-${BUYER}-${ORDER_A}`).textContent).toContain("6C");
+            expect(screen.getByTestId(`stage-filing-${BUYER}-${ORDER_B}`).textContent).not.toContain("6C");
+        });
 });

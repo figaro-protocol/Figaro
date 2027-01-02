@@ -1,4 +1,4 @@
-import type { SVGProps } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 /**
  * Shared prop shape for a content-figure SVG: an id namespace for its
@@ -15,4 +15,14 @@ export interface BaseFigureProps {
      *  measure (`max-w-xl mx-auto`); override to fit a specific page's rail. */
     className?: string;
     svgProps?: SVGProps<SVGSVGElement>;
+}
+
+/** The words of a figure whose caller writes them. */
+export interface FigureText {
+    /** The accessible title. */
+    figureTitle: string;
+    /** The accessible long description. */
+    figureDesc: string;
+    /** The figcaption. */
+    caption: ReactNode;
 }

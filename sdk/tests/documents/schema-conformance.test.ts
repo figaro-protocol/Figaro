@@ -34,6 +34,22 @@ for (const file of agreementFiles) {
 
 const errorsOf = (v: { errors?: unknown }) => JSON.stringify(v.errors);
 
+// Each published schema is read on its own by an outside validator, so the
+// definitions both use stand in both files rather than one naming the other.
+describe("the definitions the two published schemas share", () => {
+    const definitionsOf = (schema: object) => (schema as { $defs: Record<string, object> }).$defs;
+    const shared = Object.keys(definitionsOf(agreementSchema)).filter((name) => name in definitionsOf(processDesignSchema));
+    const ruleOf = (definition: object) => ({ ...definition, description: undefined });
+
+    it("are the clause key, the clause name and the reference that is either", () => {
+        expect(shared.sort()).toEqual(["clauseKey", "clauseName", "clauseRef"]);
+    });
+
+    it.each(shared)("%s states the same rule in both", (name) => {
+        expect(ruleOf(definitionsOf(processDesignSchema)[name])).toEqual(ruleOf(definitionsOf(agreementSchema)[name]));
+    });
+});
+
 describe("agreement.schema.json <-> composeAuthoredAgreement conformance", () => {
     it("the reference agreements are present (floor guard, not a census)", () => {
         expect(agreementFiles.length).toBeGreaterThanOrEqual(4);

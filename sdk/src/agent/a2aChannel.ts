@@ -178,9 +178,12 @@ export class A2aChannel implements CoordinationChannel {
  *  answers with. */
 export type A2aOfferResponse = HttpOfferResponse;
 
-function errorResponse(id: string | number | null, code: number, message: string, answer: OfferAnswer): A2aOfferResponse {
-    const body: A2aResponse = { jsonrpc: "2.0", id, error: { code, message } };
+function jsonResponse(body: A2aResponse, answer: OfferAnswer): A2aOfferResponse {
     return { status: 200, body: JSON.stringify(body), answer };
+}
+
+function errorResponse(id: string | number | null, code: number, message: string, answer: OfferAnswer): A2aOfferResponse {
+    return jsonResponse({ jsonrpc: "2.0", id, error: { code, message } }, answer);
 }
 
 /**
@@ -231,14 +234,11 @@ export function makeA2aOfferResponder(
         const answer = await answerOffer(wire, handler, opts);
         const replyId = `${request.params.message.messageId}-reply`;
         switch (answer.outcome) {
-            case "signed": {
-                const body: A2aResponse = { jsonrpc: "2.0", id, result: a2aMessageFromWire(answer.wire, "agent", replyId) };
-                return { status: 200, body: JSON.stringify(body), answer };
-            }
+            case "signed":
+                return jsonResponse({ jsonrpc: "2.0", id, result: a2aMessageFromWire(answer.wire, "agent", replyId) }, answer);
             case "declined": {
                 const result: A2aMessage = { role: "agent", parts: [{ kind: "text", text: "offer declined" }], messageId: replyId, kind: "message" };
-                const body: A2aResponse = { jsonrpc: "2.0", id, result };
-                return { status: 200, body: JSON.stringify(body), answer };
+                return jsonResponse({ jsonrpc: "2.0", id, result }, answer);
             }
             case "refused":
                 return errorResponse(

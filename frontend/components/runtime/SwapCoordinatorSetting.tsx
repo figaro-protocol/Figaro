@@ -1,6 +1,6 @@
 "use client";
 
-import { ContractSettingCard } from "@/components/runtime/ContractSettingCard";
+import { ContractSettingCard, KEPT_IN_THIS_BROWSER } from "@/components/runtime/ContractSettingCard";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 import { checkSwapCoordinator, type SwapCoordinatorCheck } from "@/lib/composability/swapFunding";
 import { readSwapCoordinatorSetting, writeSwapCoordinatorSetting } from "@/lib/composability/swapCoordinatorSetting";
@@ -12,7 +12,7 @@ const BEFORE_NAMING = [
     "A coordinator that does not swap can keep up to the maximum input of that signature.",
     "Your order and your bond are not exposed: FigaroCore pulls the bond from your own wallet.",
     "This page cannot judge the contract. It checks only that the address has code on this chain, that it answers permit2() and router(), and that its Permit2 is the one the deployment record's coordinator names. A contract that passes is not shown to be safe.",
-    "The setting is kept in this browser only.",
+    KEPT_IN_THIS_BROWSER,
     "Clearing it returns to the deployment record's coordinator.",
 ] as const;
 

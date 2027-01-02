@@ -7,7 +7,7 @@
 //! of the relay. The crate's own tests name the crate `figaro_sequencer`, as
 //! the integration tests do (`src/lib.rs`).
 
-use alloy_primitives::{address, Address, B256, U256};
+use alloy_primitives::{address, Address, Bytes, B256, U256};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use figaro_kernel::types::{Commitment, KernelOp, Signature};
@@ -23,6 +23,10 @@ use tower::util::ServiceExt;
 /// An RPC URL nothing listens at: a gate built on it is never read, or its
 /// read fails.
 pub const UNREACHABLE_RPC: &str = "http://127.0.0.1:1";
+
+/// An RPC URL nothing listens at whose path holds an access key, as a hosted
+/// node's does: no text the relay writes carries it.
+pub const KEYED_UNREACHABLE_RPC: &str = "http://127.0.0.1:1/v2/SECRETKEY";
 
 /// The guest fingerprint a test relay serves.
 pub const TEST_VKEY: B256 = B256::repeat_byte(0x5a);
@@ -86,8 +90,8 @@ pub async fn submit(app: &axum::Router, op: &KernelOp) -> (StatusCode, serde_jso
     answer(app, submit_request(op)).await
 }
 use figaro_sequencer::payment::{
-    PaymentGate, DEFAULT_BASE_FEE_HEADROOM_PCT, DEFAULT_LANDING_SECS, DELEGATION_MANAGER,
-    NATIVE_BALANCE_CHANGE_ENFORCER,
+    OrderPayment, PaymentGate, DEFAULT_BASE_FEE_HEADROOM_PCT, DEFAULT_LANDING_SECS,
+    DELEGATION_MANAGER, NATIVE_BALANCE_CHANGE_ENFORCER,
 };
 
 /// What a test relay is paid by, on the chain at `rpc_url`.
@@ -103,6 +107,15 @@ pub fn test_gate(rpc_url: String) -> PaymentGate {
         base_fee_headroom_pct: DEFAULT_BASE_FEE_HEADROOM_PCT,
         landing_secs: DEFAULT_LANDING_SECS,
     }
+}
+
+/// What a commit's sender hands the relay beside it when it pays by
+/// `delegation`, or by none, and names no process design.
+pub fn paid_by(delegation: impl Into<Option<Bytes>>) -> Option<OrderPayment> {
+    Some(OrderPayment {
+        provenance: None,
+        delegation: delegation.into(),
+    })
 }
 
 /// The funding gate of a test relay, reading `verifier` on the chain at
@@ -132,9 +145,12 @@ pub fn pending(id: u64, op: KernelOp) -> PendingOp {
 /// payment through it.
 pub const MULTICALL3: Address = address!("cA11bde05977b3631167028862bE2a173976CA11");
 
-/// The ids of `ops`, in their order.
-pub fn ids_of(ops: &[PendingOp]) -> Vec<u64> {
-    ops.iter().map(|p| p.id).collect()
+pub use figaro_sequencer::mempool::ids_of;
+
+/// The ids of the operations in `dropped`, each listed with the reason it was
+/// dropped for, in their order.
+pub fn dropped_ids(dropped: &[(PendingOp, String)]) -> Vec<u64> {
+    dropped.iter().map(|(p, _)| p.id).collect()
 }
 
 /// The commitment `op` commits.
@@ -206,29 +222,31 @@ pub fn resolve_of(
     }
 }
 
+/// `root` as an order on its own process: its process id the one `root`
+/// opens, every other field `root`'s.
+pub fn on_process(root: &Commitment) -> Commitment {
+    Commitment {
+        process_id: figaro_kernel::kernel::derive_commitment_ids(&domain(), root).1,
+        ..root.clone()
+    }
+}
+
 /// The canonical root commitment, and a second order on the same process
 /// (same buyer, same seller, the running total carried forward), with the
 /// buyer's resolve signature over the process holding both: the two commits,
 /// the two commitments, the process id and that signature.
 pub fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256, Signature) {
     let root = figaro_prove_test::canonical_commitment();
-    let domain = domain();
-    let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, &root);
-    let on_process = Commitment {
-        process_id,
-        ..root.clone()
-    };
-    let sub = extending(&on_process, root.payment, U256::from(7u64), 1);
+    let sub = extending(&on_process(&root), root.payment, U256::from(7u64), 1);
+    let process_id = sub.process_id;
     let buyer_sig = sign_resolve(
         &process_id,
         &sub.running_total,
-        &domain,
+        &domain(),
         &make_signing_key(BUYER_KEY),
     );
     (
-        figaro_prove_test::build_canonical_batch_input()
-            .operations
-            .swap_remove(0),
+        figaro_prove_test::canonical_commit(),
         figaro_prove_test::signed_commit_of(&sub),
         root,
         sub,

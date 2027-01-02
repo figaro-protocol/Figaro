@@ -48,7 +48,7 @@ import CheckoutPage from "@/app/(app)/s/checkout/page";
 import AuditPage from "@/app/(app)/audit/view/page";
 import ViewProcessDesignPage from "@/app/(tools)/processes/designer/view/page";
 import EditProcessDesignPage from "@/app/(tools)/processes/designer/edit/page";
-import { processAuditHref } from "@/lib/data/explorer";
+import { processAuditHref } from "@/lib/shared/processAuditHref";
 
 const PAGES = [
     { name: "orders/view", title: "Order status", Page: OrderPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },

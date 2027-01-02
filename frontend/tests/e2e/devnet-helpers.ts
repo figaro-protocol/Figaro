@@ -20,7 +20,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { MULTICALL3_ABI, MULTICALL3_ADDRESS, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
+import { ERC20_ABI, MULTICALL3_ABI, MULTICALL3_ADDRESS, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../../scripts/publish-content.mjs';
 import { readEnvLines } from '../../../scripts/env-lines.mjs';
 import { E2E_CHAIN, E2E_SEPOLIA_RPC_URL } from '../../scripts/e2e-chain.mjs';
@@ -33,6 +33,8 @@ import {
 } from '@figaro-protocol/sdk';
 import { MEMBERS_REGISTRY_ABI, parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs } from '@figaro-protocol/sdk';
 import { CORE_ABI } from '@/lib/core/contracts';
+import { KEPT_WITNESS_STORAGE_KEY } from '@/lib/core/witnessContent';
+import { MOCK_BUS_STORAGE_KEY } from '@/lib/data/handoff/mockChannel';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
 import type { MemberSealingKey } from '@figaro-protocol/sdk';
@@ -123,14 +125,9 @@ export async function seedAgreementLocator(page: Page, wallets: readonly string[
     }, [wallets.map((w) => agreementUriKey(w, checkoutHash)), uri] as const);
 }
 
-/** The prefix of the keys under which a browser keeps witness content, the
- *  attester's own and what it received (`KEPT_WITNESS_STORAGE_KEY`,
- *  `lib/core/witnessContent.ts`): the chain, the holder and the place follow. */
-export const KEPT_WITNESS_PREFIX = 'figaro-kept-witness-content';
-
 /** Every kept witness in the page's browser whose storage key starts with
  *  `prefix` (all of them by default), by storage key. */
-export async function keptWitnessEntries(page: Page, prefix: string = KEPT_WITNESS_PREFIX): Promise<Record<string, string>> {
+export async function keptWitnessEntries(page: Page, prefix: string = KEPT_WITNESS_STORAGE_KEY): Promise<Record<string, string>> {
     return page.evaluate((keyPrefix) => {
         const out: Record<string, string> = {};
         for (let i = 0; i < window.localStorage.length; i++) {
@@ -188,16 +185,10 @@ export async function pinnedAgreement(page: Page, checkoutHash: string, wallets:
 // at the top of each spec.
 
 /** The local chain's test token: the ERC-20 calls the tests make, and its open mint. */
-export const TEST_TOKEN_ABI = parseAbi([
-    'function balanceOf(address account) view returns (uint256)',
-    'function allowance(address owner, address spender) view returns (uint256)',
-    'function approve(address spender, uint256 amount) returns (bool)',
-    'function transfer(address to, uint256 amount) returns (bool)',
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
+export const TEST_TOKEN_ABI = [...ERC20_ABI, ...parseAbi([
     'function mint(address to, uint256 amount)',
     'event Approval(address indexed owner, address indexed spender, uint256 value)',
-]);
+])] as const;
 
 export const VENUE_ABI = parseAbi([
     'function rateNumerator() view returns (uint256)',
@@ -869,9 +860,6 @@ export async function publishSealingKeys(
         }).not.toBeNull();
     }
 }
-
-/** Where the mock coordination bus keeps every message it carries. */
-const MOCK_BUS_STORAGE_KEY = '__FIGARO_COORDINATION_MOCK_MESSAGES__';
 
 /** The public halves of the sealing keys this browser context keeps, found
  *  by the shape of the stored value (a public and a private half), so the

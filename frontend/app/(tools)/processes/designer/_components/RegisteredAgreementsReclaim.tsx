@@ -19,15 +19,13 @@
  * States are `RegistryListState`'s: loading, failed (nothing), empty, list.
  */
 
-import { useEffect } from "react";
 import { OneAddressList, type ListedAddress } from "@/components/shared/RegistryListState";
 import {
-    warmRegisteredAgreement,
     getRegisteredAgreement,
     usePublishedAgreements,
-    useRegisteredAgreementsVersion,
     type PublishedAgreement,
 } from "@/lib/registries/useAgreementRegistry";
+import { useWarmAgreements } from "@/lib/registries/useWarmAgreements";
 import { useWithdrawAgreement } from "@/lib/registries/useWithdrawStake";
 import { ReclaimStakeList } from "@/components/registries/ReclaimStakeList";
 import { hexEqual } from "@/lib/shared/evm";
@@ -47,14 +45,11 @@ function AgreementRows({ subject, signer }: ListedAddress) {
     // with the wallet's service never fails it (`HistoryReadOptions`).
     const { read, refetch } = usePublishedAgreements(subject, { ownAct: !!signer });
     const data = presentValue(read);
-    const { withdraw } = useWithdrawAgreement();
+    const { requestWithdrawal } = useWithdrawAgreement();
     // Re-renders as each document is read and verified (the labels read the
     // session cache).
-    useRegisteredAgreementsVersion();
+    useWarmAgreements(data);
     const own = data?.filter((row) => hexEqual(row.registeredBy, subject));
-    useEffect(() => {
-        for (const row of data ?? []) warmRegisteredAgreement(row.agreementHash, row.contentURI);
-    }, [data]);
 
     return (
         <ReclaimStakeList
@@ -62,7 +57,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
             read={read}
             rows={own}
             signer={signer}
-            withdraw={withdraw}
+            withdraw={requestWithdrawal}
             refetch={refetch}
             describe={agreementRow}
             empty={signer

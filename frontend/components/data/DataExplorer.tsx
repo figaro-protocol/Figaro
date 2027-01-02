@@ -26,6 +26,10 @@
  */
 
 import Link from "@/components/shared/Link";
+import { FacetSelect } from "@/components/shared/FacetSelect";
+import { RowHeading } from "@/components/shared/RowHeading";
+import { SearchBox } from "@/components/shared/SearchBox";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 import { useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import {
@@ -38,12 +42,12 @@ import {
     type ReadScope,
     type TruthBoundary,
     type ValueFlowEdge,
+    TRUTH_BOUNDARY_GLOSS,
 } from "@figaro-protocol/sdk/derive";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { Card } from "@/components/ui/Card";
 import { Tabs } from "@/components/ui/Tabs";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
 import { AnalystPrompt } from "@/components/data/AnalystPrompt";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import { ProcessAuditOpen } from "@/app/(app)/audit/_components/ProcessAuditOpen";
@@ -53,7 +57,6 @@ import { EndpointCrossCheckLine } from "@/components/data/EndpointCrossCheckLine
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
 import {
-    BOUNDARY_GLOSS,
     GRAPH_LAYERS,
     dataExplorerBreadcrumb,
     denominationRows,
@@ -67,7 +70,6 @@ import {
     overlayRows,
     overlaysForMarket,
     parseDataExplorerQuery,
-    processAuditHref,
     processRowsForMarket,
     PROCESS_ROW_CAP,
     WALLET_ROW_CAP,
@@ -86,8 +88,9 @@ import {
     type MarketSort,
     type ProcessRow,
 } from "@/lib/data/explorer";
-import { isValidAddress } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { processAuditHref } from "@/lib/shared/processAuditHref";
+import { isAddressHex } from "@/lib/shared/evm";
+import { nameOrShortHex, truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";
 import { formatToken, plural } from "@/lib/shared/utils";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -109,22 +112,7 @@ function Amount({ value, token, corpus }: { value: bigint; token: string; corpus
 
 /** A token as a row names it: its symbol when the token answered, else its short address. */
 function tokenLabel(corpus: GraphCorpus, token: string): string {
-    return corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
-}
-
-/** A layer's search box over its rows: the query rides in the address (`state.q`). */
-function SearchBox({ what, testId, state, onQuery }: { what: string; testId: string; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
-    return (
-        <Input
-            type="search"
-            value={state.q}
-            onChange={(e) => onQuery({ q: e.target.value })}
-            placeholder={`Search ${what}…`}
-            aria-label={`Search ${what}`}
-            data-testid={testId}
-            className="max-w-sm"
-        />
-    );
+    return nameOrShortHex(corpus.tokenMeta.get(token.toLowerCase())?.symbol, token);
 }
 
 /** The layer row, as the shared WAI-ARIA tab set's items. */
@@ -138,7 +126,7 @@ function BoundaryLine({ view }: { view: GraphView }) {
                 <h2 className="text-heading-h3 text-ink-heading">{layer.label}</h2>
                 {layer.boundary ? (
                     <span className="text-xs text-ink-muted" data-testid="layer-boundary">
-                        <span className="font-mono">{layer.boundary}</span> &mdash; {BOUNDARY_GLOSS[layer.boundary]}
+                        <span className="font-mono">{layer.boundary}</span> &mdash; {TRUTH_BOUNDARY_GLOSS[layer.boundary]}
                     </span>
                 ) : null}
             </div>
@@ -161,7 +149,7 @@ export function DataExplorer() {
                 Every graph below is projected in this browser from the network&apos;s own event
                 data &mdash; no account, no wallet, no server in between. What each layer
                 is <em>for</em> lives on{" "}
-                <Link href="/data" className="text-ink-heading hover:underline">/data</Link>;
+                <Link href="/data" className={PROSE_LINK}>/data</Link>;
                 this page is where you query it.
             </p>
 
@@ -215,6 +203,7 @@ function CorpusLine({ corpus }: { corpus: GraphCorpus }) {
             the {corpus.substance.attempted} most recent
             {corpus.substance.total > corpus.substance.attempted ? ` (of ${corpus.substance.total})` : ""}
             {corpus.substance.recovering ? "…" : "."}
+            {corpus.substance.unread > 0 && ` No gateway answered for ${corpus.substance.unread}, which are read again.`}
             {" "}Order and process events are read from FigaroCore and from FigaroBatchVerifier,
             which emits the same events for a batched trade, so both paths reach these
             graphs.{" "}
@@ -295,27 +284,23 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
     return (
         <div className="space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <label className="text-xs text-ink-muted space-y-1">
-                    <span className="block">Draw a market by</span>
-                    <Select
-                        value={state.by}
-                        onChange={(e) => onQuery({ by: e.target.value as MarketGrouping })}
-                        data-testid="market-grouping"
-                    >
-                        {MARKET_GROUPINGS.map((g) => <option key={g} value={g}>{GROUPING_LABEL[g]}</option>)}
-                    </Select>
-                </label>
-                <label className="text-xs text-ink-muted space-y-1">
-                    <span className="block">Order the rows by</span>
-                    <Select
-                        value={state.sort}
-                        onChange={(e) => onQuery({ sort: e.target.value as MarketSort })}
-                        data-testid="market-sort"
-                    >
-                        {MARKET_SORTS.map((o) => <option key={o} value={o}>{SORT_LABEL[o]}</option>)}
-                    </Select>
-                </label>
-                <SearchBox what="markets" testId="market-search" state={state} onQuery={onQuery} />
+                <FacetSelect
+                    stacked
+                    label="Draw a market by"
+                    value={state.by}
+                    options={MARKET_GROUPINGS.map((g) => ({ value: g, label: GROUPING_LABEL[g] }))}
+                    onChange={(by) => onQuery({ by })}
+                    testId="market-grouping"
+                />
+                <FacetSelect
+                    stacked
+                    label="Order the rows by"
+                    value={state.sort}
+                    options={MARKET_SORTS.map((o) => ({ value: o, label: SORT_LABEL[o] }))}
+                    onChange={(sort) => onQuery({ sort })}
+                    testId="market-sort"
+                />
+                <SearchBox what="markets" testId="market-search" q={state.q} onQuery={onQuery} />
             </div>
             <p className="text-sm text-ink-body" data-testid="market-count">
                 {plural(shown.length, "market", "markets")}{byDesign ? " attributed" : ", one for each token a process is in"}
@@ -367,7 +352,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 <ul className="space-y-5">
                     {shown.map((r) => (
                         <li key={r.key} className="space-y-1" data-testid={`market-row-${r.key}`}>
-                            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                            <RowHeading>
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
                                 {r.design !== null && !r.nameResolved ? (
                                     <span className="text-xs text-ink-muted">
@@ -378,7 +363,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                         {[r.design, r.token].filter((part): part is string => part !== null).map((part) => truncateHex(part)).join(" · ")}
                                     </code>
                                 )}
-                            </div>
+                            </RowHeading>
                             <MarketTokenSourceLine row={r} corpus={corpus} />
                             <p className="text-sm text-ink-body">
                                 {plural(r.processCount, "process", "processes")} ·{" "}
@@ -449,7 +434,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
 function MarketTokenSourceLine({ row, corpus }: { row: MarketRow; corpus: GraphCorpus }) {
     const source = row.tokenSource;
     const tokenName = (token: string) => tokenLabel(corpus, token);
-    const designName = (design: string) => corpus.processDesignNames.get(design.toLowerCase()) ?? truncateHex(design);
+    const designName = (design: string) => nameOrShortHex(corpus.processDesignNames.get(design.toLowerCase()), design);
     if (source.kind === "unknown") return null;
     const run = row.participation.designs;
     return (
@@ -631,7 +616,7 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
     const shown = filterRows(rows, state.q);
     return (
         <div className="space-y-5">
-            <SearchBox what="overlays" testId="overlay-search" state={state} onQuery={onQuery} />
+            <SearchBox what="overlays" testId="overlay-search" q={state.q} onQuery={onQuery} />
             <p className="text-sm text-ink-body" data-testid="overlay-count">
                 {plural(shown.length, "overlay", "overlays")} in this corpus.
             </p>
@@ -645,12 +630,12 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
                 <ul className="space-y-4">
                     {shown.map((r) => (
                         <li key={r.clauseKey} className="space-y-1" data-testid={`overlay-row-${r.clauseKey}`}>
-                            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+                            <RowHeading>
                                 <span className="text-sm font-semibold text-ink-heading">{r.title}</span>
                                 <code className="font-mono text-xs text-ink-muted">
-                                    {r.clauseId ?? truncateHex(r.clauseKey)}
+                                    {nameOrShortHex(r.clauseId, r.clauseKey)}
                                 </code>
-                            </div>
+                            </RowHeading>
                             <p className="text-sm text-ink-body">
                                 {plural(r.entryCount, "attestation", "attestations")} ·{" "}
                                 {plural(r.processCount, "process", "processes")} ·{" "}
@@ -799,7 +784,7 @@ function MemberCover({ wallet }: { wallet: `0x${string}` }) {
 
 function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
     const subject = state.wallet.trim();
-    const valid = isValidAddress(subject);
+    const valid = isAddressHex(subject);
     const record = useMemo(
         () => (valid ? walletRecord(corpus.process, subject as `0x${string}`) : null),
         [corpus, subject, valid],

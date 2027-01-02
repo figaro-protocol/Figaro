@@ -18,12 +18,7 @@ import { projectCheckedMembers, useRegisteredMembers, type ProfiledMemberRow } f
 import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 
-function listingOf(row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>): Listing {
-    const listing = profileToListing(row.profile, row.address.toLowerCase());
-    // The registry is the authority, the profile an assertion: only the
-    // bindings the list of keys holds render.
-    return { ...listing, bindings: listing.bindings.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase())) };
-}
+const listingOf = (row: ProfiledMemberRow): Listing => profileToListing(row.profile, row.address.toLowerCase());
 
 export function useMemberListings(): { read: NetworkRead<Listing[]> } {
     const { read: members } = useRegisteredMembers();

@@ -120,3 +120,15 @@ describe("RecoursePanel pins the chain's own timeline, naming private witnesses 
         expectNothingPrivateIn(text, [KEPT_READING, RECEIVED_READING, KEPT_BLINDING, RECEIVED_BLINDING]);
     });
 });
+
+describe("RecoursePanel's unpin of the evidence file", () => {
+    it("says the file is unpinned, and a rebuilt file is offered for unpinning again", async () => {
+        render(<RecoursePanel processId={PROCESS} orders={ORDERS} />);
+        fireEvent.click(await screen.findByTestId("dispute-evidence-prepare"));
+        fireEvent.click(await screen.findByTestId("dispute-evidence-unpin-button", {}, { timeout: 5000 }));
+        expect((await screen.findByTestId("dispute-evidence-unpin-done")).textContent).toContain("unpinned");
+        fireEvent.click(screen.getByTestId("dispute-evidence-prepare"));
+        await screen.findByTestId("dispute-evidence-unpin-button", {}, { timeout: 5000 });
+        expect(screen.queryByTestId("dispute-evidence-unpin-done")).toBeNull();
+    });
+});

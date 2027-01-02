@@ -4,7 +4,8 @@ import {
     getOrderEcdhKeypair,
     sweepStaleEcdhKeypairs,
 } from "@/lib/data/handoff/ecdh";
-import { ECDH_KEYS_STORAGE_KEY, leftEcdhKeypair } from "../support/browserState";
+import { ECDH_KEYS_STORAGE_KEY } from "@/lib/data/handoff/ecdh";
+import { leftEcdhKeypair } from "../support/browserState";
 
 /**
  * Item 2 — abandoned-ceremony ephemeral-key sweep. An orphaned ECDH keypair

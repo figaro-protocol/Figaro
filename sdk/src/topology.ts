@@ -7,6 +7,12 @@
  * structural types only.
  */
 
+/** The parents of a node within `ids`: one outside them, and the node itself, left out. */
+function inSetParents(ids: string[], parentIdsOf: (id: string) => string[]): (id: string) => string[] {
+    const idSet = new Set(ids);
+    return (id) => parentIdsOf(id).filter((parentId) => parentId !== id && idSet.has(parentId));
+}
+
 /**
  * Topological order of `ids` — every node after all its in-set parents.
  * Parents outside `ids` and self-parents are ignored. Stable: ready nodes emit
@@ -18,9 +24,7 @@ export function topologicalOrder(
     parentIdsOf: (id: string) => string[],
     onCycle: "throw" | "break",
 ): string[] {
-    const idSet = new Set(ids);
-    const parentsOf = (id: string) =>
-        parentIdsOf(id).filter((parentId) => parentId !== id && idSet.has(parentId));
+    const parentsOf = inSetParents(ids, parentIdsOf);
     const settled = new Set<string>();
     const ordered: string[] = [];
     const pending = [...ids];
@@ -52,10 +56,10 @@ export function depthsOverParents(
     ids: string[],
     parentIdsOf: (id: string) => string[],
 ): Map<string, number> {
-    const idSet = new Set(ids);
+    const parentsOf = inSetParents(ids, parentIdsOf);
     const depths = new Map<string, number>();
     for (const id of topologicalOrder(ids, parentIdsOf, "break")) {
-        const parents = parentIdsOf(id).filter((p) => p !== id && idSet.has(p));
+        const parents = parentsOf(id);
         depths.set(
             id,
             parents.length === 0

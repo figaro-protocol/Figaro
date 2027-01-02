@@ -12,6 +12,7 @@ import { calculateBonds, ZERO_BYTES32 } from "@figaro-protocol/sdk";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
+vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { AgreementPreviewModal } from "@/components/runtime/AgreementPreviewModal";

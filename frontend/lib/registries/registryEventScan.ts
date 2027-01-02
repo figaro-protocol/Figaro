@@ -4,8 +4,10 @@
  * createRegistryEventScan — factory for a K4 staked-intent registry's paired
  * event scan: the `registered` stream plus the `withdrawn` stream (surfacing
  * derives from the LIVE stake, so no reader folds one without the other).
- * The list of keys' three families and the members registry
- * (`useRegisteredMembers`) each read through it.
+ * The list of keys' three families each read through it. The members
+ * registry has a third stream, and its one reader is
+ * `membersRegistryIndexer.ts`; its list (`useRegisteredMembers`) shares the
+ * hook alone (`createRegistryRead`).
  * `useRegisteredClausesByWallet` (`useRegisterClause.ts`) /
  * `useAllRegisteredClauses` (`useClauseRegistry.ts`) and `usePublishedProcessDesigns`
  * (`useProcessDesignRegistry.ts`) each restated the same shape: read both streams
@@ -23,7 +25,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Abi, Hex, Log } from "viem";
-import { cachedGetContractEvents, historyRead } from "@/lib/core/eventCache";
+import { cachedGetContractEvents, historyRead, type HistoryRead } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
 import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
@@ -37,14 +39,10 @@ export interface RegistryEventScanConfig<Row> {
     getRegistry: () => `0x${string}` | null;
     /** The family's kind in the list of keys: both streams keep the entries
      *  of this kind only (the kind is an indexed topic of each event). Absent
-     *  for a registry that holds one family (the members registry). */
+     *  for a registry that holds one family. */
     kind?: Hex;
     abi: Abi;
     registeredEventName: string;
-    /** A third stream that moves a live entry's content pointer (the members
-     *  registry's `MemberProfileUpdated`). Its logs join the registered
-     *  stream that `toRows` receives. */
-    updatedEventName?: string;
     withdrawnEventName: string;
     /** Console-warn tag for a failed read. */
     label: string;
@@ -75,7 +73,11 @@ export interface KeyRegistryRow {
     contentURI: string;
     blockNumber: bigint;
     transactionHash: `0x${string}`;
-    /** True when a `WithdrawalRequested` of the same key was read. */
+    /** True when a `WithdrawalRequested` of the same key was read: the
+     *  registrant reclaimed the stake (K4: surfacing derives from the live
+     *  stake, so withdraw = de-surface for NEW compositions). The binding is
+     *  permanent: committed agreements and processes keep resolving under it,
+     *  so only offering surfaces filter on this, never a reader of content. */
     stakeWithdrawn: boolean;
 }
 
@@ -97,14 +99,20 @@ export function keyRegistryRows(registeredLogs: Log[], withdrawnLogs: Log[], kin
     return rows;
 }
 
-/** Build a `useXRegistryScan()` hook bound to one registry family's config.
- *  The returned function is itself the hook — call it unconditionally at a
- *  component's top level, same as any other hook. */
-export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row>) {
-    const { getRegistry, kind, abi, registeredEventName, updatedEventName, withdrawnEventName, label, toRows } = config;
-    const ofKind = (l: unknown) => kind === undefined || hexEqual((l as { args?: { kind?: string } }).args?.kind, kind);
-
-    return function useRegistryEventScan(options: RegistryEventScanOptions = {}): {
+/** Build the hook that reads one registry's rows (`readRows`) and holds them
+ *  as a `NetworkRead`: read again on `refetch`, and, for a display, when a
+ *  second reading disagrees. Every read goes through one view on one of the
+ *  page's endpoints, never a wallet's, so it works on the marketing tier,
+ *  which mounts no wallet provider. The returned function is itself the hook:
+ *  call it unconditionally at a component's top level, same as any other hook. */
+export function createRegistryRead<Row>({ getRegistry, label, readRows }: {
+    /** The registry address if configured and well-formed, else null. */
+    getRegistry: () => `0x${string}` | null;
+    /** Console-warn tag for a failed read. */
+    label: string;
+    readRows: (registry: `0x${string}`, read: HistoryRead, registeredBy?: `0x${string}`) => Promise<Row[]>;
+}) {
+    return function useRegistryRead(options: RegistryEventScanOptions = {}): {
         read: NetworkRead<Row[]>;
         refetch: () => void;
     } {
@@ -126,31 +134,32 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
                 setRead(ABSENT);
                 return;
             }
-            // Both scans read through one view on one of the page's
-            // endpoints, never a wallet's, so it works on the marketing
-            // tier, which mounts no wallet provider.
-            const chainId = activeChain.id;
-            return applyUntilCleanup(readNetwork(label, async () => {
-                const one = await historyRead({ ownAct });
-                const [registeredRaw, withdrawnRaw, updatedRaw] = await Promise.all([
-                    cachedGetContractEvents(chainId, { address: registry, abi, eventName: registeredEventName }, one),
-                    cachedGetContractEvents(chainId, { address: registry, abi, eventName: withdrawnEventName }, one),
-                    updatedEventName
-                        ? cachedGetContractEvents(chainId, { address: registry, abi, eventName: updatedEventName }, one)
-                        : [],
-                ]);
-                const ofFamily = [...registeredRaw, ...updatedRaw].filter(ofKind);
-                const registeredLogs = (registeredBy
-                    ? ofFamily.filter(
-                        (l) => hexEqual((l as { args?: { registeredBy?: string } }).args?.registeredBy, registeredBy),
-                    )
-                    : ofFamily) as Log[];
-                return toRows(registeredLogs, withdrawnRaw.filter(ofKind) as Log[], registeredBy);
-            }), setRead);
+            return applyUntilCleanup(readNetwork(label, async () =>
+                readRows(registry, await historyRead({ ownAct }), registeredBy)), setRead);
         }, [registeredBy, enabled, ownAct, generation, rereadOn]);
 
         return useMemo(() => ({ read, refetch }), [read, refetch]);
     };
+}
+
+/** Build a `useXRegistryScan()` hook (`createRegistryRead`) bound to one
+ *  registry family's config. */
+export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row>) {
+    const { getRegistry, kind, abi, registeredEventName, withdrawnEventName, label, toRows } = config;
+    const ofKind = (l: unknown) => kind === undefined || hexEqual((l as { args?: { kind?: string } }).args?.kind, kind);
+    const registeredWith = (l: unknown, wallet: string) => hexEqual((l as { args?: { registeredBy?: string } }).args?.registeredBy, wallet);
+
+    return createRegistryRead<Row>({
+        getRegistry,
+        label,
+        readRows: async (registry, read, registeredBy) => {
+            const [registered, withdrawn] = (await Promise.all([registeredEventName, withdrawnEventName].map(
+                (eventName) => cachedGetContractEvents(activeChain.id, { address: registry, abi, eventName }, read),
+            ))).map((logs) => logs.filter(ofKind));
+            const own = registeredBy ? registered.filter((l) => registeredWith(l, registeredBy)) : registered;
+            return toRows(own as Log[], withdrawn as Log[], registeredBy);
+        },
+    });
 }
 
 /** The scan of one family of the list of keys: its kind, the reader's tag

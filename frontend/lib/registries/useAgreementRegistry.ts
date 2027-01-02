@@ -19,6 +19,7 @@
  */
 
 import { createVersionStore } from "@/lib/shared/versionStore";
+import { shareInFlight } from "@/lib/shared/networkRead";
 import {
     agreementHashOf,
     anchorRegisteredAgreement,
@@ -31,24 +32,19 @@ import {
     type RegisteredAgreement,
     type HydratedProcessDesign,
 } from "@figaro-protocol/sdk";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { AGREEMENT_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createKeyRegistryScan, useDesurfaced } from "@/lib/registries/registryEventScan";
-import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
+import { createKeyRegistryScan, useDesurfaced, type KeyRegistryRow } from "@/lib/registries/registryEventScan";
+import { fetchPinnedDocument, readRegistryBinding, type RegistryBinding } from "@/lib/registries/registryDocument";
 
 
 /** One registered agreement, reconstructed from the list of keys under the agreement kind's
  *  `Registered` event; `stakeWithdrawn` folds the registry's `WithdrawalRequested` events. */
-export interface PublishedAgreement {
+export interface PublishedAgreement extends Omit<KeyRegistryRow, "key"> {
     agreementHash: `0x${string}`;
-    registeredBy: `0x${string}`;
-    contentURI: string;
-    blockNumber: bigint;
-    transactionHash: `0x${string}`;
-    stakeWithdrawn: boolean;
 }
 
 /** The list of keys' `register` revert table, by error name. */
@@ -84,13 +80,10 @@ export function usePublishedAgreements(
 export async function readAgreementBinding(
     agreementHash: `0x${string}`,
     client: Pick<typeof publicClient, "readContract"> = publicClient,
-): Promise<{ registeredBy: `0x${string}`; registeredAt: bigint; stakeWithdrawn: boolean; contentURI: string } | null> {
+): Promise<RegistryBinding | null> {
     const registry = getKeyRegistry();
     if (!registry) return null;
-    const binding = await readRegistryBinding(registry, KEY_REGISTRY_ABI, AGREEMENT_KIND, agreementHash, client);
-    if (!binding) return null;
-    const [registeredBy, registeredAt, stakeWithdrawn, contentURI] = binding;
-    return { registeredBy, registeredAt, stakeWithdrawn, contentURI };
+    return readRegistryBinding(registry, KEY_REGISTRY_ABI, AGREEMENT_KIND, agreementHash, client);
 }
 
 // ── The verified documents this tab has read (session cache) ──────────────
@@ -176,24 +169,16 @@ export async function fetchRegisteredAgreement(
     const known = verified.get(key);
     if (known) return known;
     if (loadErrors.has(key)) return null;
-    const pending = inflight.get(key);
-    if (pending) return pending;
-    const run = (async () => {
-        try {
-            const uri = contentURI ?? (await readAgreementBinding(agreementHash))?.contentURI;
-            if (!uri) return null;
-            const doc = await fetchAgreementDocument(uri, agreementHash);
-            if (doc) {
-                verified.set(key, doc);
-                noteVerified();
-            }
-            return doc;
-        } finally {
-            inflight.delete(key);
+    return shareInFlight(inflight, key, async () => {
+        const uri = contentURI ?? (await readAgreementBinding(agreementHash))?.contentURI;
+        if (!uri) return null;
+        const doc = await fetchAgreementDocument(uri, agreementHash);
+        if (doc) {
+            verified.set(key, doc);
+            noteVerified();
         }
-    })();
-    inflight.set(key, run);
-    return run;
+        return doc;
+    });
 }
 
 /** Read one registered agreement into this tab's cache, for a surface that

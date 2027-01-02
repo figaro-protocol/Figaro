@@ -18,8 +18,8 @@
  * (absent), a read in flight the loading line, a read that reached no block
  * the one line of `NetworkReadFailedNotice`, no finding the empty sentence,
  * which lists the five properties read and says that a rebase is not read.
- * A `not-determined` finding shows the SDK's reason; only a reason that is
- * an RPC failure is said to be the network not read.
+ * A `not-determined` finding shows the SDK's reason; only one the SDK marks
+ * `readFailed` is said to be the network not read, and it is read again.
  *
  * The fee-on-transfer probe and the probe for a call to an account's code
  * each simulate a transfer from the signing party's own
@@ -62,14 +62,6 @@ const PROPERTY: Record<TokenFinding["property"], string> = {
     blocklist: "Blocklist",
     "holder-call": "Calls an account's code on a transfer",
 };
-
-/** A reason the SDK gives when a request to the node failed, as opposed to
- *  a call that ran and refused (`rpcFailureLine` in `sdk/src/balanceTrace.ts`:
- *  "eth_… failed: …", and "… could not be called: …" for an `eth_call` the
- *  node did not answer). */
-function isRpcFailure(reason: string): boolean {
-    return /eth_\w+ failed:|could not be called:/.test(reason);
-}
 
 /** Why the probe did not run, when the panel withheld it. */
 type ProbeWithheld = "short" | null;
@@ -159,7 +151,7 @@ function findingLine(
         if ((f.property === "fee-on-transfer" || f.property === "holder-call") && ctx.withheld === "short" && ctx.amount !== undefined) {
             return `not measured, because your wallet does not yet hold ${ctx.figure(ctx.amount)} of this token, and the simulation moves only what the wallet holds.`;
         }
-        return isRpcFailure(f.reason) ? `the network could not be read: ${f.reason}.` : `${f.reason}.`;
+        return f.readFailed ? `the network could not be read: ${f.reason}.` : `${f.reason}.`;
     }
     switch (f.property) {
         case "upgrade":

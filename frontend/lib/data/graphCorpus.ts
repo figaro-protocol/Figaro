@@ -7,7 +7,8 @@
  * (`ecosystem-agents/runtime/analyst.mjs`), performed in the browser against
  * the same SDK: FETCH the events, RECOVER what substance is publicly
  * recoverable, PROJECT the graphs, and let the caller ANSWER. Nothing is
- * re-derived here — the projections are `@figaro-protocol/sdk/derive`'s and
+ * re-derived here — the recovery and the projection are the ones the analyst
+ * runs (`recoverAttestationContents`, `projectCorpusGraphs`) and
  * the events come from the frontend's EXISTING caches (`lib/core/indexer.ts`
  * `getCoreEvents` for the order events, `lib/core/attestationIndexer.ts` for
  * attestations, each across both resolution paths), so this module adds a
@@ -23,8 +24,10 @@
  *   substance is recovered AT THE EDGE, and often absent. An attestation's
  *   `contentRef` IS its content address (the bytes are pinned as a raw block
  *   multihashed with keccak-256), so a public payload resolves from the
- *   fingerprint alone; a withheld, private, erased or unserved payload
- *   resolves to nothing and its entry stays fingerprint-only.
+ *   fingerprint alone; a withheld, private or erased payload resolves to
+ *   nothing and its entry stays fingerprint-only. A payload no gateway
+ *   answered for is a failed read: it is counted as unread, said to be, and
+ *   read again.
  *
  *   process-design attribution is the SDK's (`attributeProcessDesigns`):
  *   a party's attestation of the agreement format's provenance leaf
@@ -47,24 +50,24 @@ import { useEffect, useMemo, useState } from "react";
 import type { Hex, PublicClient } from "viem";
 import {
     designClauseSets,
-    forEachConcurrently,
     readUtilityTokenPins,
+    type CoreEvents,
     type Address,
     type OrderCommittedEvent,
+    type UniverseAttestationEvent,
 } from "@figaro-protocol/sdk";
 import {
     attributeProcessDesigns,
-    extractOverlays,
-    projectProcessGraph,
-    projectResolutionGraph,
-    projectValueFlow,
+    CONTENT_READ_CONCURRENCY,
     discoverCommitFundingLegs,
+    newestFirst,
+    projectCorpusGraphs,
+    recoverAttestationContents,
     type MarketShape,
     type OverlayGraph,
     type ProcessGraph,
     type ReadScope,
     type ReceiptLogInput,
-    type RecoveredAttestation,
     type ResolutionGraph,
     type SwapLeg,
     type ValueFlowGraph,
@@ -85,6 +88,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { readTokenSymbolAndDecimals, type TokenSymbolAndDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { hexEqual } from "@/lib/shared/evm";
+import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
@@ -100,11 +104,6 @@ import type { DesignedEdges, FundingLegsUnread } from "@/lib/data/explorer";
  */
 const SUBSTANCE_RECOVERY_CAP = 250;
 
-/** The token-metadata read every denomination row wants. Resolved-null when
- *  the token does not answer — the row then shows base units and the address,
- *  which is honest, rather than assuming 18 decimals. */
-export type TokenMeta = TokenSymbolAndDecimals;
-
 export interface GraphCorpus {
     chainId: number;
     /** Where the order and process events were read (`coreReadScope`): the
@@ -118,12 +117,15 @@ export interface GraphCorpus {
     overlays: OverlayGraph[];
     /** The fifth-noun projection: denominations, pins, and venue corridors. */
     valueFlow: ValueFlowGraph;
-    /** How much attested substance this pass recovered, and how much it tried.
-     *  `recovering` is true on the projection drawn from the chain alone, before
+    /** How many attestations this pass read the content of, out of how many it
+     *  tried, and for how many no gateway answered (`unread`), which are read
+     *  again. `recovering` is true on the projection drawn from the chain alone, before
      *  the gateway has answered for the content (`recovered` is then 0). */
-    substance: { attempted: number; recovered: number; total: number; recovering: boolean };
-    /** Lowercased token address → metadata, absent when unreadable. */
-    tokenMeta: Map<string, TokenMeta>;
+    substance: { attempted: number; recovered: number; unread: number; total: number; recovering: boolean };
+    /** Lowercased token address → metadata, absent when the token does not
+     *  answer: a row then shows base units and the address, and no decimals
+     *  are assumed. */
+    tokenMeta: Map<string, TokenSymbolAndDecimals>;
     /** The commit transactions whose funding legs this pass did not read
      *  (`discoverCommitFundingLegs`): shown as unread, never as no swap. */
     fundingUnread: FundingLegsUnread;
@@ -164,10 +166,6 @@ interface CorpusProcessDesign {
     clauseSets: readonly Record<string, Record<string, unknown>>[];
 }
 
-/** How many commit receipts, and how many attestations' contents, one pass
- *  reads at a time. */
-const READ_BATCH = 8;
-
 /**
  * The funding legs beside the commits, derived from each commit transaction
  * alone, with no list of known coordinators: the SDK's
@@ -177,7 +175,7 @@ const READ_BATCH = 8;
  * not read is counted, never shown as no swap: a receipt that cannot be read,
  * and a transaction whose contract does not answer as a coordinator.
  */
-async function readCommitFundingLegs(
+async function readCorpusFundingLegs(
     chainId: number,
     view: HistoryView,
     committedLogs: readonly IndexedLog[],
@@ -199,7 +197,7 @@ async function readCommitFundingLegs(
         },
         orderCommitted,
         emitters: ORDER_EMITTERS(),
-        concurrency: READ_BATCH,
+        concurrency: CONTENT_READ_CONCURRENCY,
     });
     // In the order the legs ran on the chain.
     const legs = [...read.legs].sort((a, b) => a.blockNumber - b.blockNumber);
@@ -229,8 +227,8 @@ function designLinkOf(
 async function readTokenMeta(
     client: PublicClient,
     tokens: readonly Address[],
-): Promise<Map<string, TokenMeta>> {
-    const out = new Map<string, TokenMeta>();
+): Promise<Map<string, TokenSymbolAndDecimals>> {
+    const out = new Map<string, TokenSymbolAndDecimals>();
     await Promise.all(
         tokens.map(async (token) => {
             try {
@@ -242,6 +240,13 @@ async function readTokenMeta(
         }),
     );
     return out;
+}
+
+/** A pass's corpus, and the read that asks again for the contents no gateway
+ *  answered for; null when there are none. */
+interface CorpusPass {
+    corpus: GraphCorpus;
+    readUnreadAgain: (() => Promise<CorpusPass>) | null;
 }
 
 /**
@@ -258,7 +263,7 @@ async function readGraphCorpus(
         processDesigns?: readonly CorpusProcessDesign[];
     },
     onChainProjection?: (corpus: GraphCorpus) => void,
-): Promise<GraphCorpus> {
+): Promise<CorpusPass> {
     const view = await openHistoryView();
     const client = view.client;
     const chainId = deps?.chainId ?? activeChain.id;
@@ -269,30 +274,29 @@ async function readGraphCorpus(
         getAllAttestationRecords(chainId, { view }),
     ]);
     const scope = coreReadScope(chainId, view);
-    const { legs: fundingLegs, unread: fundingUnread } = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
+    const { legs: fundingLegs, unread: fundingUnread } = await readCorpusFundingLegs(chainId, view, committedLogs, core.orderCommitted);
 
-    const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
-    const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
+    const attempted = newestFirst(attestations).slice(0, SUBSTANCE_RECOVERY_CAP);
     const projectWith = await corpusProjector({ client, chainId, scope, processDesigns: deps?.processDesigns ?? [], core, attestations, fundingLegs, fundingUnread, attempted });
 
     // 2. DRAW what the chain alone holds. Content a party withheld costs the
     //    gateway its own miss deadline, and several such misses hold every
     //    connection the browser allows one host; the chain's graphs never wait
     //    on them.
-    onChainProjection?.(projectWith(new Map(), true));
+    onChainProjection?.(projectWith(new Map(), new Set(), true));
 
     // 3. RECOVER — substance at the edge, newest first and capped.
-    const contentByRef = new Map<string, Hex>();
-    await forEachConcurrently(ordered.slice(0, attempted), READ_BATCH, async (event) => {
-        try {
-            const content = await fetchWitnessContent(event.contentRef);
-            if (content) contentByRef.set(event.contentRef.toLowerCase(), content as Hex);
-        } catch {
-            // A gateway outage is absence for THIS pass, never a
-            // fabricated payload and never a failed read.
-        }
-    });
-    return projectWith(contentByRef, false);
+    const contents = new Map<string, Hex>();
+    const recover = async (wanted: readonly UniverseAttestationEvent[]): Promise<CorpusPass> => {
+        const read = await recoverAttestationContents(wanted, { readContent: fetchWitnessContent });
+        for (const [contentRef, content] of read.contents) contents.set(contentRef, content);
+        const unread = wanted.filter(({ contentRef }) => read.unread.has(contentRef.toLowerCase()));
+        return {
+            corpus: projectWith(contents, read.unread, false),
+            readUnreadAgain: unread.length > 0 ? () => recover(unread) : null,
+        };
+    };
+    return recover(attempted);
 }
 
 /**
@@ -305,82 +309,51 @@ async function corpusProjector(input: {
     chainId: number;
     scope: ReadScope | null;
     processDesigns: readonly CorpusProcessDesign[];
-    core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
-    attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
-    fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>["legs"];
+    core: CoreEvents;
+    attestations: readonly UniverseAttestationEvent[];
+    fundingLegs: readonly VenueEvent<SwapLeg>[];
     fundingUnread: FundingLegsUnread;
-    attempted: number;
-}): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
-    const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, attempted } = input;
-    const deps = { processDesigns: input.processDesigns };
+    /** The attestations whose content this pass reads. */
+    attempted: readonly UniverseAttestationEvent[];
+}): Promise<(contents: ReadonlyMap<string, Hex>, unread: ReadonlySet<string>, recovering: boolean) => GraphCorpus> {
+    const { client, chainId, scope, processDesigns, core, attestations, fundingLegs, fundingUnread, attempted } = input;
     const specs = specSource();
     const pinsByDesign = new Map<string, readonly string[]>();
-    for (const design of deps.processDesigns) {
+    for (const design of processDesigns) {
         pinsByDesign.set(design.processDesignHash.toLowerCase(), readUtilityTokenPins(design.clauseSets, specs).map((pin) => pin.toLowerCase()));
     }
-    const pins = readUtilityTokenPins(deps.processDesigns.flatMap((a) => a.clauseSets), specs);
-    const resolution = projectResolutionGraph(core);
-    const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
-    const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, pinsByDesign, tokenMeta, fundingUnread, contentByRef, recovering });
-}
+    const pins = readUtilityTokenPins(processDesigns.flatMap((a) => a.clauseSets), specs);
+    const graphsWith = (contents: ReadonlyMap<string, Hex>) => projectCorpusGraphs({ core, attestations, contents, specs, fundingLegs, pins });
+    const tokenMeta = await readTokenMeta(client, graphsWith(new Map()).valueFlow.nodes.map((n) => n.token));
+    const processDesignNames = new Map(processDesigns.map(({ processDesignHash, name }) => [processDesignHash.toLowerCase(), name]));
 
-function projectCorpus(input: {
-    chainId: number;
-    scope: ReadScope | null;
-    deps: { processDesigns: readonly CorpusProcessDesign[] };
-    core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
-    attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
-    attempted: number;
-    specs: ReturnType<typeof specSource>;
-    resolution: ResolutionGraph;
-    valueFlow: ValueFlowGraph;
-    pinsByDesign: Map<string, readonly string[]>;
-    tokenMeta: Map<string, TokenMeta>;
-    fundingUnread: FundingLegsUnread;
-    contentByRef: ReadonlyMap<string, Hex>;
-    recovering: boolean;
-}): GraphCorpus {
-    const { chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, pinsByDesign, tokenMeta, fundingUnread, contentByRef, recovering } = input;
-    const records: RecoveredAttestation[] = attestations.map((event) => ({
-        event,
-        content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
-    }));
-
-    const process = projectProcessGraph(core);
-    const overlays = extractOverlays(records, specs);
-
-    const attribution = attributeProcessDesigns({ overlays, designs: deps?.processDesigns ?? [] });
-    const byProcess = new Map<string, string>();
-    for (const [processId, { processDesignHash }] of attribution.byProcess) {
-        byProcess.set(processId, processDesignHash.toLowerCase());
-    }
-    const designByProcess = new Map<string, DesignedEdges>();
-    for (const processId of process.processes.keys()) {
-        const design = designLinkOf(processId, byProcess, deps?.processDesigns ?? []);
-        if (design) designByProcess.set(processId.toLowerCase(), design);
-    }
-
-    const processDesignNames = new Map<string, string>();
-    for (const processDesign of deps?.processDesigns ?? []) {
-        processDesignNames.set(processDesign.processDesignHash.toLowerCase(), processDesign.name);
-    }
-
-    return {
-        chainId,
-        scope,
-        process,
-        resolution,
-        overlays,
-        valueFlow,
-        substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
-        tokenMeta,
-        fundingUnread,
-        processDesignNames,
-        attributionByProcess: byProcess,
-        pinsByDesign,
-        contestedProcesses: attribution.contested,
-        designByProcess,
+    return (contents, unread, recovering) => {
+        const graphs = graphsWith(contents);
+        const attribution = attributeProcessDesigns({ overlays: graphs.overlays, designs: processDesigns });
+        const attributionByProcess = new Map<string, string>();
+        for (const [processId, { processDesignHash }] of attribution.byProcess) {
+            attributionByProcess.set(processId, processDesignHash.toLowerCase());
+        }
+        const designByProcess = new Map<string, DesignedEdges>();
+        for (const processId of graphs.process.processes.keys()) {
+            const design = designLinkOf(processId, attributionByProcess, processDesigns);
+            if (design) designByProcess.set(processId.toLowerCase(), design);
+        }
+        const among = (references: { has(contentRef: string): boolean }) =>
+            attempted.filter(({ contentRef }) => references.has(contentRef.toLowerCase())).length;
+        return {
+            chainId,
+            scope,
+            ...graphs,
+            substance: { attempted: attempted.length, recovered: among(contents), unread: among(unread), total: attestations.length, recovering },
+            tokenMeta,
+            fundingUnread,
+            processDesignNames,
+            attributionByProcess,
+            pinsByDesign,
+            contestedProcesses: attribution.contested,
+            designByProcess,
+        };
     };
 }
 
@@ -464,10 +437,22 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
         const drawn = (corpusSoFar: GraphCorpus) => {
             if (!canceled) setCorpus(present(corpusSoFar));
         };
-        const cleanup = applyUntilCleanup(readNetwork("useGraphCorpus", () => readGraphCorpus({ processDesigns }, drawn)), setCorpus);
+        // A content no gateway answered for is asked for again, on the
+        // content-retry schedule, for as long as the explorer is open.
+        const retries = new Set<ReturnType<typeof setTimeout>>();
+        const landed = ({ corpus: read, readUnreadAgain }: CorpusPass, attempt: number) => {
+            drawn(read);
+            if (canceled || !readUnreadAgain) return;
+            scheduleContentRetry(retries, attempt, () => void readUnreadAgain().then((next) => landed(next, attempt + 1)));
+        };
+        const cleanup = applyUntilCleanup(readNetwork("useGraphCorpus", () => readGraphCorpus({ processDesigns }, drawn)), (pass) => {
+            if (pass.status === "present") landed(pass.value, 0);
+            else setCorpus(pass);
+        });
         return () => {
             canceled = true;
             cleanup();
+            for (const timer of retries) clearTimeout(timer);
         };
         // `specVersion` bumps as clause specs resolve from IPFS: overlays
         // decode and provenance attributions appear without a reload.

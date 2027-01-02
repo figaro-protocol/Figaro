@@ -72,13 +72,7 @@ function mockResponse(
                 gasUsedRatio: [0],
                 reward: [["0x0"]],
             };
-        case "eth_sendTransaction":
-        case "eth_sendRawTransaction":
-        case "eth_signTransaction":
-        case "personal_sign":
-        case "eth_sign":
-        case "eth_signTypedData_v4":
-            throw new MockRpcBlockedError(method);
+        // Every other method, a send or a signature among them.
         default:
             throw new MockRpcBlockedError(method);
     }

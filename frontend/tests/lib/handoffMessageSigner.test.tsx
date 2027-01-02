@@ -35,7 +35,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 
-import { useHandoffMessageSigner, useSealingKeySigner } from "@/lib/data/handoff/useCeremonyChannel";
+import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
 import {
     answerDestination,
     openInbound,
@@ -116,20 +116,12 @@ describe("useHandoffMessageSigner", () => {
         expect(back.orderId).toBe(orderId);
         expect(back.payload).toBe(serializeCommitmentPayload(countersigned));
     });
-});
 
-describe("useSealingKeySigner", () => {
-    it("is null with no wallet client, so no key can be bound", () => {
-        wallet.connected = false;
-        const { result } = renderHook(() => useSealingKeySigner());
-        expect(result.current).toBeNull();
-    });
-
-    it("useSealingKeySigner asks the wallet once, and the signed key holds for that wallet on that chain alone", async () => {
-        const { result } = renderHook(() => useSealingKeySigner());
+    it("useHandoffMessageSigner binds a sealing key with one wallet signature, and the signed key holds for that wallet on that chain alone", async () => {
+        const { result } = renderHook(() => useHandoffMessageSigner());
         const key = generateOrderKeypair();
         const field = await signedSealingKey({
-            member: BUYER.address, chainId: CHAIN_ID, publicKeyHex: key.publicKeyHex, sign: result.current!,
+            member: BUYER.address, chainId: CHAIN_ID, publicKeyHex: key.publicKeyHex, sign: result.current!.sign,
         });
         expect(wallet.asked).toBe(1);
         expect((await verifyPublishedSealingKey(field, { member: BUYER.address, chainId: CHAIN_ID })).status).toBe("present");

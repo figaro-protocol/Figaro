@@ -121,9 +121,8 @@ prover/target/
 # The relay's state (STATE_PATH) and its next-state journal — the preimage of
 # the verifier's root; local runtime state, not source.
 *sequencer-state*.json
-*sequencer-state*.json.tmp
 *sequencer-state*.json.next.jsonl
-*sequencer-state*.json.next.jsonl.tmp
+*sequencer-state*.json.*.tmp
 
 # Local tool state
 .solcx-lock-*

@@ -1,13 +1,13 @@
 /**
- * readDeviceGeohash — the device's position as a geohash, or null.
+ * readDeviceGeohash — the device's position as a geohash, or a refusal.
  *
  * Proves: a position the device reports is encoded at the asked precision,
  * and a device that gives no position (no Geolocation API, or a refusal)
- * yields null, never a stand-in geohash.
+ * is refused, never given a stand-in geohash.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
-import { readDeviceGeohash, readDeviceLocation } from "@/lib/shared/deviceLocation";
+import { DEVICE_LOCATION_UNREAD, readDeviceGeohash, readDeviceLocation } from "@/lib/shared/deviceLocation";
 
 import { deviceAt } from "../support/browserState";
 
@@ -24,9 +24,9 @@ describe("readDeviceGeohash", () => {
         expect(encodeGeohash(52.3702, 4.8952, 6)).toBe("u173zm");
     });
 
-    it("yields null when the device refuses", async () => {
+    it("gives no geohash when the device refuses, and says why", async () => {
         deviceAt(null);
-        expect(await readDeviceGeohash(6)).toBeNull();
+        await expect(readDeviceGeohash(6)).rejects.toThrow(DEVICE_LOCATION_UNREAD);
     });
 });
 

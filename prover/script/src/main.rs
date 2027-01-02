@@ -46,14 +46,30 @@ async fn main() {
     assert_eq!(pv.chain_id, CHAIN_ID);
     assert_eq!(pv.verifying_contract, CORE);
 
+    let vkey_only = std::env::var("SP1_VKEY_ONLY").is_ok();
+    if !vkey_only && std::env::var("SP1_REAL_PROOF").is_err() {
+        println!("\n=== Execution verified. Program is correct. ===");
+        println!(
+            "To generate a real local proof: SP1_REAL_PROOF=1 cargo run -p figaro-prove-test --release"
+        );
+        return;
+    }
+
+    println!("Building proving key (setup)...");
+    let cpu_client = ProverClient::builder().cpu().build().await;
+    let setup_start = std::time::Instant::now();
+    let pk = cpu_client.setup(elf).await.expect("setup failed");
+    println!(
+        "Setup complete in {:.1}s",
+        setup_start.elapsed().as_secs_f64()
+    );
+
     // SP1_VKEY_ONLY — derive and print the program verification key
     // (SP1_PROGRAM_VKEY for the on-chain FigaroBatchVerifier deploy),
     // then stop. setup() is the cheap part of proving (~12s, no OOM);
     // this path never reaches the memory-heavy prove step.
-    if std::env::var("SP1_VKEY_ONLY").is_ok() {
+    if vkey_only {
         println!("\n── Program verification key ──");
-        let cpu_client = ProverClient::builder().cpu().build().await;
-        let pk = cpu_client.setup(elf).await.expect("setup failed");
         println!("SP1_PROGRAM_VKEY={}", pk.verifying_key().bytes32());
         return;
     }
@@ -64,49 +80,33 @@ async fn main() {
     // Gate with SP1_REAL_PROOF=1 because real proving is slow. Mock
     // execution above already validates the program's correctness; the
     // real proof is a cryptographic attestation of that execution.
-    if std::env::var("SP1_REAL_PROOF").is_ok() {
-        println!("\n── Stage 2/2 — Local CPU proof ──");
-        let cpu_client = ProverClient::builder().cpu().build().await;
-        println!("Building proving key (setup)...");
-        let setup_start = std::time::Instant::now();
-        let pk = cpu_client.setup(elf).await.expect("setup failed");
-        println!(
-            "Setup complete in {:.1}s",
-            setup_start.elapsed().as_secs_f64()
-        );
+    println!("\n── Stage 2/2 — Local CPU proof ──");
+    println!("Generating Core proof (this can take minutes)...");
+    let prove_start = std::time::Instant::now();
+    let proof = cpu_client.prove(&pk, stdin).await.expect("prove failed");
+    let prove_elapsed = prove_start.elapsed();
+    println!("Proof generated in {:.1}s", prove_elapsed.as_secs_f64());
 
-        println!("Generating Core proof (this can take minutes)...");
-        let prove_start = std::time::Instant::now();
-        let proof = cpu_client.prove(&pk, stdin).await.expect("prove failed");
-        let prove_elapsed = prove_start.elapsed();
-        println!("Proof generated in {:.1}s", prove_elapsed.as_secs_f64());
+    // Re-read public values from the actual proof, not the mock run.
+    let pv =
+        PublicValues::abi_decode(proof.public_values.as_slice()).expect("decode public values");
+    println!(
+        "Proof public values — new_state_root: {:?}, operations_hash: {:?}",
+        pv.new_state_root, pv.operations_hash,
+    );
 
-        // Re-read public values from the actual proof, not the mock run.
-        let pv =
-            PublicValues::abi_decode(proof.public_values.as_slice()).expect("decode public values");
-        println!(
-            "Proof public values — new_state_root: {:?}, operations_hash: {:?}",
-            pv.new_state_root, pv.operations_hash,
-        );
+    println!("Verifying proof...");
+    let verify_start = std::time::Instant::now();
+    sp1_sdk::Prover::verify(&cpu_client, &proof, pk.verifying_key(), None)
+        .expect("proof verification failed");
+    println!("Verified in {:.1}s", verify_start.elapsed().as_secs_f64());
 
-        println!("Verifying proof...");
-        let verify_start = std::time::Instant::now();
-        sp1_sdk::Prover::verify(&cpu_client, &proof, pk.verifying_key(), None)
-            .expect("proof verification failed");
-        println!("Verified in {:.1}s", verify_start.elapsed().as_secs_f64());
+    let proof_bytes = bincode::serialize(&proof).expect("serialize proof");
+    println!(
+        "Proof size: {} bytes ({:.2} MB)",
+        proof_bytes.len(),
+        proof_bytes.len() as f64 / 1_048_576.0
+    );
 
-        let proof_bytes = bincode::serialize(&proof).expect("serialize proof");
-        println!(
-            "Proof size: {} bytes ({:.2} MB)",
-            proof_bytes.len(),
-            proof_bytes.len() as f64 / 1_048_576.0
-        );
-
-        println!("\n=== Real proof verified. ===");
-    } else {
-        println!("\n=== Execution verified. Program is correct. ===");
-        println!(
-            "To generate a real local proof: SP1_REAL_PROOF=1 cargo run -p figaro-prove-test --release"
-        );
-    }
+    println!("\n=== Real proof verified. ===");
 }

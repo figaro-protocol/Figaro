@@ -133,10 +133,11 @@ past it.
 `anchoredContent.mjs` (the verified reads of a clause spec and a
 process design — the analyst decodes and prices with nothing else; both verify
 through the SDK's `anchor*` functions, the ones the frontend uses) and `ipfsRead.mjs` (the one gateway reader every component here shares) sit
-under both. The fingerprint→address derivation itself is `witnessContentCid`
-(`@figaro-protocol/sdk/derive` — pure, no I/O); this runtime and
-`frontend/lib/core/witnessContent.ts` both consume that one export,
-each supplying its own I/O, and the derivation is asserted against a golden
+under both. The reads themselves are the SDK's: the walk over the gateways is
+`fetchIpfsBytes` and the verified read behind a fingerprint is
+`readAttestationContent`; this runtime and
+`frontend/lib/core/witnessContent.ts` both read through them,
+each supplying its own gateways, and the address derivation is asserted against a golden
 vector a real Kubo produced (`tests/analyst.test.mjs`).
 
 ## The sandbox wrapper — the boundaries prose cannot enforce

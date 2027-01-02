@@ -24,9 +24,9 @@ function answering(answer: unknown): { client: BalanceTraceClient; sent: unknown
 const trace = (calls: unknown[], steps: readonly BalanceTraceStep[] = [STEP]) =>
     traceBalanceDelta(answering([{ calls }]).client, TOKEN, MEASURED, steps);
 
-const NO_BALANCE = { kind: "failed", reason: "eth_simulateV1 returned no balance of the token before and after the transaction" };
-const REVERTED = { kind: "failed", reason: "the transaction reverted in eth_simulateV1" };
-const shape = (n: number) => ({ kind: "failed", reason: `eth_simulateV1 answered with a shape other than one block of ${n} calls` });
+const NO_BALANCE = { kind: "failed", reason: "eth_simulateV1 returned no balance of the token before and after the transaction", readFailed: false };
+const REVERTED = { kind: "failed", reason: "the transaction reverted in eth_simulateV1", readFailed: false };
+const shape = (n: number) => ({ kind: "failed", reason: `eth_simulateV1 answered with a shape other than one block of ${n} calls`, readFailed: true });
 
 describe("traceBalanceDelta — the edges of each check", () => {
     it("returns the balance after less the balance before, and a balance of zero is a balance", async () => {
@@ -47,9 +47,9 @@ describe("traceBalanceDelta — the edges of each check", () => {
     it("a failure that is no viem error is a failed trace, whatever code it carries", async () => {
         const failing = (e: unknown) => ({ request: async () => { throw e; } }) as unknown as BalanceTraceClient;
         expect(await traceBalanceDelta(failing(new Error("boom")), TOKEN, MEASURED, [STEP]))
-            .toEqual({ kind: "failed", reason: "eth_simulateV1 failed: boom" });
+            .toEqual({ kind: "failed", reason: "eth_simulateV1 failed: boom", readFailed: true });
         expect(await traceBalanceDelta(failing(Object.assign(new Error("no such method"), { code: -32601 })), TOKEN, MEASURED, [STEP]))
-            .toEqual({ kind: "failed", reason: "eth_simulateV1 failed: no such method" });
+            .toEqual({ kind: "failed", reason: "eth_simulateV1 failed: no such method", readFailed: true });
     });
 
     it("refuses a block with one call too many or one too few, by its shape", async () => {
@@ -66,7 +66,7 @@ describe("traceBalanceDelta — the edges of each check", () => {
 
     it("names a reverted step's reason only when the node gave one as a string", async () => {
         expect(await trace([balance(10n), { status: "0x0", error: { message: "TransferFailed" } }, balance(7n)]))
-            .toEqual({ kind: "failed", reason: "the transaction reverted in eth_simulateV1: TransferFailed" });
+            .toEqual({ kind: "failed", reason: "the transaction reverted in eth_simulateV1: TransferFailed", readFailed: false });
         expect(await trace([balance(10n), { status: "0x0", error: { message: 7 } }, balance(7n)])).toEqual(REVERTED);
         expect(await trace([balance(10n), { status: "0x0" }, balance(7n)])).toEqual(REVERTED);
     });

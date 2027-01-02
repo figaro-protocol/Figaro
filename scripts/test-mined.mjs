@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// A reverted transaction is an error, never a line that says done: `mined`
+// A reverted transaction, or one another took the place of, is an error, never
+// a line that says done: `mined`
 // (scripts/mined.mjs) and `sendCall`
 // (frontend/scripts/populate-clauses.mjs), against a stand-in chain.
 //
@@ -24,12 +25,16 @@ const WALLET = ANVIL_ACCOUNTS[0];
 const REGISTRY = "0x2222222222222222222222222222222222222222";
 const abi = parseAbi(["function register(string uri) payable"]);
 
-const chain = (status) => {
+const chain = (status, replacement) => {
     const calls = [];
     return {
         calls,
         publicClient: {
-            waitForTransactionReceipt: async (args) => { calls.push(["wait", args]); return { status, transactionHash: args.hash }; },
+            waitForTransactionReceipt: async ({ onReplaced, ...args }) => {
+                calls.push(["wait", args]);
+                if (replacement) onReplaced?.(replacement);
+                return { status, transactionHash: replacement?.transaction.hash ?? args.hash };
+            },
             simulateContract: async (args) => { calls.push(["simulate", args]); },
         },
         walletClient: {
@@ -47,6 +52,18 @@ test("mined returns a successful receipt and hands its options on", async () => 
 
 test("mined throws for a reverted transaction, naming it", async () => {
     await assert.rejects(mined(chain("reverted").publicClient, HASH, "the registration"), { message: `the registration reverted: ${HASH}` });
+});
+
+const TAKES_ITS_PLACE = { transaction: { hash: `0x${"cd".repeat(32)}` } };
+
+test("mined throws when another transaction took the place of the one sent, though that one succeeded", async () => {
+    const { publicClient } = chain("success", { reason: "cancelled", ...TAKES_ITS_PLACE });
+    await assert.rejects(mined(publicClient, HASH, "the registration"), { message: `the registration was replaced (cancelled) by ${TAKES_ITS_PLACE.transaction.hash}: ${HASH}` });
+});
+
+test("mined takes the same call sent again at another gas price as the one sent", async () => {
+    const { publicClient } = chain("success", { reason: "repriced", ...TAKES_ITS_PLACE });
+    assert.equal((await mined(publicClient, HASH, "the call")).transactionHash, TAKES_ITS_PLACE.transaction.hash);
 });
 
 const call = (c) => sendCall({

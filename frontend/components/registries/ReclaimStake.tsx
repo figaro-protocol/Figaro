@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/Button";
 import {
     WITHDRAW_GATE_EVENTS,
     WITHDRAW_GATE_UNDECIDED,
+    registrationOf,
     useWithdrawGate,
     withdrawGateOpen,
     withdrawBlockedReason,
@@ -47,15 +48,6 @@ import { CONTRACTS } from "@/lib/core/contracts";
 
 /** The failure line of a stake claim whose cause carries no message of its own. */
 export const RECLAIM_FAILED = "Reclaiming the stake failed.";
-
-/** The key a target is registered under, in its family's kind. */
-function registrationKeyOf(target: WithdrawClauseOrProcessDesign): `0x${string}` {
-    switch (target.kind) {
-        case "clause": return target.clauseKey;
-        case "process-design": return target.processDesignHash;
-        case "agreement": return target.agreementHash;
-    }
-}
 
 export function useReclaimStake({
     target,
@@ -79,7 +71,7 @@ export function useReclaimStake({
     const { gate } = useWithdrawGate(target);
     const { busy, error, run } = useBusyAction();
     const recipient = useStakeRecipient(error);
-    const key = target ? registrationKeyOf(target) : null;
+    const key = target ? registrationOf(target).key : null;
     // A reclaim this surface sent reads as done until the chain's own answer
     // catches up. Held by key, so another registration never inherits it.
     const [reclaimedKey, setReclaimedKey] = useState<`0x${string}` | null>(null);

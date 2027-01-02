@@ -32,6 +32,7 @@ export {
     declaredStageFields,
     fieldCarriesPrivate,
     fieldSetRuleErrors,
+    isStageNumber,
     parseClauseSpec,
     parseFieldSpec,
     parseEachFieldSpec,

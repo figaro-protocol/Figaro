@@ -50,12 +50,13 @@ import {
     type SpecSource,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { pricedByBuyer, unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
+import { pricedByBuyer, pricingRefusal, unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
 import { chainDeadline, type OrderPreview } from "@/lib/checkout/orderPreview";
 import { pathContract } from "@/lib/core/signedCommitment";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
-import { specSource } from "@/lib/shared/clauseSpecSource";
+import { clauseTitleOrKey, specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
+import { displayNameForAddress } from "@/lib/registries/memberListing";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import type { MemberCatalog } from "@/lib/registries/types";
 import { configuredCore } from "@/lib/core/configuredCore";
@@ -114,7 +115,7 @@ function refuseMissingMeasures(filled: ClauseFields, specs: SpecSource, report?:
     if (!missing) return;
     const spec = specs.get(missing.clauseKey);
     const field = spec?.fields.find((f) => f.name === missing.field);
-    const refusal = `This order's "${spec?.title ?? missing.clauseKey}" term needs "${field?.label ?? missing.field}", `
+    const refusal = `This order's "${clauseTitleOrKey(missing.clauseKey)}" term needs "${field?.label ?? missing.field}", `
         + `which it reads from each catalog item's "${missing.from}" — and the items on this order don't supply it. `
         + `The seller's catalog must state it before this order can be placed.`;
     if (report) report(refusal);
@@ -233,7 +234,7 @@ export async function executeProcessDesignCheckout(
     params: ProcessDesignCheckoutParams,
     deps: ProcessDesignCheckoutDeps,
 ): Promise<void> {
-    const { buyer, token, processDesign: bound } = params;
+    const { token, processDesign: bound } = params;
     const { signRoot, signAndShare } = deps;
     const specs = specSource();
     const hydrated = bound.hydratedProcessDesign;
@@ -272,19 +273,12 @@ export async function executeProcessDesignCheckout(
         );
     }
 
-    // The root is the SDK's (`rootAgreementOf`); it throws when no entry
-    // follows nothing.
-    const rootId = rootAgreementOf(processDesign).id;
-
-    // A profile binding designates each sub-order's co-seller (the
-    // per-clause cursor); a node the profile leaves unbound takes the buyer's
-    // checkout-time choice.
-    const boundSellerByNode = boundSellersByNode(bound);
-
-    // Per-node state the realization callbacks share: the sub's line items are
-    // decided at pricing time (nodes) and folded/committed at realization
-    // (the walk's agreement build).
-    const deadline = params.deadline ?? await chainDeadline();
+    const { rootId, args } = checkoutWalk(params, {
+        chainId: deps.chainId,
+        core,
+        salt: params.salt ?? (() => generateSalt()),
+        deadline: params.deadline ?? await chainDeadline(),
+    });
     let rootPreview: OrderPreview | null = null;
     // The sub-orders in walk order, signed and relayed once every order is
     // built; a race-formed one carries the winner's countersignature.
@@ -310,14 +304,7 @@ export async function executeProcessDesignCheckout(
     };
 
     await reconstructOrdersFromProcessDesign(hydrated, {
-        buyer,
-        token,
-        chainId: deps.chainId,
-        core,
-        specs,
-        salt: params.salt ?? (() => generateSalt()),
-        deadline,
-        nodes: checkoutNodes(params, { rootId, boundSellerByNode, specs }),
+        ...args,
         onOrder: async (order) => {
             const preview = previewOf(order);
             if (order.nodeId === rootId) {
@@ -352,6 +339,35 @@ export async function executeProcessDesignCheckout(
         await signAndShare(preview, sellerSig ? { sellerSig } : undefined);
     }
     await signRoot(rootPreview);
+}
+
+/**
+ * What the SDK's walk is given for one checkout: the buyer, the token, the
+ * domain, the specs and the per-node resolution (`checkoutNodes`). The signing
+ * walk above and the dry planner below take the same, so a race draft and its
+ * realized order differ in nothing but what `fixed` names.
+ */
+function checkoutWalk(
+    params: ProcessDesignCheckoutParams,
+    fixed: { chainId: number; core: `0x${string}`; salt: (nodeId: string) => bigint; deadline: bigint },
+) {
+    const specs = specSource();
+    // The root is the SDK's (`rootAgreementOf`); it throws when no entry
+    // follows nothing.
+    const rootId = rootAgreementOf(params.processDesign.hydratedProcessDesign.processDesign).id;
+    // A profile binding designates each sub-order's co-seller; a node the
+    // profile leaves unbound takes the buyer's checkout-time choice.
+    const boundSellerByNode = boundSellersByNode(params.processDesign);
+    return {
+        rootId,
+        args: {
+            buyer: params.buyer,
+            token: params.token,
+            ...fixed,
+            specs,
+            nodes: checkoutNodes(params, { rootId, boundSellerByNode, specs }),
+        },
+    };
 }
 
 /**
@@ -424,36 +440,16 @@ function checkoutNodes(
                 checkoutQuantity: params.subOrderQuantities?.[planned.nodeId],
                 itemId: bound?.itemId ?? undefined,
             }), params.subOrderUnitPrices?.[planned.nodeId]);
-        // The item the binding names is gone from the co-seller's catalog
-        // (deleted, re-added under a new id, or marked unavailable): refuse,
-        // never price another item in its place nor commit a payment of zero.
-        if (pricing?.issue === "named-item-not-offered") {
-            throw new Error(
-                `The seller named the item "${bound?.itemId}" from ${subSeller} for this order, and that catalog no longer offers it.`,
-            );
-        }
-        if (pricing?.issue === "unpriceable-price") {
-            throw new Error(
-                `The co-seller ${subSeller} lists "${pricing.item?.name}" at "${pricing.item?.price}", which is not an amount this token can carry.`,
-            );
-        }
-        if (pricing?.issue === "unresolvable-quantity") {
-            throw new Error(
-                `"${pricing.item?.name}" prices by rate but its quantity can't be resolved on this order — the quantity source ("${pricing.item?.rateQuantitySource}") found no value.`,
-            );
-        }
-        // No item to price the order from: the co-seller's catalog was not
-        // read, or it offers no available item. Refuse here, never commit a
-        // payment of zero for the sign gate to catch.
-        if (pricing?.issue === "no-item") {
-            throw new Error(
-                `The co-seller ${subSeller} offers no available catalog item to price this order, or its catalog could not be read.`,
-            );
-        }
+        // No item, a price the token cannot carry or a quantity nothing
+        // resolves: refused in the sentence the buyer's breakdown shows, never
+        // another item in its place and never a payment of zero.
+        const sellerName = displayNameForAddress(sellerCatalogs, subSeller);
+        const refusal = pricing && pricingRefusal(sellerName, pricing);
+        if (refusal) throw new Error(refusal);
         // A picked price the token does not carry exactly is refused, never rounded.
         const picked = selection ? listedPriceInSmallestUnit(selection.price, tokenDecimals) : null;
         if (selection && picked === null) {
-            throw new Error(unpriceablePriceRefusal(selection.seller, selection.item.name, selection.price));
+            throw new Error(unpriceablePriceRefusal(sellerName, selection.item.name, selection.price));
         }
         const subPayment = picked ?? pricing!.payment;
         // Where a clause marking priced lines (`block.checkout.pricedLines`) is composed, the sub-order
@@ -513,21 +509,6 @@ export async function planProcessOrders(
     opts: { chainId: number },
 ): Promise<ReconstructedOrder[]> {
     const core = configuredCore(", so orders cannot be built");
-    const hydrated = params.processDesign.hydratedProcessDesign;
-    const processDesign = hydrated.processDesign;
-    // The root is the SDK's (`rootAgreementOf`); it throws when no entry
-    // follows nothing.
-    const rootId = rootAgreementOf(processDesign).id;
-    const boundSellerByNode = boundSellersByNode(params.processDesign);
-    const specs = specSource();
-    return reconstructOrdersFromProcessDesign(hydrated, {
-        buyer: params.buyer,
-        token: params.token,
-        chainId: opts.chainId,
-        core,
-        specs,
-        salt: params.salt,
-        deadline: params.deadline,
-        nodes: checkoutNodes(params, { rootId, boundSellerByNode, specs }),
-    });
+    const { args } = checkoutWalk(params, { chainId: opts.chainId, core, salt: params.salt, deadline: params.deadline });
+    return reconstructOrdersFromProcessDesign(params.processDesign.hydratedProcessDesign, args);
 }

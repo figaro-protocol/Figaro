@@ -37,11 +37,11 @@
  */
 
 import type { WalletClient } from "viem";
-import { buildDomain, hashCommitmentStruct, readChainTimestamp } from "../commitments.js";
-import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
+import { buildDomain, hashCommitmentStruct, readChainTimestamp, type CommitmentDomain } from "../commitments.js";
+import { computeCheckoutHash, type Agreement } from "../agreement.js";
 import { hexEqual, type Hex, type Address, type Commitment } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, PricedField, QuoteRequestTerms } from "./coordination.js";
-import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, blindedRootAgreement, buildRootCommitment, readOfferDesign, requireSpecs, signCommitmentAs, verifyRaceReply, type OfferCheck, type OfferPolicy, type SellerSignCtx } from "./originate.js";
+import { withinOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, blindedRootAgreement, buildRootCommitment, readOfferDesign, requireSpecs, signCommitmentAs, verifyRaceReply, type BuildOfferParams, type OfferCheck, type OfferPolicy, type PayloadCheckArgs, type SellerHandlerOpts, type SellerSignCtx } from "./originate.js";
 
 // One owner for the reply check: the offer loops and the race both use it.
 export { verifyRaceReply };
@@ -59,22 +59,10 @@ function draftShapeRefusal(payload: CommitmentPayload): string | null {
     return null;
 }
 
-/** What both draft checks take, `validateDraft` and `validatePublicDraft`. */
-type DraftCheckArgs = [
-    draft: CommitmentPayload,
-    expectedSeller: Address,
-    policy?: OfferPolicy,
-    specs?: SpecSource,
-    design?: HydratedProcessDesign | null,
-    readProfile?: MemberProfileReader,
-];
-
 /** The one path of both draft checks: the draft's shape, the public form's own
  *  refusals, then the payload's terms in that form. */
-async function checkDraft(
-    form: "whole" | "public",
-    [draft, expectedSeller, policy, specs, design = null, readProfile]: DraftCheckArgs,
-): Promise<OfferCheck> {
+async function checkDraft(form: "whole" | "public", args: PayloadCheckArgs): Promise<OfferCheck> {
+    const [draft, , , specs] = args;
     const notADraft = draftShapeRefusal(draft);
     if (notADraft) return { ok: false, reason: notADraft };
     if (form === "public") {
@@ -83,7 +71,7 @@ async function checkDraft(
         }
         if (!specs) return { ok: false, reason: "no clause specs given — a draft's clauses cannot be checked" };
     }
-    return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile, form);
+    return checkPayloadTerms("draft", form, ...args);
 }
 
 /**
@@ -111,7 +99,7 @@ async function checkDraft(
  * allowlist, magnitude cap) — the same floor `validateOffer` applies, reached
  * here through it.
  */
-export function validateDraft(...args: DraftCheckArgs): Promise<OfferCheck> {
+export function validateDraft(...args: PayloadCheckArgs): Promise<OfferCheck> {
     return checkDraft("whole", args);
 }
 
@@ -201,7 +189,7 @@ export function candidateForm(draft: CommitmentPayload, specs: SpecSource): Comm
  * (`validatePublicFormAgreement`). With a `policy`, the economic floor too.
  * It signs nothing and stands in for no gate.
  */
-export function validatePublicDraft(...args: DraftCheckArgs): Promise<OfferCheck> {
+export function validatePublicDraft(...args: PayloadCheckArgs): Promise<OfferCheck> {
     return checkDraft("public", args);
 }
 
@@ -365,36 +353,22 @@ function setAtPath(node: unknown, path: readonly string[], value: string): Recor
     throw new Error(`substitutePricedValue: the priced path dead-ends at "${head}"`);
 }
 
-export interface BuildQuoteRequestParams {
-    /** The process design, each agreement's registered agreement hydrated beside
-     *  it. */
-    processDesign: HydratedProcessDesign;
+/** What a quote request is built from: an offer's own inputs, with a ceiling in
+ *  place of the payment. One request goes to each candidate, its `seller`, and
+ *  the buyer, who signs nothing here, is named. The draft draws each private
+ *  clause's blinding value once, by `specs`, and the quote keeps it
+ *  (`buildCounterDraft` substitutes the priced fields alone). */
+export interface BuildQuoteRequestParams extends Omit<BuildOfferParams, "buyer" | "payment"> {
     buyer: Address;
-    /** The candidate this request drafts against — one request per candidate,
-     *  each naming its exact counterparty (no counterparty deferral). */
-    seller: Address;
-    token: Address;
     /** The buyer's CEILING — their reservation price. The draft is built at
      *  it, and a valid quote is ≤ it (the cap rule is enforceable because the
      *  ceiling is inside the drafted struct). */
     ceiling: bigint;
-    chainId: number;
-    core: Address;
     /** Where copies of the figure live inside the agreement's clauses — the
      *  buyer names their own clause(s), possibly none; the ceiling is
      *  substituted here at build time so draft and quote differ ONLY through
      *  the same substitution. The figure itself is the commitment's payment. */
     pricedFields: readonly PricedField[];
-    /** Per-clause overrides merged onto the root agreement's clause bag (the
-     *  non-price terms of the job). */
-    overrides?: Record<string, Record<string, unknown>>;
-    salt?: bigint;
-    /** CHAIN-time deadline (readChainTimestamp) — never the machine clock. */
-    deadline: bigint;
-    /** The clause-spec source the buyer reads its clauses by: the draft
-     *  draws each private clause's blinding value here, once, and the quote
-     *  keeps it (`buildCounterDraft` substitutes the priced fields alone). */
-    specs: SpecSource;
 }
 
 /**
@@ -492,11 +466,7 @@ export async function quoteDraft(
         throw new Error(`quoteDraft: the request leaves out the unit price of ${unpriced.length} priced line(s) (${unpricedNames(unpriced)}); a quote would move the payment and leave those lines at the drafted figure`);
     }
 
-    if (!policy) return null;
-    const economic = checkOfferPolicy(draft.commitment, policy);
-    if (!economic.ok) return null;
-    if (!checkDeadlineCap(draft.commitment, policy, ctx.chainNow).ok) return null;
-
+    if (!withinOfferPolicy(draft.commitment, policy, ctx.chainNow)) return null;
     if (!quote) return null;
     const q = quote(draft);
     if (!withinCeiling(q, draft)) return null;
@@ -539,7 +509,7 @@ export function buildCounterDraft(
 export async function verifyQuoteReply(
     reply: CommitmentPayload,
     draft: CommitmentPayload,
-    ctx: { chainId: number; core: Address },
+    ctx: CommitmentDomain,
 ): Promise<OfferCheck> {
     if (!reply.sellerSig) return { ok: false, reason: "quote carries no seller signature" };
     const terms = draft.quoteRequest;
@@ -616,9 +586,7 @@ export interface StartRaceOptions {
 
 /** The race's context: the domain the countersignatures recover under, and
  *  the clause specs that say which clauses a candidate receives withheld. */
-export interface RaceContext {
-    chainId: number;
-    core: Address;
+export interface RaceContext extends CommitmentDomain {
     specs: SpecSource;
 }
 
@@ -660,6 +628,9 @@ export function startRace(
     let resolveDone: (o: RaceOutcome) => void;
     const done = new Promise<RaceOutcome>((resolve) => { resolveDone = resolve; });
 
+    /** A signed reply checked against the draft the buyer holds whole, by the leg's own rule. */
+    const verifyReply = opts.quote ? verifyQuoteReply : verifyRaceReply;
+
     const confirm = async (entry: RaceReply): Promise<CommitmentPayload | null> => {
         const whole = entry.draft;
         let gaveUp = false;
@@ -673,7 +644,7 @@ export function startRace(
             if (gaveUp) return null;
             const reply = await Promise.race([channelFor(whole).sendOffer(whole.commitment.seller, whole), skipped]);
             if (!reply) return null;
-            const check = opts.quote ? await verifyQuoteReply(reply, whole, ctx) : await verifyRaceReply(reply, whole, ctx);
+            const check = await verifyReply(reply, whole, ctx);
             if (!check.ok) return null;
             if (opts.quote && reply.commitment.payment > entry.reply.commitment.payment) return null;
             return reply;
@@ -713,9 +684,7 @@ export function startRace(
                 if (!asking || !reply) return;
                 const check = sent !== draft
                     ? verifyAvailabilityAnswer(reply, sent, !!opts.quote)
-                    : opts.quote
-                        ? await verifyQuoteReply(reply, draft, ctx)
-                        : await verifyRaceReply(reply, draft, ctx);
+                    : await verifyReply(reply, draft, ctx);
                 if (!asking || !check.ok) return;
                 const seller = draft.commitment.seller.toLowerCase();
                 if (replies.some((r) => r.draft.commitment.seller.toLowerCase() === seller)) return;
@@ -781,15 +750,8 @@ async function withChainNow(ctx: SellerSignCtx, chainClient: ChainClock): Promis
 }
 
 /** What both mountable draft handlers take beside their own business gate. */
-export interface DraftHandlerOpts {
+export interface DraftHandlerOpts extends SellerHandlerOpts {
     policy: OfferPolicy;
-    /** The clause-spec source for the merkle-leaf seam, required — see `counterSignDraft`. */
-    specs: SpecSource;
-    /** Reads the design a draft's agreement names — see `makeSellerOfferHandler`. */
-    readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
-    /** Reads the candidate's OWN member profile at acceptance time — see
-     *  `makeSellerOfferHandler`. OMIT it and every draft is refused. */
-    readProfile?: MemberProfileReader;
     /** Reads the chain's clock at each draft, the now the policy's deadline
      *  cap is measured from — see `withChainNow`. Required: a handler with
      *  no clock would decline every draft. */

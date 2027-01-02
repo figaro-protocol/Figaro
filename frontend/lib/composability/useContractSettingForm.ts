@@ -14,7 +14,7 @@
 import { useState } from "react";
 import { usePublicClient } from "wagmi";
 import { activeChain } from "@/lib/shared/chains";
-import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
+import { useSettingForm } from "@/lib/shared/useSettingForm";
 import type { ContractCheckRefusal } from "@/lib/composability/contractSetting";
 
 /** The client a check reads the chain with. */
@@ -33,11 +33,10 @@ export interface ContractSettingFormArgs<A extends { status: "answers" }> {
 
 /** The form's state and its steps, for one role's card. */
 export function useContractSettingForm<A extends { status: "answers" }>({ read, write, check: runRoleCheck, addressOf }: ContractSettingFormArgs<A>) {
-    const [draft, setDraft] = useState("");
     const [check, setCheck] = useState<A | ContractCheckRefusal | null>(null);
     const [checking, setChecking] = useState(false);
-    const [editing, setEditing] = useState(false);
     const [named, setNamed] = useState<`0x${string}` | null>(() => read());
+    const form = useSettingForm({ held: named, write });
     const publicClient = usePublicClient({ chainId: activeChain.id });
 
     const runCheck = async () => {
@@ -48,7 +47,7 @@ export function useContractSettingForm<A extends { status: "answers" }>({ read, 
         setChecking(true);
         setCheck(null);
         try {
-            setCheck(await runRoleCheck(publicClient, draft));
+            setCheck(await runRoleCheck(publicClient, form.draft));
         } finally {
             setChecking(false);
         }
@@ -56,37 +55,29 @@ export function useContractSettingForm<A extends { status: "answers" }>({ read, 
 
     const accept = () => {
         if (check?.status !== "answers") return;
-        if (write(addressOf(check as A))) {
-            setNamed(read());
-            setEditing(false);
-            setDraft("");
-            setCheck(null);
-        } else {
-            setCheck({ status: "refused", reason: STORAGE_REFUSED_SETTING });
-        }
+        form.save(addressOf(check as A));
+        setNamed(read());
+        setCheck(null);
     };
 
     const clear = () => {
         if (write(null)) setNamed(null);
     };
 
-    /** Open the form on the address named, or on an empty one. */
-    const startEditing = () => {
-        setDraft(named ?? "");
-        setEditing(true);
-    };
-
     /** Close the form; nothing typed is kept. */
     const cancel = () => {
-        setEditing(false);
+        form.cancel();
         setCheck(null);
     };
 
     /** Take what was typed; any earlier check no longer applies. */
     const type = (text: string) => {
-        setDraft(text);
+        form.type(text);
         setCheck(null);
     };
 
-    return { draft, type, check, checking, editing, named, runCheck, accept, clear, startEditing, cancel };
+    // What a check found stands in place of an earlier refused write.
+    const refusal = check?.status === "refused" ? check.reason : check || checking ? null : form.refusal;
+
+    return { ...form, type, check, refusal, checking, named, runCheck, accept, clear, cancel };
 }

@@ -4,12 +4,11 @@ import { useEffect, useState } from "react";
 import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
 import { useMounted } from "@/lib/shared/useMounted";
-import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
+import { useSettingForm } from "@/lib/shared/useSettingForm";
 import { loadQrWalletConnector } from "@/lib/shared/qrWalletConnector";
 import { parseWalletConnectProjectId, useWalletConnectProjectId, writeWalletConnectProjectId } from "@/lib/shared/walletConnectSetting";
-import { BeforeList, SettingButtons } from "@/components/runtime/ContractSettingCard";
+import { BeforeList, KEPT_IN_THIS_BROWSER, SettingButtons, SettingInputRow } from "@/components/runtime/ContractSettingCard";
 
 /** What the visitor is told before an id is accepted, in this order. Each
  *  line is read from this site's code or wagmi's connector. */
@@ -17,8 +16,14 @@ const BEFORE_SETTING = [
     "This site carries no WalletConnect project id. It offers a QR connection for a wallet on another device only while this browser holds an id you enter here, and it loads the connection's code only then.",
     "The id is handed to WalletConnect's provider package as its project id. Enter the id of a project of your own.",
     "A wallet in this browser needs no id: it connects as before.",
-    "The setting is kept in this browser only. Clearing it removes the QR entry from the wallet picker.",
+    `${KEPT_IN_THIS_BROWSER} Clearing it removes the QR entry from the wallet picker.`,
 ] as const;
+
+/** Why typed text is no project id, or null when it is one. */
+const projectIdRefusal = (text: string): string | null =>
+    parseWalletConnectProjectId(text) === null
+        ? `Not a WalletConnect project id: ${text.trim() || "(empty)"}. An id is 32 hexadecimal characters.`
+        : null;
 
 /**
  * WalletConnectSetting — the WalletConnect project id this browser holds
@@ -36,9 +41,7 @@ const BEFORE_SETTING = [
 export function WalletConnectSetting() {
     const mounted = useMounted();
     const projectId = useWalletConnectProjectId((state) => state.projectId);
-    const [draft, setDraft] = useState("");
-    const [editing, setEditing] = useState(false);
-    const [refusal, setRefusal] = useState<string | null>(null);
+    const form = useSettingForm({ held: projectId, write: writeWalletConnectProjectId, refusalOf: projectIdRefusal });
     // Whether the QR connection started for the id held: null while it is read.
     const [started, setStarted] = useState<{ id: string; ok: boolean } | null>(null);
 
@@ -49,20 +52,6 @@ export function WalletConnectSetting() {
 
     // The setting lives in this browser's storage: nothing renders before mount.
     if (!mounted) return null;
-
-    const save = () => {
-        if (parseWalletConnectProjectId(draft) === null) {
-            setRefusal(`Not a WalletConnect project id: ${draft.trim() || "(empty)"}. An id is 32 hexadecimal characters.`);
-            return;
-        }
-        if (!writeWalletConnectProjectId(draft)) {
-            setRefusal(STORAGE_REFUSED_SETTING);
-            return;
-        }
-        setEditing(false);
-        setDraft("");
-        setRefusal(null);
-    };
 
     const startedForId = started && started.id === projectId ? started : null;
 
@@ -91,37 +80,27 @@ export function WalletConnectSetting() {
                     This browser holds no WalletConnect project id, so the wallet picker offers no QR connection.
                 </p>
             )}
-            {!editing && (
+            {!form.editing && (
                 <SettingButtons
                     testId="walletconnect"
                     held={!!projectId}
                     addLabel="Enter a project id"
-                    onChange={() => { setDraft(projectId ?? ""); setEditing(true); }}
+                    onChange={form.startEditing}
                     onClear={() => writeWalletConnectProjectId(null)}
                 />
             )}
-            {editing && (
+            {form.editing && (
                 <div className="space-y-2" data-testid="walletconnect-form">
                     <BeforeList testId="walletconnect" lines={BEFORE_SETTING} />
-                    <div className="flex items-center gap-2">
-                        <Input
-                            type="text"
-                            value={draft}
-                            onChange={(e) => { setDraft(e.target.value); setRefusal(null); }}
-                            placeholder="WalletConnect project id"
-                            data-testid="walletconnect-input"
-                            className="flex-1 rounded px-2 py-1 text-xs font-mono"
-                        />
-                        <Button type="button" size="sm" variant="outline" onClick={save} data-testid="walletconnect-save">
-                            Save
-                        </Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => { setEditing(false); setRefusal(null); }} data-testid="walletconnect-cancel">
-                            Cancel
-                        </Button>
-                    </div>
-                    {refusal && (
-                        <p className="text-xs text-error-fg" data-testid="walletconnect-refused">{refusal}</p>
-                    )}
+                    <SettingInputRow
+                        testId="walletconnect"
+                        placeholder="WalletConnect project id"
+                        draft={form.draft}
+                        onType={form.type}
+                        action={{ id: "save", label: "Save", run: () => form.save() }}
+                        onCancel={form.cancel}
+                        refusal={form.refusal}
+                    />
                 </div>
             )}
         </Card>

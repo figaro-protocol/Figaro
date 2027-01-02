@@ -131,6 +131,12 @@ pub fn call_of(params: &Value) -> (Address, Vec<u8>) {
     (to, hex::decode(input).unwrap())
 }
 
+/// An `eth_call`'s selector: the first four bytes of its input.
+pub fn selector_of(params: &Value) -> [u8; 4] {
+    let (_, input) = call_of(params);
+    input[..4].try_into().unwrap()
+}
+
 /// What an `eth_sendRawTransaction` carried: the raw bytes, and the signed
 /// transaction they encode.
 pub fn sent_transaction(params: &Value) -> (Vec<u8>, alloy::consensus::TxEnvelope) {

@@ -29,11 +29,14 @@
 
 import { Suspense, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import Link from "@/components/shared/Link";
+import { HEADING_LINK } from "@/components/shared/proseLink";
+import { DetailRow } from "@/components/runtime/DetailRow";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useSearchParams } from "next/navigation";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { ErrorBox } from "@/components/ui/ErrorBox";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { chainStanding, chooseReceivedOrder, deriveSignState, pageReadsChain, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
@@ -76,7 +79,6 @@ import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { truncateHex, shortHash } from "@/lib/shared/formatHex";
-import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
 import { sellerSignStrip } from "@/lib/checkout/checkoutSteps";
@@ -86,7 +88,7 @@ import {
     sealedMessageFromText,
     sealedOpeningLine,
     unopenedSealedLine,
-    type SealedUnopenedReason,
+    SEALED_UNOPENED_REASONS,
     sealingKeyReaderFor,
     type AnswerDestination,
 } from "@/lib/data/handoff/sealedOrders";
@@ -95,15 +97,9 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { PresentationAttachment } from "@figaro-protocol/sdk";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { ResolveCapacityFigure } from "@/components/runtime/ResolveCapacityFigure";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
-
-/** The box a refusal of the order stands in. */
-const REFUSAL_BOX = "rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg";
-
-/** The reasons a sealed order that reached the wallet was not opened, in
- *  the order /sign states them. */
-const UNOPENED_REASONS: readonly SealedUnopenedReason[] = ["no-key", "refused", "no-deployment", "no-chain", "failed"];
 
 /** What the page says of a link whose text is not a sealed order. */
 const UNSEALED_LINK_LINE =
@@ -145,7 +141,7 @@ function SignPageFrame({ children }: { children: ReactNode }) {
 /** The text link under a finished act that clears the page for the next order. */
 function ResetLink({ onClick, children }: { onClick: () => void; children: string }) {
     return (
-        <Button variant="link" size="sm" onClick={onClick} className="px-0 text-xs text-ink-heading hover:text-ink-body underline">
+        <Button variant="link" size="sm" onClick={onClick} className={`px-0 text-xs ${HEADING_LINK}`}>
             {children}
         </Button>
     );
@@ -674,7 +670,7 @@ function SignPageContent() {
                             {channelError}
                         </p>
                     )}
-                    {UNOPENED_REASONS.map((reason) => {
+                    {SEALED_UNOPENED_REASONS.map((reason) => {
                         const count = inbox.unopenedSealed.filter((u) => u.reason === reason).length;
                         return count > 0 ? (
                             <p key={reason} className="text-xs text-warning-fg" data-testid="sign-sealed-unopened" data-reason={reason}>
@@ -739,7 +735,7 @@ function SignPageContent() {
                     </h2>
 
                     {agreementCheck && !agreementCheck.ok && (
-                        <div className={REFUSAL_BOX} data-testid="sign-agreement-invalid">
+                        <ErrorBox className="px-3 py-2" data-testid="sign-agreement-invalid">
                             {agreementCheck.unreadDesign !== null && (agreementCheck.refusedDesign ? (
                                 <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-design-refused">
                                     {processDesignRefusedText(agreementCheck.unreadDesign, agreementCheck.refusedDesign)} Do not proceed.
@@ -765,7 +761,7 @@ function SignPageContent() {
                                     </ul>
                                 </>
                             )}
-                        </div>
+                        </ErrorBox>
                     )}
                     {agreementCheck?.ok && (
                         <p className="text-xs text-success-fg" data-testid="sign-agreement-verified">
@@ -833,32 +829,28 @@ function SignPageContent() {
 
                     {/* This party's position — context the agreement itself doesn't carry */}
                     <div className="text-xs space-y-1.5 text-ink-body border-t border-default pt-3">
-                        <div className="flex justify-between gap-2">
-                            <span>Token</span>
+                        <DetailRow label="Token">
                             <span className="font-mono break-all text-right" data-testid="sign-token">{commitment.token}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span>Payment</span>
+                        </DetailRow>
+                        <DetailRow label="Payment">
                             <span data-testid="sign-payment">
                                 {tokenFigureWithSymbol(commitment.payment, tokenDecimals, tokenSymbol)}
                             </span>
-                        </div>
+                        </DetailRow>
                         {/* A wallet that is neither party locks no bond: no row, never a zero. */}
                         {myBondAmount !== null && (
-                            <div className="flex justify-between">
-                                <span>{myBondLabel}</span>
+                            <DetailRow label={myBondLabel}>
                                 <span data-testid="sign-my-bond">
                                     {tokenFigureWithSymbol(myBondAmount, tokenDecimals, tokenSymbol)}
                                 </span>
-                            </div>
+                            </DetailRow>
                         )}
                         {!isRoot && (
-                            <div className="flex justify-between">
-                                <span>Process</span>
+                            <DetailRow label="Process">
                                 <span className="font-mono">
                                     {shortHash(commitment.processId)}
                                 </span>
-                            </div>
+                            </DetailRow>
                         )}
                         {/* Resolve-ceiling position — the countersigner sees how
                             close the process is to the chain's atomic-resolve cap
@@ -867,11 +859,7 @@ function SignPageContent() {
                         {!isRoot && processCapacity && (
                             <div className="flex justify-between" data-testid="sign-process-capacity">
                                 <span>Process orders</span>
-                                <span className={nearResolveCeiling(processCapacity)
-                                    ? "text-warning-fg font-semibold"
-                                    : undefined}>
-                                    {processCapacity.activeOrderCount} / {processCapacity.cap} resolvable
-                                </span>
+                                <ResolveCapacityFigure capacity={processCapacity} />
                             </div>
                         )}
                     </div>
@@ -919,7 +907,7 @@ function SignPageContent() {
                         <p className="text-xs text-ink-body" data-testid="sign-others-waiting" data-count={othersWaiting}>
                             {othersWaiting === 1 ? "One more received order waits" : `${othersWaiting} more received orders wait`}{" "}
                             beside this one, the newest. Your{" "}
-                            <Link href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</Link>{" "}
+                            <Link href="/orders" className={HEADING_LINK}>Orders</Link>{" "}
                             page lists each order that awaits your signature.
                         </p>
                     )}
@@ -940,9 +928,9 @@ function SignPageContent() {
 
                     {/* Payment authorization before counter-signing */}
                     {needsMySignature && sellerBinding && !sellerBinding.ok && (
-                        <p className={`${REFUSAL_BOX} break-all`} data-testid="sign-binding-refused">
+                        <ErrorBox className="px-3 py-2 break-all" data-testid="sign-binding-refused">
                             {sellerBinding.reason}
-                        </p>
+                        </ErrorBox>
                     )}
                     {needsMySignature && !isPublicForm && <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-counter-sign" />}
                     {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalToken && orderPath && orderContract && (

@@ -12,3 +12,10 @@ export function profileLocationOf(location: OnboardingProfileDraft["location"]):
     if (!location?.geohash && !location?.addressText) return undefined;
     return { geohash: location.geohash ?? "", addressText: location.addressText };
 }
+
+/** The published profile's fields a draft states, each as the profile carries
+ *  it: the inverse of `profileDraftOf`, for the review's publish and the edit
+ *  page's save. */
+export function profileFieldsOf(draft: OnboardingProfileDraft) {
+    return { ...draft, location: profileLocationOf(draft.location) };
+}

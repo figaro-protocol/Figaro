@@ -183,9 +183,10 @@ pub const DEFAULT_SETTLE_GAS_CAP: u64 = 16_777_216;
 
 /// The calldata a batch's transaction carries besides its positions and its
 /// operation stream, charged as nonzero bytes: the selector, the head words, the proof
-/// (a PLONK proof's 1,536 bytes, the larger form), the public values' 256
+/// (`PLONK_PROOF_BYTES`, the larger form), the public values' 256
 /// bytes, and the lengths and offsets of the events and the stream — about 2,600 bytes.
-const SETTLE_FRAMING_CALLDATA_GAS: u64 = 2_600 * CALLDATA_NONZERO_BYTE_GAS;
+const SETTLE_FRAMING_CALLDATA_GAS: u64 =
+    (crate::prover::PLONK_PROOF_BYTES as u64 + 1_064) * CALLDATA_NONZERO_BYTE_GAS;
 
 /// The bytes a resolve's operation stream carries per order: the commitment
 /// the entry carries whole, the guest encoder's own width.

@@ -34,6 +34,7 @@
  */
 
 import { zeroAddress } from "viem";
+import { hexEqual } from "../types.js";
 import { nameUnreadResolution, sidePosition, type PositionOrder } from "./position.js";
 import type { Unread } from "./scope.js";
 
@@ -142,7 +143,7 @@ interface TokenSums {
  * to case; the process scope counts every order given.
  */
 export function projectFinancialStatements(orders: readonly StatementOrder[], scope: StatementScope): FinancialStatements {
-    const subject = scope.kind === "seller" ? scope.seller.toLowerCase() : scope.kind === "wallet" ? scope.wallet.toLowerCase() : null;
+    const subject = scope.kind === "seller" ? scope.seller : scope.kind === "wallet" ? scope.wallet : null;
     const sums = new Map<string, TokenSums>();
     const cashFlow: CashFlowEntry[] = [];
     const payoutMismatches: string[] = [];
@@ -151,12 +152,12 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
     for (const o of orders) {
         // A fee is its payer's, whichever side of the order the payer holds:
         // either party may send the commit.
-        if (o.orderFee && o.orderFee.amount > 0n && (scope.kind === "process" || o.orderFee.payer.toLowerCase() === subject)) {
+        if (o.orderFee && o.orderFee.amount > 0n && (scope.kind === "process" || hexEqual(o.orderFee.payer, subject))) {
             if (scope.kind !== "process") feesPaid += o.orderFee.amount;
             cashFlow.push({ kind: "commit-order-fee", orderHash: o.orderHash, party: o.orderFee.payer, amount: o.orderFee.amount });
         }
-        const asBuyer = scope.kind === "process" || (scope.kind === "wallet" && o.buyer.toLowerCase() === subject);
-        const asSeller = scope.kind === "process" || o.seller.toLowerCase() === subject;
+        const asBuyer = scope.kind === "process" || (scope.kind === "wallet" && hexEqual(o.buyer, subject));
+        const asSeller = scope.kind === "process" || hexEqual(o.seller, subject);
         if (!asBuyer && !asSeller) continue;
         const token = (o.token ?? zeroAddress).toLowerCase();
         let s = sums.get(token);

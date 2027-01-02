@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { drawQrCode } from "@/lib/shared/qrCode";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 
@@ -24,12 +25,10 @@ export function useQrCode(payload: string | null, size: number): QrCodeDraw {
     if (inputsChanged && payload === null && draw !== NOTHING) setDraw(NOTHING);
     useEffect(() => {
         if (payload === null) return;
-        let canceled = false;
-        void drawQrCode(payload, size).then(
-            (url) => { if (!canceled) setDraw({ url, unavailable: false }); },
-            () => { if (!canceled) setDraw({ url: null, unavailable: true }); },
-        );
-        return () => { canceled = true; };
+        return applyUntilCleanup(drawQrCode(payload, size).then(
+            (url) => ({ url, unavailable: false }),
+            () => ({ url: null, unavailable: true }),
+        ), setDraw);
     }, [payload, size]);
     return draw;
 }

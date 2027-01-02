@@ -3,16 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
+import { useContentRetry } from "@/lib/shared/useContentRetry";
 import { useChainId } from "wagmi";
 import { useProcessAgreementReads } from "@/hooks/useProcessAgreements";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { getAttestationsByOrder, type AttestationRecord } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
 import { extractClauseData } from "@/lib/data/audit/clauseDataExtract";
-import { heldWitnessReader, readHeldAgreement, resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import { encodedSetPrivacy, heldWitnessReader, readHeldAgreement } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
-import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { WitnessPinErasure } from "@/components/runtime/WitnessPinErasure";
 import {
     verifyOrderCommitSignatures,
@@ -20,14 +20,15 @@ import {
 } from "@/lib/data/audit/signatureVerdicts";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
+import { readWitnessValues, witnessValuesKey, type WitnessValuesRead } from "@/lib/data/witnessValues";
 import { orderReadsMissing } from "@/lib/data/audit/orderMissing";
-import { attestationIsWitness, describeAttestation, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { attestationIsWitness, describeAttestation, describeWitness } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { UnreadParts } from "./UnreadParts";
 import { PresentationRecheck } from "./PresentationRecheck";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, applyUntilCleanup, presentValue, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Order } from "@/lib/core/store";
 import { orderCheckoutHashes } from "@/lib/core/orderCheckoutHashes";
 
@@ -233,69 +234,32 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ordersKey, chainId]);
 
-    // Witness content, resolved from the fingerprint the chain carries: the
-    // event's `contentRef` IS the keccak-CID of the published preimage (the
-    // publication half lives in `lib/core/witnessContent`), so a reader
-    // derives the address from the event alone, verifies the bytes hash back
-    // to the fingerprint, and decodes them through the same spec that declared
-    // the stage. A party's own private witness resolves from the copy its
-    // browser kept (checked against the fingerprint); another party's
-    // private, withheld, or erased content resolves absent — the receipt row
-    // still renders the fingerprint.
-    //
-    // Keyed by (clause key, stage, contentRef) — NEVER the fingerprint alone:
-    // the same bytes decode differently under different field sets, and two
-    // clauses can legitimately fingerprint identical bytes (a ladder event's
-    // `(uint8 0, "")` is byte-identical to a witness's first-ordinal enum with
-    // an empty companion). One fetch per fingerprint; one decode per triple.
-    const [witnessValues, setWitnessValues] = useState<Map<string, Record<string, unknown>>>(new Map());
-    useEffect(() => {
-        let canceled = false;
-        (async () => {
-            const next = new Map<string, Record<string, unknown>>();
-            const jobs: Promise<void>[] = [];
-            const contentByRef = new Map<string, Promise<`0x${string}` | null>>();
-            for (const records of attestationsByOrder.values()) {
-                for (const att of records) {
-                    if (!att.contentRef) continue;
-                    // The event carries the clause KEY; spec reads key on it.
-                    // Only content encoded over a declared stage set
-                    // (`attestationIsWitness`); a ladder event over the
-                    // top-level fields is read on the process-log timeline.
-                    if (!attestationIsWitness(att.clauseId, att.stage)) continue;
-                    const witnessSpec = getClauseSpec(att.clauseId);
-                    if (!witnessSpec) continue;
-                    const key = `${att.clauseId.toLowerCase()}:${att.stage}:${att.contentRef}`;
-                    if (next.has(key)) continue;
-                    next.set(key, {}); // claim the triple; overwritten on decode
-                    // The copy this browser kept of its own private witness
-                    // (keyed by order too), else the public pin.
-                    const placeKey = `${att.orderHash.toLowerCase()}:${key}`;
-                    let pending = contentByRef.get(placeKey);
-                    if (!pending) {
-                        pending = resolveHeldWitnessContent(holder, att);
-                        contentByRef.set(placeKey, pending);
-                    }
-                    jobs.push(pending.then((content) => {
-                        if (!content) {
-                            next.delete(key);
-                            return;
-                        }
-                        try {
-                            next.set(key, decodeContentFromSpec(witnessSpec, content, { stage: att.stage }));
-                        } catch {
-                            // Garbage content — leave undecoded; the receipt row still renders.
-                            next.delete(key);
-                        }
-                    }));
-                }
-            }
-            await Promise.all(jobs);
-            if (!canceled) setWitnessValues(next);
-        })();
-        return () => { canceled = true; };
+    // Witness content, resolved from the fingerprint the chain carries
+    // (`readWitnessValues`). Only content encoded over a declared stage set
+    // (`attestationIsWitness`); a ladder event over the top-level fields is
+    // read on the process-log timeline. Content that does not resolve leaves
+    // its receipt row on the fingerprint alone. Content no gateway answered
+    // for is named in the list of what the evidence lacks, and read again.
+    const [witnessReads, setWitnessReads] = useState<Map<string, WitnessValuesRead>>(new Map());
+    const contentAttempt = useContentRetry([...witnessReads.values()].includes(FAILED));
+    const witnesses = useMemo(
+        () => [...attestationsByOrder.values()].flat()
+            .filter((att) => !!att.contentRef && attestationIsWitness(att.clauseId, att.stage)),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attestationsByOrder, clauseSpecsVersion, holder]);
+        [attestationsByOrder, clauseSpecsVersion],
+    );
+    useEffect(() => {
+        return applyUntilCleanup(readWitnessValues(holder, witnesses), setWitnessReads);
+    }, [witnesses, holder, contentAttempt]);
+    // One attestation per content whose read failed, as each is one read.
+    const unreadWitnesses = useMemo(() => {
+        const unread = new Map<string, AttestationRecord>();
+        for (const att of witnesses) {
+            const key = witnessValuesKey(att);
+            if (witnessReads.get(key)?.status === "failed" && !unread.has(key)) unread.set(key, att);
+        }
+        return [...unread.values()];
+    }, [witnesses, witnessReads]);
 
     // Per-order evidence: committed clause data (from the agreement) + the
     // sovereign process-log timelines (from the attestations). Both via the
@@ -349,8 +313,18 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
             }
             parts.push(...processLogs.missing);
         }
+        for (const att of unreadWitnesses) {
+            // Private content is published nowhere, and the process logs
+            // already name it where this browser does not hold it.
+            if (encodedSetPrivacy(att.clauseId, att.stage)) continue;
+            parts.push({
+                part: `Content of the attestation of clause ${att.clauseId}, stage ${att.stage}, contentRef ${att.contentRef}`,
+                orderHash: att.orderHash,
+                reason: "no gateway answered for it, so its values are not shown here; it is read again",
+            });
+        }
         return parts;
-    }, [extracted, agreementReads, signaturesByOrder, attestationsRead.status]);
+    }, [extracted, agreementReads, signaturesByOrder, attestationsRead.status, unreadWitnesses]);
 
     return (
         <section data-testid="audit-clause-evidence" className="space-y-6">
@@ -461,7 +435,8 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                                     <h3 className="text-sm font-semibold text-ink-heading">{group.title}</h3>
                                     <ul className="space-y-1 text-sm">
                                         {group.events.map((event, i) => {
-                                            const decoded = witnessValues.get(`${group.clauseKey}:${event.stage}:${event.contentRef}`);
+                                            const read = witnessReads.get(witnessValuesKey({ orderHash: order.orderHash, clauseId: group.clauseKey, stage: event.stage, contentRef: event.contentRef }));
+                                            const decoded = read && presentValue(read);
                                             const witness = decoded ? describeWitness(group.clauseKey, event.stage, decoded) : null;
                                             return (
                                                 <li key={`${group.clauseKey}-${i}`} className="text-ink-body" data-testid={`audit-log-${group.clauseKey}-${i}`}>
