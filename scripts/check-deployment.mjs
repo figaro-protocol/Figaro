@@ -179,7 +179,11 @@ function builtSequencerGuest() {
     // relay_vkey (scripts/deploy-common.sh) is the one read of a relay's key,
     // and the read deploy-local.sh pinned the devnet's verifier by: a binary
     // it takes no key from left the dev constant pinned.
-    const run = spawnSync("bash", ["-c", 'source "$1" && relay_vkey "$2"', "bash", path.join(root, "scripts/deploy-common.sh"), bin], { encoding: "utf8" });
+    // The two paths reach bash in its environment: the command is a fixed text.
+    const run = spawnSync("bash", ["-c", 'source "$COMMON_SH" && relay_vkey "$BUILT_RELAY"'], {
+        encoding: "utf8",
+        env: { ...process.env, COMMON_SH: path.join(root, "scripts/deploy-common.sh"), BUILT_RELAY: bin },
+    });
     return run.status === 0 ? run.stdout.trim() : null;
 }
 
