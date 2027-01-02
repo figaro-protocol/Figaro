@@ -194,7 +194,15 @@ describe("readTokenReport — upgrade storage keys", () => {
         const silent = stubClient({ code: tokenCode(PLAIN_CODE), storage: { [beaconKey]: addressWord(BEACON) }, simulate: EXACT });
         const unread = await readTokenReport(silent.client, TOKEN, probe);
         expect(by(unread.findings, "blocklist")).toEqual([
-            expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`the beacon ${BEACON}`) }),
+            expect.objectContaining({ certainty: "not-determined", readFailed: false, reason: expect.stringContaining(`the beacon ${BEACON}`) }),
+        ]);
+
+        const failed = stubClient({
+            code: tokenCode(PLAIN_CODE), storage: { [beaconKey]: addressWord(BEACON) }, simulate: EXACT,
+            calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: { code: -32603, message: "upstream timeout" } },
+        });
+        expect(by((await readTokenReport(failed.client, TOKEN, probe)).findings, "blocklist")).toEqual([
+            expect.objectContaining({ certainty: "not-determined", readFailed: true, reason: expect.stringMatching(/implementation\(\) on the beacon .*upstream timeout/) }),
         ]);
     });
 
@@ -206,7 +214,7 @@ describe("readTokenReport — upgrade storage keys", () => {
         });
         const report = await readTokenReport(client, TOKEN, probe);
         expect(by(report.findings, "upgrade")).toEqual([
-            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/eip1967-admin .*header not found/) }),
+            expect.objectContaining({ certainty: "not-determined", readFailed: true, reason: expect.stringMatching(/eip1967-admin .*header not found/) }),
         ]);
     });
 
@@ -230,7 +238,7 @@ describe("readTokenReport — upgrade storage keys", () => {
         });
         const report = await readTokenReport(client, TOKEN, probe);
         expect(by(report.findings, "blocklist")).toEqual([
-            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/implementation .*missing trie node/) }),
+            expect.objectContaining({ certainty: "not-determined", readFailed: true, reason: expect.stringMatching(/implementation .*missing trie node/) }),
         ]);
     });
 
@@ -317,7 +325,7 @@ describe("readTokenReport — pause", () => {
     it("is not determined when the node fails the call", async () => {
         const { client } = stubClient({ code: tokenCode(PLAIN_CODE), calls: { [pausedKey]: { code: -32603, message: "upstream timeout" } }, simulate: EXACT });
         expect(by((await readTokenReport(client, TOKEN, probe)).findings, "pause")).toEqual([
-            expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining("upstream timeout") }),
+            expect.objectContaining({ certainty: "not-determined", readFailed: true, reason: expect.stringContaining("upstream timeout") }),
         ]);
     });
 
@@ -325,7 +333,7 @@ describe("readTokenReport — pause", () => {
         for (const said of [{ code: -32000, message: "invalid opcode: INVALID" }, { code: -32003, message: "EVM error: InvalidFEOpcode" }]) {
             const { client } = stubClient({ code: tokenCode(PLAIN_CODE), calls: { [pausedKey]: said }, simulate: EXACT });
             expect(by((await readTokenReport(client, TOKEN, probe)).findings, "pause")).toEqual([
-                expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(said.message) }),
+                expect.objectContaining({ certainty: "not-determined", readFailed: false, reason: expect.stringContaining(said.message) }),
             ]);
         }
     });
@@ -377,11 +385,11 @@ describe("readTokenReport — fee on transfer", () => {
 
     it("is not determined when the node fails the simulation or a step reverts", async () => {
         const erred = stubClient({ code: tokenCode(PLAIN_CODE), simulate: { code: -32603, message: "state unavailable" } });
-        expect(by((await readTokenReport(erred.client, TOKEN, probe)).findings, "fee-on-transfer").map((f) => f.certainty))
-            .toEqual(["not-determined", "not-determined"]);
+        expect(by((await readTokenReport(erred.client, TOKEN, probe)).findings, "fee-on-transfer"))
+            .toEqual(["transferFrom", "transfer"].map(() => expect.objectContaining({ certainty: "not-determined", readFailed: true })));
         const reverted = stubClient({ code: tokenCode(PLAIN_CODE), simulate: { transferFrom: "reverts", transfer: [0n, 1_000n] } });
         expect(by((await readTokenReport(reverted.client, TOKEN, probe)).findings, "fee-on-transfer")).toEqual([
-            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/spender's transferFrom reverted in eth_simulateV1: Blocked/) }),
+            expect.objectContaining({ certainty: "not-determined", readFailed: false, reason: expect.stringMatching(/spender's transferFrom reverted in eth_simulateV1: Blocked/) }),
         ]);
     });
 
@@ -462,7 +470,7 @@ describe("readTokenReport — blocklist", () => {
         const sel = toFunctionSelector("function isFrozen(address)");
         const { client } = stubClient({ code: tokenCode(PLAIN_CODE), calls: { [`${TOKEN.toLowerCase()}:${sel}`]: { code: -32005, message: "rate limited" } }, simulate: EXACT });
         expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
-            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/isFrozen\(address\).*rate limited/) }),
+            expect.objectContaining({ certainty: "not-determined", readFailed: true, reason: expect.stringMatching(/isFrozen\(address\).*rate limited/) }),
         ]);
     });
 
@@ -715,8 +723,8 @@ describe("readTokenReport — a call to an account's code", () => {
 
 describe("readTokenReport — reads that fail before any property", () => {
     /** Every property once, each not determined for the reason given. */
-    const allUndetermined = (reason: RegExp) => ["upgrade", "pause", "fee-on-transfer", "blocklist", "holder-call"].map((property) =>
-        expect.objectContaining({ property, certainty: "not-determined", reason: expect.stringMatching(reason) }));
+    const allUndetermined = (reason: RegExp, readFailed = true) => ["upgrade", "pause", "fee-on-transfer", "blocklist", "holder-call"].map((property) =>
+        expect.objectContaining({ property, certainty: "not-determined", readFailed, reason: expect.stringMatching(reason) }));
 
     it("leaves every property not determined when the block number cannot be read", async () => {
         const { client } = stubClient({ blockNumber: { code: -32603, message: "node down" } });
@@ -729,7 +737,7 @@ describe("readTokenReport — reads that fail before any property", () => {
         const failed = stubClient({ code: tokenCode({ code: -32603, message: "missing trie node" } as never) });
         expect((await readTokenReport(failed.client, TOKEN, probe)).findings).toEqual(allUndetermined(/eth_getCode failed/));
         const empty = stubClient({});
-        expect((await readTokenReport(empty.client, TOKEN, probe)).findings).toEqual(allUndetermined(/no code at/));
+        expect((await readTokenReport(empty.client, TOKEN, probe)).findings).toEqual(allUndetermined(/no code at/, false));
     });
 
     it.each<[string, unknown]>([["an empty string", ""], ["no digits", "0x"], ["a number", 5], ["a list", ["0x4d"]]])(

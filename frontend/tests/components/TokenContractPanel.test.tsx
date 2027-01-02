@@ -139,13 +139,15 @@ describe("TokenContractPanel — each degree of a finding", () => {
 
     it("not determined: an RPC failure is the network not read; another reason is shown as the SDK gives it", () => {
         m.read = report([
-            { property: "pause", certainty: "not-determined", reason: "paused() could not be called: HTTP request failed" },
-            { property: "fee-on-transfer", certainty: "not-determined", reason: "the transferFrom leg could not be simulated: the node does not serve eth_simulateV1" },
+            { property: "pause", certainty: "not-determined", reason: "paused() could not be called: HTTP request failed", readFailed: true },
+            { property: "blocklist", certainty: "not-determined", reason: "isFrozen(address) could not be called: invalid opcode: INVALID", readFailed: false },
+            { property: "fee-on-transfer", certainty: "not-determined", reason: "the transferFrom leg could not be simulated: the node does not serve eth_simulateV1", readFailed: false },
         ]);
         renderPanel();
-        const [pause, fee] = screen.getAllByTestId(/^tc-finding-.*-not-determined$/).map((e) => e.textContent ?? "");
+        const [pause, blocklist, fee] = screen.getAllByTestId(/^tc-finding-.*-not-determined$/).map((e) => e.textContent ?? "");
         expect(pause).toBe("Pause (not determined): the network could not be read: paused() could not be called: HTTP request failed.");
         expect(fee).toBe("Takes a part of a transfer (not determined): the transferFrom leg could not be simulated: the node does not serve eth_simulateV1.");
+        expect(blocklist).toBe("Blocklist (not determined): isFrozen(address) could not be called: invalid opcode: INVALID.");
         expect(fee).not.toMatch(/network could not be read/);
     });
 });
@@ -213,7 +215,7 @@ describe("TokenContractPanel — the simulated transfer's holder and amount", ()
 
     it("the wallet does not yet hold the amount: no probe, and the property says why it was not measured", () => {
         m.balance = { status: "present", value: 1n };
-        m.read = report([{ property: "fee-on-transfer", certainty: "not-determined", reason: "no holder and amount were named to simulate a transfer with" }]);
+        m.read = report([{ property: "fee-on-transfer", certainty: "not-determined", reason: "no holder and amount were named to simulate a transfer with", readFailed: false }]);
         renderPanel();
         expect(m.calls.at(-1)).toEqual({ token: TOKEN, probe: undefined, ready: true });
         expect(screen.getByTestId("tc-finding-fee-on-transfer-not-determined").textContent).toBe(
@@ -228,7 +230,7 @@ describe("TokenContractPanel — the simulated transfer's holder and amount", ()
     });
 
     it("no wallet: no probe, and the SDK's reason for the property stands", () => {
-        m.read = report([{ property: "fee-on-transfer", certainty: "not-determined", reason: "no holder and amount were named to simulate a transfer with" }]);
+        m.read = report([{ property: "fee-on-transfer", certainty: "not-determined", reason: "no holder and amount were named to simulate a transfer with", readFailed: false }]);
         renderPanel({ holder: undefined });
         expect(m.calls.at(-1)).toEqual({ token: TOKEN, probe: undefined, ready: true });
         expect(screen.getByTestId("tc-finding-fee-on-transfer-not-determined").textContent).toBe(

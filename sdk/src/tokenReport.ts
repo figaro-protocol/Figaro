@@ -223,6 +223,11 @@ export type TokenFinding =
         property: TokenProperty;
         certainty: "not-determined";
         reason: string;
+        /** True when the chain was not read: the request failed, or the node
+         *  answered with no value of the form asked for. Reading again may
+         *  determine the property. False when the reads were answered and do
+         *  not determine it, or when none was made. */
+        readFailed: boolean;
     };
 
 /** What the report is asked to simulate a transfer with. */
@@ -259,18 +264,19 @@ function boolWord(data: unknown): boolean | null {
     return n === 0n ? false : n === 1n ? true : null;
 }
 
-type CallAnswer = { kind: "answered"; data: Hex } | { kind: "reverted" } | { kind: "failed"; reason: string };
+type CallAnswer = { kind: "answered"; data: Hex } | { kind: "reverted" } | { kind: "failed"; reason: string; readFailed: boolean };
 
 async function ethCall(client: TokenReportClient, to: Address, data: Hex, block: Hex): Promise<CallAnswer> {
     try {
         const out = await client.request({ method: "eth_call", params: [{ to, data }, block] } as never);
-        if (!isBytesHex(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}` };
+        if (!isBytesHex(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}`, readFailed: true };
         return { kind: "answered", data: out };
     } catch (e) {
         // A revert only: a call that ends on the INVALID instruction stays a
         // call that could not be made, so its property reads "not determined".
-        if (contractRefusal(e) === "revert") return { kind: "reverted" };
-        return { kind: "failed", reason: rpcFailureLine(e) };
+        const refusal = contractRefusal(e);
+        if (refusal === "revert") return { kind: "reverted" };
+        return { kind: "failed", reason: rpcFailureLine(e), readFailed: refusal === null };
     }
 }
 
@@ -340,7 +346,7 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
         try {
             word = await readStorageWord(client, token, storageKey, block);
         } catch (e) {
-            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: ${(e as Error).message}` });
+            findings.push({ property: "upgrade", certainty: "not-determined", reason: `the ${name} slot could not be read: ${(e as Error).message}`, readFailed: true });
             continue;
         }
         if (BigInt(word) === 0n) continue;
@@ -358,9 +364,13 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
             if (answer.kind === "answered" && isBytes32Hex(answer.data)) {
                 implementations.push(wordAddress(answer.data));
             } else {
+                const failed = answer.kind === "failed" ? answer : null;
                 findings.push({
                     property: "blocklist", certainty: "not-determined",
-                    reason: `the beacon ${beacon} named no implementation whose code could be searched`,
+                    reason: failed
+                        ? `implementation() on the beacon ${beacon} could not be called: ${failed.reason}`
+                        : `the beacon ${beacon} named no implementation whose code could be searched`,
+                    readFailed: failed?.readFailed ?? false,
                 });
             }
         }
@@ -370,7 +380,7 @@ async function readUpgrade(client: TokenReportClient, token: Address, block: Hex
 
 async function readPause(client: TokenReportClient, token: Address, block: Hex): Promise<TokenFinding[]> {
     const answer = await ethCall(client, token, encodeFunctionData({ abi: PAUSED_ABI, functionName: "paused" }), block);
-    if (answer.kind === "failed") return [{ property: "pause", certainty: "not-determined", reason: `paused() could not be called: ${answer.reason}` }];
+    if (answer.kind === "failed") return [{ property: "pause", certainty: "not-determined", reason: `paused() could not be called: ${answer.reason}`, readFailed: answer.readFailed }];
     if (answer.kind === "reverted") return [];
     const paused = boolWord(answer.data);
     if (paused === null) return [];
@@ -404,15 +414,18 @@ function usableProbe(probe: TokenReportProbe | undefined): TokenReportProbe | st
 
 /** Why one leg's property is not determined: the simulation that did not run,
  *  or, as a text, what refused it. */
-function notSimulated(leg: TransferLeg, why: { kind: "unserved" } | { kind: "failed"; reason: string } | string): string {
+function notSimulated(leg: TransferLeg, why: { kind: "unserved" } | { kind: "failed"; reason: string; readFailed: boolean } | string): { reason: string; readFailed: boolean } {
     const said = typeof why === "string" ? why : why.kind === "unserved" ? "the node does not serve eth_simulateV1" : why.reason;
-    return `the ${leg} leg could not be simulated: ${said}`;
+    return {
+        reason: `the ${leg} leg could not be simulated: ${said}`,
+        readFailed: typeof why !== "string" && why.kind === "failed" && why.readFailed,
+    };
 }
 
 async function readFee(client: TokenReportClient, token: Address, block: bigint, named: TokenReportProbe | undefined): Promise<TokenFinding[]> {
-    const undetermined = (reason: string): TokenFinding => ({ property: "fee-on-transfer", certainty: "not-determined", reason });
+    const undetermined = (why: { reason: string; readFailed: boolean }): TokenFinding => ({ property: "fee-on-transfer", certainty: "not-determined", ...why });
     const probe = usableProbe(named);
-    if (typeof probe === "string") return [undetermined(probe)];
+    if (typeof probe === "string") return [undetermined({ reason: probe, readFailed: false })];
     const { holder, amount } = probe;
     const findings: TokenFinding[] = [];
     for (const leg of TRANSFER_LEGS) {
@@ -447,10 +460,10 @@ async function readBlocklist(
     for (const impl of implementations) {
         const read = await readCode(client, impl, block);
         if ("reason" in read) {
-            findings.push({ property: "blocklist", certainty: "not-determined", reason: `the code of the implementation ${impl} could not be read: ${read.reason}` });
+            findings.push({ property: "blocklist", certainty: "not-determined", reason: `the code of the implementation ${impl} could not be read: ${read.reason}`, readFailed: true });
         } else {
             if (read.code === "0x") {
-                findings.push({ property: "blocklist", certainty: "not-determined", reason: `an upgrade slot names the implementation ${impl}, which has no code to search at block ${BigInt(block)}` });
+                findings.push({ property: "blocklist", certainty: "not-determined", reason: `an upgrade slot names the implementation ${impl}, which has no code to search at block ${BigInt(block)}`, readFailed: false });
             }
             codes.push({ address: impl, code: read.code });
         }
@@ -465,7 +478,7 @@ async function readBlocklist(
             const data = `${selector}${asked.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
             const called = await ethCall(client, token, data, block);
             if (called.kind === "failed") {
-                findings.push({ property: "blocklist", certainty: "not-determined", reason: `${signature} could not be called: ${called.reason}` });
+                findings.push({ property: "blocklist", certainty: "not-determined", reason: `${signature} could not be called: ${called.reason}`, readFailed: called.readFailed });
             } else if (called.kind === "answered") {
                 answer = boolWord(called.data);
             }
@@ -507,7 +520,7 @@ interface ProbedCall { status?: unknown; returnData?: unknown; error?: { message
 
 type ProbeRun =
     | { kind: "unserved" }
-    | { kind: "failed"; reason: string }
+    | { kind: "failed"; reason: string; readFailed: boolean }
     /** The transfer step's result, and why it was refused: it reverted, or it
      *  returned what the Core refuses. Null when it went through. */
     | { kind: "ran"; call: ProbedCall; refused: string | null };
@@ -543,23 +556,23 @@ async function runProbedLeg(
         result = await client.request({ method: "eth_simulateV1", params: [{ blockStateCalls }, numberToHex(block)] } as never);
     } catch (e) {
         if (isMethodUnserved(e)) return { kind: "unserved" };
-        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}` };
+        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}`, readFailed: true };
     }
     const blocks = Array.isArray(result) ? result as { calls?: unknown }[] : [];
     const calls = blocks.map((b) => (Array.isArray(b?.calls) && b.calls.length === 1 && isCallResult(b.calls[0]) ? b.calls[0] : undefined));
     if (blocks.length !== blockStateCalls.length || calls.some((c) => c === undefined)) {
-        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than ${blockStateCalls.length} block(s) of one call` };
+        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than ${blockStateCalls.length} block(s) of one call`, readFailed: true };
     }
     if (leg === "transferFrom" && calls[0]!.status !== "0x1") {
         const why = typeof calls[0]!.error?.message === "string" ? `: ${calls[0]!.error.message}` : "";
-        return { kind: "failed", reason: `the holder's approve reverted in eth_simulateV1${why}` };
+        return { kind: "failed", reason: `the holder's approve reverted in eth_simulateV1${why}`, readFailed: false };
     }
     const call = calls[calls.length - 1]!;
     if (call.status !== "0x1") {
         return { kind: "ran", call, refused: `reverted in eth_simulateV1${typeof call.error?.message === "string" ? `: ${call.error.message}` : ""}` };
     }
     if (!isBytesHex(call.returnData)) {
-        return { kind: "failed", reason: "eth_simulateV1 answered the transfer with no return data" };
+        return { kind: "failed", reason: "eth_simulateV1 answered the transfer with no return data", readFailed: true };
     }
     return { kind: "ran", call, refused: transferRefusal(call.returnData) };
 }
@@ -584,7 +597,7 @@ async function readHolderCall(
     named: TokenReportProbe | undefined,
 ): Promise<TokenFinding[]> {
     const findings: TokenFinding[] = [];
-    const undetermined = (reason: string) => { findings.push({ property: "holder-call", certainty: "not-determined", reason }); };
+    const undetermined = (why: { reason: string; readFailed: boolean }) => { findings.push({ property: "holder-call", certainty: "not-determined", ...why }); };
 
     // What the token declares: an ERC-777 token registers itself. A chain
     // with no registry, and a token it does not name, answer nothing.
@@ -592,7 +605,7 @@ async function readHolderCall(
         abi: ERC1820_ABI, functionName: "getInterfaceImplementer", args: [token, ERC777_TOKEN_HASH],
     }), numberToHex(block));
     if (declared.kind === "failed") {
-        undetermined(`the ERC-1820 registry could not be called: ${declared.reason}`);
+        undetermined({ reason: `the ERC-1820 registry could not be called: ${declared.reason}`, readFailed: declared.readFailed });
     } else if (declared.kind === "answered" && isBytes32Hex(declared.data) && BigInt(declared.data) !== 0n) {
         const implementer = wordAddress(declared.data);
         findings.push({
@@ -604,7 +617,7 @@ async function readHolderCall(
     // What the token does: a transfer simulated with probe code at the accounts.
     const probe = usableProbe(named);
     if (typeof probe === "string") {
-        undetermined(probe);
+        undetermined({ reason: probe, readFailed: false });
         return findings;
     }
     const parties = [
@@ -648,7 +661,8 @@ const ALL_PROPERTIES: readonly TokenProperty[] = ["upgrade", "pause", "fee-on-tr
  * Read what `token`'s own contract can do to a bond, at the chain's latest
  * block. `probe` names a holder and an amount for the simulated transfers;
  * without it the fee on transfer is not determined. Never throws for a
- * failed read: that property is `not-determined`, with the reason.
+ * failed read: that property is `not-determined`, with the reason, and
+ * `readFailed` says that the chain was not read.
  */
 export async function readTokenReport(
     client: TokenReportClient,
@@ -656,24 +670,24 @@ export async function readTokenReport(
     probe?: TokenReportProbe,
 ): Promise<TokenReport> {
     const base = { token, truthBoundary: "composition-derived" as const };
-    const undetermined = (reason: string): TokenFinding[] =>
-        ALL_PROPERTIES.map((property) => ({ property, certainty: "not-determined" as const, reason }));
+    const undetermined = (reason: string, readFailed: boolean): TokenFinding[] =>
+        ALL_PROPERTIES.map((property) => ({ property, certainty: "not-determined" as const, reason, readFailed }));
 
     let block: bigint;
     try {
         const answered = await client.request({ method: "eth_blockNumber" } as never);
         if (!isHexQuantity(answered)) {
-            return { ...base, block: null, findings: undetermined(`eth_blockNumber answered ${String(answered)}`) };
+            return { ...base, block: null, findings: undetermined(`eth_blockNumber answered ${String(answered)}`, true) };
         }
         block = BigInt(answered);
     } catch (e) {
-        return { ...base, block: null, findings: undetermined(`eth_blockNumber failed: ${rpcFailureLine(e)}`) };
+        return { ...base, block: null, findings: undetermined(`eth_blockNumber failed: ${rpcFailureLine(e)}`, true) };
     }
     const blockHex = numberToHex(block);
 
     const code = await readCode(client, token, blockHex);
-    if ("reason" in code) return { ...base, block, findings: undetermined(code.reason) };
-    if (code.code === "0x") return { ...base, block, findings: undetermined(`no code at ${token} at block ${block}`) };
+    if ("reason" in code) return { ...base, block, findings: undetermined(code.reason, true) };
+    if (code.code === "0x") return { ...base, block, findings: undetermined(`no code at ${token} at block ${block}`, false) };
 
     const upgrade = await readUpgrade(client, token, blockHex);
     const [pause, fee, blocklist, holderCall] = await Promise.all([

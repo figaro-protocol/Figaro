@@ -40,7 +40,9 @@ export interface BalanceTraceStep {
 
 export type BalanceTrace =
     | { kind: "unserved" }
-    | { kind: "failed"; reason: string }
+    /** `readFailed`: the node did not run the calls or answered in another
+     *  shape, as opposed to a step the simulation ran and refused. */
+    | { kind: "failed"; reason: string; readFailed: boolean }
     | { kind: "delta"; delta: bigint };
 
 /** JSON-RPC codes a node answers with when it does not serve a method:
@@ -126,28 +128,28 @@ export async function traceBalanceDelta(
         } as never);
     } catch (e) {
         if (isMethodUnserved(e)) return { kind: "unserved" };
-        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}` };
+        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}`, readFailed: true };
     }
     const calls = Array.isArray(result) && result.length === 1
         ? (result[0] as { calls?: unknown } | null)?.calls
         : undefined;
     if (!Array.isArray(calls) || calls.length !== callCount) {
-        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than one block of ${callCount} calls` };
+        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than one block of ${callCount} calls`, readFailed: true };
     }
     const answered = calls as SimulatedCall[];
     for (let i = 0; i < steps.length; i++) {
         const call = answered[i + 1];
         if (call?.status !== "0x1") {
             const reason = typeof call?.error?.message === "string" ? `: ${call.error.message}` : "";
-            return { kind: "failed", reason: `${steps[i]!.label} reverted in eth_simulateV1${reason}` };
+            return { kind: "failed", reason: `${steps[i]!.label} reverted in eth_simulateV1${reason}`, readFailed: false };
         }
         const refusal = steps[i]!.transfer === true ? transferRefusal(call.returnData) : null;
-        if (refusal !== null) return { kind: "failed", reason: `${steps[i]!.label} ${refusal}` };
+        if (refusal !== null) return { kind: "failed", reason: `${steps[i]!.label} ${refusal}`, readFailed: false };
     }
     const before = balanceWord(answered[0]);
     const after = balanceWord(answered[callCount - 1]);
     if (before === null || after === null) {
-        return { kind: "failed", reason: "eth_simulateV1 returned no balance of the token before and after the transaction" };
+        return { kind: "failed", reason: "eth_simulateV1 returned no balance of the token before and after the transaction", readFailed: false };
     }
     return { kind: "delta", delta: after - before };
 }

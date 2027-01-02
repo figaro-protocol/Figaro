@@ -23,6 +23,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 
 import { useTokenContractRead } from "@/lib/core/useTokenContractRead";
+import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 import { deferred, flushReads } from "../support/readStates";
 
 async function flush() {
@@ -67,11 +68,30 @@ describe("useTokenContractRead", () => {
     it("the chain's block could not be read: failed, never a report of undetermined properties", async () => {
         m.read.mockResolvedValue({
             token: TOKEN_A, block: null, truthBoundary: "composition-derived",
-            findings: [{ property: "pause", certainty: "not-determined", reason: "eth_blockNumber failed: HTTP request failed" }],
+            findings: [{ property: "pause", certainty: "not-determined", reason: "eth_blockNumber failed: HTTP request failed", readFailed: true }],
         });
         const { result } = renderHook(() => useTokenContractRead(TOKEN_A, undefined));
         await flush();
         expect(result.current).toEqual({ status: "failed" });
+    });
+
+    it.each([
+        ["a finding whose read of the chain failed is read again", true, 2],
+        ["a finding the chain answered and did not determine is not", false, 1],
+    ])("%s", async (_name, readFailed, reads) => {
+        vi.useFakeTimers();
+        try {
+            const unread = { ...ok(TOKEN_A), findings: [{ property: "pause", certainty: "not-determined", reason: "said", readFailed }] };
+            m.read.mockResolvedValueOnce(unread).mockResolvedValue(ok(TOKEN_A));
+            const { result } = renderHook(() => useTokenContractRead(TOKEN_A, undefined));
+            await act(() => vi.advanceTimersByTimeAsync(0));
+            expect(result.current).toEqual({ status: "present", value: unread });
+            await act(() => vi.advanceTimersByTimeAsync(contentRetryDelayMs(0)));
+            expect(m.read).toHaveBeenCalledTimes(reads);
+            expect(result.current).toEqual({ status: "present", value: readFailed ? ok(TOKEN_A) : unread });
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("the read throws: failed", async () => {
