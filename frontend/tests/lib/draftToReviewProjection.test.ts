@@ -107,7 +107,7 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
         expect(listed(drawn.orders[0].orderHash)).toEqual(["figaro-acceptance-criteria#1", "figaro-schedule#1"]);
         expect(listed(drawn.orders[1].orderHash)).toEqual(["figaro-acceptance-criteria#1"]);
         // The same listing the /view path reads off a published process design.
-        expect(processDesignComposedClauses(review.hydrated)["agreement-0"].map((c) => c.clauseKey).sort())
+        expect(processDesignComposedClauses(processDesignComposedByAgreement(review.hydrated))["agreement-0"].map((c) => c.clauseKey).sort())
             .toEqual(keys(ORDER_CLAUSES).sort());
     });
 
