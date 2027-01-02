@@ -12,21 +12,19 @@
  * the latest per attester per order — and each row names its party and order. The comparison is
  * derived at read time (`lib/core/stageAttestationComparison`) from
  * the process's attestation log and the content each fingerprint resolves to
- * — the same read path the audit's clause evidence uses: `resolveHeldWitnessContent`
- * reads the copy this browser kept of a private filing (the copy is read for
- * the connected wallet on this chain, so none is read with no wallet
- * connected), else derives the keccak-CID from the event's `contentRef`; either way
- * it verifies the bytes hash back to it, and `decodeContentFromSpec` decodes
- * them through the stage's declared fields (`{ stage }`, the SDK's one rule). Content that does not resolve (another party's
- * private filing, withheld, erased) compares nothing. Nothing is stored.
+ * — the one read the audit's clause evidence uses too (`readWitnessValues`):
+ * the copy this browser kept of a private filing (read for the connected
+ * wallet on this chain, so none is read with no wallet connected), else the
+ * public pin. Content that does not resolve (another party's private filing,
+ * withheld, erased) compares nothing. Nothing is stored.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { applyUntilCleanup } from "@/lib/shared/networkRead";
-import { decodeContentFromSpec, declaredStageFields } from "@figaro-protocol/sdk/clauses";
+import { declaredStageFields } from "@figaro-protocol/sdk/clauses";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
-import { resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import { readWitnessValues, witnessValuesKey } from "@/lib/data/witnessValues";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import {
     compareStageContent,
@@ -41,10 +39,6 @@ import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 interface Props {
     attestations: readonly RuntimeAttestation[];
 }
-
-/** The content key: the same bytes decode differently under different field
- *  sets, so a decode is keyed by (clause, stage, fingerprint). */
-const contentKey = (att: RuntimeAttestation) => `${att.clauseId.toLowerCase()}:${att.stage}:${att.contentRef.toLowerCase()}`;
 
 /** Shorten every long hex token in a rendered value (hashes, wallets). */
 const shortenHex = (value: string) =>
@@ -79,28 +73,10 @@ export function StageAttestationComparison({ attestations }: Props) {
     // Decoded content by content key: the decoded fields once read, null once it is
     // known not to resolve; absent while the read is in flight.
     const [contents, setContents] = useState<Map<string, Record<string, unknown> | null>>(new Map());
-    useEffect(() => {
-        const reading = async () => {
-            const next = new Map<string, Record<string, unknown> | null>();
-            await Promise.all(groups.flatMap((group) => group.filings).map(async (att) => {
-                const key = contentKey(att);
-                if (next.has(key)) return;
-                next.set(key, null);
-                const spec = getClauseSpec(att.clauseId);
-                // The copy the holder kept of a private filing, else
-                // the public pin; a filing neither holds shows nothing.
-                const content = spec ? await resolveHeldWitnessContent(holder, att) : null;
-                if (!spec || !content) return;
-                try {
-                    next.set(key, decodeContentFromSpec(spec, content, { stage: att.stage }));
-                } catch {
-                    // Bytes that do not decode under the declared fields read as not available.
-                }
-            }));
-            return next;
-        };
-        return applyUntilCleanup(reading(), setContents);
-    }, [groups, holder]);
+    useEffect(
+        () => applyUntilCleanup(readWitnessValues(holder, groups.flatMap((group) => group.filings)), setContents),
+        [groups, holder],
+    );
 
     if (groups.length === 0) return null;
 
@@ -116,9 +92,9 @@ export function StageAttestationComparison({ attestations }: Props) {
                 const spec = getClauseSpec(group.clauseKey);
                 const fields = (spec && declaredStageFields(spec, group.stage)) ?? [];
                 const labelOf = (name: string) => fields.find((f) => f.name === name)?.label ?? name;
-                const loaded = group.filings.every((att) => contents.has(contentKey(att)));
+                const loaded = group.filings.every((att) => contents.has(witnessValuesKey(att)));
                 const comparison = loaded
-                    ? compareStageContent(fields, group.filings.map((att) => ({ attester: att.attester, content: contents.get(contentKey(att)) ?? null })))
+                    ? compareStageContent(fields, group.filings.map((att) => ({ attester: att.attester, content: contents.get(witnessValuesKey(att)) ?? null })))
                     : null;
                 const differing = new Set(comparison?.kind === "differ" ? comparison.fields : []);
                 const groupId = `${group.clauseKey.toLowerCase()}-${group.stage}`;
@@ -143,7 +119,7 @@ export function StageAttestationComparison({ attestations }: Props) {
                         </div>
                         <ul className="space-y-2">
                             {group.filings.map((att) => {
-                                const content = contents.get(contentKey(att));
+                                const content = contents.get(witnessValuesKey(att));
                                 const witness = content ? describeWitness(group.clauseKey, group.stage, content) : null;
                                 return (
                                     <li
