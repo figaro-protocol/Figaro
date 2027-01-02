@@ -161,11 +161,50 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
-    let dir = match path.parent() {
+    std::fs::File::open(folder_of(path))?.sync_all()
+}
+
+/// The folder `path` is in: the current one for a bare file name.
+fn folder_of(path: &Path) -> &Path {
+    match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
+    }
+}
+
+/// Whether `name` is one [`write_whole`] gives the sibling file of a write to
+/// `path`: `<path's name>.<digits>.<digits>.tmp`
+/// ([`unique_suffix`](crate::prover::unique_suffix)).
+fn is_unfinished_write(path: &Path, name: &std::ffi::OsStr) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let (Some(own), Some(name)) = (path.file_name().and_then(|n| n.to_str()), name.to_str()) else {
+        return false;
     };
-    std::fs::File::open(dir)?.sync_all()
+    name.strip_prefix(own)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| rest.strip_suffix(".tmp"))
+        .and_then(|unique| unique.split_once('.'))
+        .is_some_and(|(process, nanos)| digits(process) && digits(nanos))
+}
+
+/// Remove what a run that ended inside [`write_whole`] left beside `path`.
+/// No read takes such a file, so one that cannot be removed is logged and
+/// costs disk alone. A folder or a link under such a name is not one
+/// `write_whole` made, and stays.
+fn remove_unfinished_writes(path: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder_of(path)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !is_unfinished_write(path, &entry.file_name())
+            || !entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            continue;
+        }
+        if let Err(e) = std::fs::remove_file(entry.path()) {
+            warn!(%e, file = %entry.path().display(), "could not remove an unfinished state file");
+        }
+    }
 }
 
 /// [`write_whole`], off the async runtime's own threads.
@@ -195,6 +234,9 @@ impl StateStore {
     /// the store. A file that is there and cannot be read whole is an
     /// error, never a silent start from less than this host holds: both
     /// files are written whole, so a record that does not parse is damage.
+    ///
+    /// Once both are read, the files of writes an earlier run did not finish
+    /// are removed ([`remove_unfinished_writes`]).
     pub async fn open(
         path: Option<PathBuf>,
     ) -> Result<(Self, Option<KernelStateSnapshot>), String> {
@@ -218,6 +260,8 @@ impl StateStore {
                     })?);
                 }
             }
+            remove_unfinished_writes(path);
+            remove_unfinished_writes(&journal);
         }
         let store = Self {
             inner: Arc::new(Mutex::new(StateStoreInner { path, next })),
@@ -431,6 +475,42 @@ mod tests {
             err.contains("next-state journal") && err.contains("cannot be read"),
             "{err}"
         );
+    }
+
+    #[tokio::test]
+    async fn opening_removes_the_files_of_unfinished_writes_and_no_other() {
+        let dir = temp_path("state-test-unfinished");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        let unique = crate::prover::unique_suffix();
+        let unfinished = [
+            format!("state.json.{unique}.tmp"),
+            format!("state.json.next.jsonl.{unique}.tmp"),
+        ];
+        let others = [
+            format!("other.json.{unique}.tmp"),
+            format!("state.json.{unique}"),
+            format!("state.json.{unique}.tmp.bak"),
+            "state.json.tmp".to_string(),
+            "state.json.12.tmp".to_string(),
+            "state.json.12.3a.tmp".to_string(),
+            "state.json..3.tmp".to_string(),
+        ];
+        for name in unfinished.iter().chain(&others) {
+            std::fs::write(dir.join(name), b"{").unwrap();
+        }
+        // A folder under such a name was never made by a write.
+        let folder = dir.join("state.json.1.2.tmp");
+        std::fs::create_dir(&folder).unwrap();
+        let opened = StateStore::open(Some(path)).await;
+        let there = |name: &String| dir.join(name).exists();
+        let (left, kept) = (unfinished.iter().any(there), others.iter().all(there));
+        let folder_kept = folder.is_dir();
+        let _ = std::fs::remove_dir_all(&dir);
+        opened.map(|_| ()).expect("unfinished writes do not stop the start");
+        assert!(!left, "an unfinished write stays");
+        assert!(kept, "a file no write of this store made is removed");
+        assert!(folder_kept);
     }
 
     #[tokio::test]
