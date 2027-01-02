@@ -29,6 +29,10 @@ on:
             - "scripts/vitest-rules.mjs"
             # The tests' parties take the local chain's id from this.
             - "scripts/devnet-rpc.mjs"
+            - "scripts/lint-signer-policy-lockstep.sh"
+            - "scripts/test-write-signer-policy.sh"
+            - "scripts/deploy-common.sh"
+            - "sdk/scripts/signer-policy-from-record.mjs"
             # Every local action: a change to one starts the workflow, whichever
             # of them its jobs call.
             - ".github/actions/**"
