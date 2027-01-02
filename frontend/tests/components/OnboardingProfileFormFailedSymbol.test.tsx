@@ -1,8 +1,9 @@
 /**
  * OnboardingProfileForm — a failed `symbol()` read on an accepted-token row is
- * no verdict on the address: no "not an ERC-20" line, no "chain RPC
- * unreachable" line, and no "✓" claiming the token is valid. The row shows
- * only what the chain said: nothing.
+ * said on the row, and is no verdict on the address: no "not an ERC-20" line,
+ * no "chain RPC unreachable" line, and no "✓" claiming the token is valid. A
+ * row whose symbol is not read is never left out of a save in silence: the
+ * step is held back until it is read or the member removes it.
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,9 +15,9 @@ import { zeroAddress } from "viem";
 
 // The failed read: wagmi's query errored. Its error is whatever the transport
 // or the node said — an unreachable RPC, a revert — and neither is a verdict.
-const read = vi.hoisted(() => ({ error: new Error("unset") as Error | null, symbol: undefined as string | undefined }));
+const read = vi.hoisted(() => ({ error: new Error("unset") as Error | null, symbol: undefined as string | undefined, refetch: vi.fn() }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }, {
-    useReadContract: () => ({ data: read.symbol, isLoading: false, isError: read.error !== null, error: read.error }),
+    useReadContract: () => ({ data: read.symbol, isLoading: false, isError: read.error !== null, error: read.error, refetch: read.refetch }),
 }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
@@ -39,7 +40,7 @@ function hintOf(container: HTMLElement): string | null {
 }
 
 describe("OnboardingProfileForm — a failed symbol() read gives no verdict", () => {
-    it("the read that answers shows its symbol on the same line a failed read leaves empty", () => {
+    it("the read that answers shows its symbol on the same line a failed read is said on", () => {
         read.error = null;
         read.symbol = "TKN";
         const { container } = render(<OnboardingProfileForm />);
@@ -55,12 +56,39 @@ describe("OnboardingProfileForm — a failed symbol() read gives no verdict", ()
         const { container } = render(<OnboardingProfileForm />);
         // The row is rendered: its address input holds the token.
         expect(container.querySelector(`input[value="${DRAFT_TOKEN}"]`)).not.toBeNull();
-        // The row says nothing at all under its input, whatever the wording.
-        expect(hintOf(container)).toBeNull();
+        // The row says the read failed, and nothing of why.
+        expect(hintOf(container)).toMatch(/^This token's symbol could not be read from its contract\./);
         const text = container.textContent ?? "";
         expect(text).not.toMatch(/not an ERC-20/i);
         expect(text).not.toMatch(/unreachable/i);
         expect(text).not.toContain("✓");
+    });
+});
+
+// A profile saved without the row would list fewer tokens than the member
+// entered, and the catalog could be priced in another one.
+describe("OnboardingProfileForm — a token whose symbol was not read holds the save back", () => {
+    const STORED = STATE.profile.acceptedTokens;
+    const other = "0x00000000000000000000000000000000000000c7";
+    afterEach(() => {
+        STATE.profile.acceptedTokens = STORED;
+    });
+
+    it.each([
+        ["beside a token that was read", [{ address: other, symbol: "OTH" }, { address: DRAFT_TOKEN, symbol: "" }]],
+        ["alone", [{ address: DRAFT_TOKEN, symbol: "" }]],
+    ])("%s: nothing is saved, the member is told why, and the row is read again when asked", (_label, rows) => {
+        read.error = new Error("unanswered");
+        read.symbol = undefined;
+        STATE.profile.acceptedTokens = rows;
+        const onSave = vi.fn(async () => undefined);
+        const { container } = render(<OnboardingProfileForm onSave={onSave} />);
+        HTMLElement.prototype.scrollIntoView = () => undefined;
+        fireEvent.submit(container.querySelector("form")!);
+        expect(onSave).not.toHaveBeenCalled();
+        expect(container.textContent).toContain("The symbol of a token below has not been read from its contract");
+        fireEvent.click(screen.getAllByRole("button", { name: "Read the symbol again" })[0]);
+        expect(read.refetch).toHaveBeenCalled();
     });
 });
 

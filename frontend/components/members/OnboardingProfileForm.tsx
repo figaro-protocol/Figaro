@@ -157,12 +157,15 @@ function tokenRowFaults(rows: FormState["acceptedTokens"]): (TokenRowFault | nul
 }
 
 /** The step's refusal for each fault that holds it back. An empty row is
- *  dropped, and a symbol not read is no verdict on the address. */
+ *  dropped. A symbol not read is no verdict on the address, and its row is
+ *  never left out of the profile in silence: the step waits for the read, or
+ *  for the member to remove the row. */
 const TOKEN_FAULT_REFUSAL: Partial<Record<TokenRowFault, string>> = {
     "not-address": "Fix or remove the entry that is not an address (marked below).",
     zero: "Remove the zero address from the accepted-token list.",
     "checksum-invalid": "Fix the address with the invalid EIP-55 checksum (highlighted below).",
     duplicate: "Remove the duplicate token (highlighted below).",
+    "no-symbol": "The symbol of a token below has not been read from its contract, so the token would not be saved. Read it again, or remove the token.",
 };
 
 /** The rows of the accepted-token list as the profile carries them: the ones
@@ -348,15 +351,13 @@ export function OnboardingProfileForm({
         e.preventDefault();
         const next: Record<string, string> = {};
         if (!form.name.trim()) next.name = "Name is required.";
-        if (validTokens.length === 0) {
+        const rowError = tokenFaults.map((fault) => fault && TOKEN_FAULT_REFUSAL[fault]).find(Boolean);
+        if (rowError) {
+            next.acceptedTokens = rowError;
+        } else if (validTokens.length === 0) {
             next.acceptedTokens = "Add at least one accepted token. Catalog prices are denominated in your default token.";
-        } else {
-            const rowError = tokenFaults.map((fault) => fault && TOKEN_FAULT_REFUSAL[fault]).find(Boolean);
-            if (rowError) {
-                next.acceptedTokens = rowError;
-            } else if (!form.defaultTokenAddress) {
-                next.defaultTokenAddress = "Pick which accepted token your catalog is priced in.";
-            }
+        } else if (!form.defaultTokenAddress) {
+            next.defaultTokenAddress = "Pick which accepted token your catalog is priced in.";
         }
         setErrors(next);
         if (Object.keys(next).length === 0) {
@@ -744,8 +745,8 @@ interface AcceptedTokenRowProps {
  *   1. Format / integrity (caught locally): empty, malformed, zero
  *      address, mixed-case with bad EIP-55 checksum, or duplicate
  *      within this member's own list.
- *   2. On-chain check (caught by `useTokenSymbol`): contract doesn't
- *      exist or doesn't expose `symbol()` → not an ERC-20.
+ *   2. On-chain read (`useTokenSymbol`) that failed: said, with no verdict
+ *      on the address, and read again when the member asks.
  *   3. Success: symbol shown.
  *
  * No central token registry — the chain is the registry. The
@@ -756,7 +757,7 @@ function AcceptedTokenRow({ value, fault, onChange, onRemove, hasError = false }
     // Only fetch symbol() once the address passes local checks AND
     // isn't a flagged duplicate — saves an RPC call per bad row. The row's
     // is the one read: the input below shows what it gives and reads nothing.
-    const { data: resolvedSymbol, isLoading } = useTokenSymbol(addressOk ? value.address : "");
+    const { data: resolvedSymbol, isLoading, isError, refetch } = useTokenSymbol(addressOk ? value.address : "");
 
     // When the on-chain symbol resolves, persist it. Guard avoids loops.
     useEffect(() => {
@@ -779,9 +780,17 @@ function AcceptedTokenRow({ value, fault, onChange, onRemove, hasError = false }
             symbolHint = "Reading symbol from contract…";
         } else if (resolvedSymbol) {
             symbolHint = <>Symbol: <span className="font-semibold text-ink-heading">{resolvedSymbol}</span></>;
+        } else if (isError) {
+            // A failed `symbol()` read is said, and read again when asked: it
+            // is no verdict on the address, and never a claim that the chain
+            // is unreachable.
+            symbolHint = (
+                <>
+                    This token&apos;s symbol could not be read from its contract. Until it is read, your profile cannot be saved with this token.{" "}
+                    <Button type="button" variant="outline" size="compact" onClick={() => void refetch()}>Read the symbol again</Button>
+                </>
+            );
         }
-        // A failed `symbol()` read shows nothing: it is no verdict on the
-        // address, and never a claim that the chain is unreachable.
     }
 
     const rowHasError =
