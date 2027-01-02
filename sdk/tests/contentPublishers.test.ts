@@ -15,6 +15,9 @@ const BYTES = new Blob(["x"]);
 
 interface Answer { body?: unknown; status?: number }
 
+/** A body whose connection breaks while it is read. */
+const broken = () => new ReadableStream({ start: (stream) => stream.error(new Error("connection reset")) });
+
 /** `fetch` answers each request in turn, the last one for good; an Error is a
  *  node that does not answer. Returns the requests as `METHOD url`. */
 function answers(...list: (Answer | Error)[]): string[] {
@@ -24,7 +27,7 @@ function answers(...list: (Answer | Error)[]): string[] {
         asked.push(`${init?.method} ${url}`);
         if (answer instanceof Error) throw answer;
         const { body = {}, status = 200 } = answer;
-        return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, statusText: `S${status}` });
+        return new Response(typeof body === "string" || body instanceof ReadableStream ? body : JSON.stringify(body), { status, statusText: `S${status}` });
     });
     return asked;
 }
@@ -58,11 +61,13 @@ describe("a node of one's own", () => {
     });
 
     it("takes a pin already absent as removed, and any other refusal as a failure", async () => {
-        answers({}, { status: 500, body: { Message: "not pinned or pinned indirectly" } }, { status: 500, body: { Message: "locked" } }, { status: 502, body: "no JSON" });
+        answers({}, { status: 500, body: { Message: "not pinned or pinned indirectly" } }, { status: 500, body: { Message: "locked" } }, { status: 502, body: "no JSON" }, { status: 500, body: broken() });
         await expect(node.unpin("Qm1")).resolves.toBeUndefined();
         await expect(node.unpin("Qm1")).resolves.toBeUndefined();
         await expect(node.unpin("Qm1")).rejects.toThrow("IPFS unpin failed: 500 S500 — locked");
         await expect(node.unpin("Qm1")).rejects.toThrow(/^IPFS unpin failed: 502 S502$/);
+        // An answer that breaks off says nothing of an absent pin, so it is no removal.
+        await expect(node.unpin("Qm1")).rejects.toThrow(/^IPFS unpin failed: 500 S500$/);
     });
 
     it("names the addresses another machine can dial, and none when the node does not say", async () => {
@@ -88,10 +93,12 @@ describe("a service that takes uploads", () => {
     });
 
     it("removes a pin, takes an absent one as removed, and says that a refused one stays", async () => {
-        answers({}, { status: 404 }, { status: 403, body: "no scope" });
+        answers({}, { status: 404 }, { status: 403, body: "no scope" }, { status: 403, body: broken() });
         await expect(uploads().unpin("Qm2")).resolves.toBeUndefined();
         await expect(uploads().unpin("Qm2")).resolves.toBeUndefined();
         await expect(uploads().unpin("Qm2")).rejects.toThrow("403 S403 — no scope. The content stays pinned.");
+        // The refusal is told by its status when its reason cannot be read.
+        await expect(uploads().unpin("Qm2")).rejects.toThrow("refused to unpin Qm2: 403 S403. The content stays pinned.");
     });
 
     it("takes no raw block and has no addresses of its own", async () => {
