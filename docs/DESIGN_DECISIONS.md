@@ -2235,7 +2235,7 @@ signs, and before a fully signed order is sent, the page checks the buyer's
 relayed leg against the coordinator this browser names, its Permit2 and its
 router, and refuses with a sentence that names the coordinator and says to
 name the buyer's one on `/endpoints`
-(`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:340`; called from `acceptOrder`
+(`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:347`; called from `acceptOrder`
 and `commitOrder` through
 `assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:532`). A
 buyer whose address holds code is answered by that code in Permit2, so the
