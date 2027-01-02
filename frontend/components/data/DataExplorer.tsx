@@ -40,6 +40,7 @@ import {
     type ReadScope,
     type TruthBoundary,
     type ValueFlowEdge,
+    TRUTH_BOUNDARY_GLOSS,
 } from "@figaro-protocol/sdk/derive";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { Card } from "@/components/ui/Card";
@@ -54,7 +55,6 @@ import { EndpointCrossCheckLine } from "@/components/data/EndpointCrossCheckLine
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
 import {
-    BOUNDARY_GLOSS,
     GRAPH_LAYERS,
     dataExplorerBreadcrumb,
     denominationRows,
@@ -139,7 +139,7 @@ function BoundaryLine({ view }: { view: GraphView }) {
                 <h2 className="text-heading-h3 text-ink-heading">{layer.label}</h2>
                 {layer.boundary ? (
                     <span className="text-xs text-ink-muted" data-testid="layer-boundary">
-                        <span className="font-mono">{layer.boundary}</span> &mdash; {BOUNDARY_GLOSS[layer.boundary]}
+                        <span className="font-mono">{layer.boundary}</span> &mdash; {TRUTH_BOUNDARY_GLOSS[layer.boundary]}
                     </span>
                 ) : null}
             </div>

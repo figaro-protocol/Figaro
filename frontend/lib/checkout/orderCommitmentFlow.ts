@@ -44,6 +44,7 @@ import {
     computeCheckoutHash,
     followedOrderIssues,
     hashCommitmentStruct,
+    orderToCommitment,
     type ResolutionUniverse,
     type Agreement,
     type Commitment,
@@ -99,19 +100,19 @@ import { quoteOrderFee, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
 import { priceBatchOrder, type BatchPayer, type PricedBatchOrder } from "@/lib/fee/batchPayment";
 import { profileReaderForChain } from "@/lib/registries/profileFetcher";
 
-/** The buyer's checkout-time choice to fund their bond by swap: which
- *  accepted token to fund from. Threaded through the sign step so EVERY
- *  payload the checkout produces (root and sub-orders alike) carries its own
- *  witness-signed leg. */
 /** Why a signed sub-order was kept and not sent (`signAndShare`'s
  *  `onNotSent`): no push channel is open for this wallet, its seller publishes
  *  no sealing key, or its
  *  seller's member profile could not be read. */
 export type NotSentReason = "no-push-channel" | "no-sealing-key" | "unbound-sealing-key" | "key-read-failed";
 
-export interface BuyerFundingRequest {
+/** A party's choice to fund their own bond by swap: which accepted token to
+ *  fund it from, into the process denomination. The seller makes it at accept,
+ *  where its leg is built and witness-signed and rides the same atomic
+ *  `swapAndCommit`. */
+export interface FundingRequest {
     inputToken: Hex;
-    /** The slippage margin the buyer set in the funding-token chooser, in
+    /** The slippage margin the party set in the funding-token chooser, in
      *  basis points; absent, the venue's own. */
     slippageBps?: number;
     /** What the party has authorized Permit2 to pull of the funding token
@@ -119,6 +120,12 @@ export interface BuyerFundingRequest {
      *  it is refused before the wallet opens: the price moved since the party
      *  authorized, and the commit would revert at Permit2. */
     approvedInput?: bigint;
+}
+
+/** The buyer's choice, made at checkout and threaded through the sign step so
+ *  EVERY payload the checkout produces (root and sub-orders alike) carries its
+ *  own witness-signed leg. */
+export interface BuyerFundingRequest extends FundingRequest {
     /** Each order's leg of one checkout, quoted before its first signature
      *  (`quoteBuyerFunding`), by the hash of the order's commitment struct.
      *  Each swap pulls its whole cap through Permit2
@@ -128,21 +135,6 @@ export interface BuyerFundingRequest {
      *  order's quote from here and quotes nothing; an order missing from it
      *  is refused. */
     legs?: ReadonlyMap<Hex, FundingQuote>;
-}
-
-/** The seller's accept-time choice to fund their bond by swap: which token
- *  to on-ramp from into the process denomination. Built and witness-signed
- *  at accept, riding the same atomic `swapAndCommit`. */
-export interface SellerFundingRequest {
-    inputToken: Hex;
-    /** The slippage margin the seller set in the funding-token chooser, in
-     *  basis points; absent, the venue's own. */
-    slippageBps?: number;
-    /** What the party has authorized Permit2 to pull of the funding token
-     *  (its allowance, in that token's units). A fresh quote whose cap exceeds
-     *  it is refused before the wallet opens: the price moved since the party
-     *  authorized, and the commit would revert at Permit2. */
-    approvedInput?: bigint;
 }
 
 export type OrderFlowStep =
@@ -222,7 +214,7 @@ function carriedSwapDetails(payload: CommitmentPayload): SwapConfirmationDetails
 function quoteBondFundingLeg(
     publicClient: QuoteFundingLegArgs["publicClient"] | undefined,
     chainId: number,
-    funding: BuyerFundingRequest | SellerFundingRequest,
+    funding: FundingRequest,
     commitment: Commitment,
     party: PartyRole,
 ): Promise<FundingQuote> {
@@ -448,6 +440,13 @@ function keepPresentationsOrRefuse(...args: Parameters<typeof keepOwnPresentatio
     }
 }
 
+/** A quote the buyer's request cannot take stops the answer in the refusal's
+ *  words (`quoteRefusal`). */
+function assertQuoteStands(quoted: bigint, request: CommitmentPayload): void {
+    const refusal = quoteRefusal(quoted, request.commitment.payment);
+    if (refusal) throw new Error(refusal);
+}
+
 const CONNECT_WALLET_FIRST = "Connect a wallet first.";
 
 export function useOrderCommitmentFlow() {
@@ -536,6 +535,21 @@ export function useOrderCommitmentFlow() {
         if (refusal) throw new Error(refusal);
     }, [publicClient, chainId]);
 
+    /** Refuse, before anything is signed or sent, an order its path cannot
+     *  carry: `assertPathAccepted`, then on the batch path the relay that
+     *  lands at the contract the order is signed for, and on the direct path
+     *  the buyer's relayed swap leg. */
+    const assertCommittable = useCallback(async (
+        payload: CommitmentPayload,
+        signedFor: { path: ResolutionUniverse; contract: `0x${string}` },
+        relay: KnownRelay | null | undefined,
+        swapFunded: boolean,
+    ): Promise<void> => {
+        await assertPathAccepted(payload.commitment, signedFor.path, swapFunded, relay);
+        if (signedFor.path === "batch") assertRelayLandsAt(relay, signedFor.contract);
+        else await assertCarriedLegSendable(payload);
+    }, [assertPathAccepted, assertCarriedLegSendable]);
+
     /** Every act of the flow runs through here: the previous error clears; a
      *  throw keeps its message (`fallback` when it carries none), moves the
      *  flow to "error" and rethrows to the caller. */
@@ -614,17 +628,7 @@ export function useOrderCommitmentFlow() {
             // The nine typed fields and nothing else: a counterparty's
             // payload may carry other keys, and the wallet is shown and sent
             // only what the signature covers.
-            message: {
-                processId: commitment.processId,
-                buyer: commitment.buyer,
-                seller: commitment.seller,
-                token: commitment.token,
-                payment: commitment.payment,
-                runningTotal: commitment.runningTotal,
-                checkoutHash: commitment.checkoutHash,
-                salt: commitment.salt,
-                commitDeadline: commitment.commitDeadline,
-            },
+            message: orderToCommitment(commitment),
         });
         return sig as Hex;
     }, [address, chainId, signTypedDataAsync, publicClient]);
@@ -809,6 +813,44 @@ export function useOrderCommitmentFlow() {
     }, [publicClient, chainId, address, walletClient]);
 
     /**
+     * Send an order that carries both signatures, and hold what came back. On
+     * the batch path the wallet grants the operator's allowance (`pay`), the
+     * relay takes the signed commitment, and the verifier pulls both bonds
+     * when its batch lands: the relay's receipt is returned. On the direct
+     * path every broadcaster `broadcasterFor` returns verifies its own receipt
+     * (`simulateWriteVerify`: simulate → send → verify), so this waits for no
+     * second one: a second `waitForTransactionReceipt` on the same hash never
+     * resolves in the browser (viem's observer for that hash is still
+     * registered when the first wait returns), which held the step at
+     * "committing" after a mined commit. The transaction hash is returned.
+     */
+    const broadcast = useCallback(async (
+        payload: CommitmentPayload,
+        path: ResolutionUniverse,
+        relay: KnownRelay | null | undefined,
+        pay: PricedBatchOrder["pay"] | null,
+        sellerFunding?: SwapFundingLeg,
+    ): Promise<Hex | RelayReceipt> => {
+        if (path === "batch") {
+            if (!payload.buyerSig || !payload.sellerSig) throw new Error(BOTH_SIGNATURES_REQUIRED);
+            const payment = await pay?.() ?? {};
+            const receipt = await commitThroughRelay(relay ?? null, payload.commitment, payload.buyerSig, payload.sellerSig, payment);
+            setRelayReceipt(receipt);
+            setStep("done");
+            return receipt;
+        }
+        const hash = await commitSignedOrder({
+            payload,
+            commit: broadcasterFor(payload, sellerFunding),
+            publicClient,
+            waitForReceipt: false,
+        });
+        setCommitHash(hash);
+        setStep("done");
+        return hash;
+    }, [broadcasterFor, publicClient]);
+
+    /**
      * COUNTER-PARTY side (usually the seller): an incoming pending payload →
      * counter-sign → broadcast on-chain. The bond's allowance is the caller's:
      * approved beforehand (/sign), or in `opts.beforeBroadcast`, which runs
@@ -823,7 +865,7 @@ export function useOrderCommitmentFlow() {
      */
     const acceptOrder = useCallback(async (
         incoming: CommitmentPayload,
-        funding?: SellerFundingRequest,
+        funding?: FundingRequest,
         opts?: {
             beforeBroadcast?: BeforeBroadcast;
             relay?: KnownRelay | null;
@@ -850,9 +892,7 @@ export function useOrderCommitmentFlow() {
         if (!counterSig || !signedFor || !path) {
             throw new Error("The relayed order's counterparty signature is missing or invalid — refusing to counter-sign.");
         }
-        await assertPathAccepted(incoming.commitment, path, funding !== undefined || !!incoming.buyerFunding?.enabled, opts?.relay);
-        if (path === "batch") assertRelayLandsAt(opts?.relay, signedFor.contract);
-        if (path !== "batch") await assertCarriedLegSendable(incoming);
+        await assertCommittable(incoming, signedFor, opts?.relay, funding !== undefined || !!incoming.buyerFunding?.enabled);
         // A seller accepts only an order under a process design its own
         // profile binds, on a path its binding accepts — read now, from
         // the registry, never from the payload.
@@ -912,41 +952,16 @@ export function useOrderCommitmentFlow() {
         await opts?.beforeBroadcast?.(() => assertNotCommitted(incoming.commitment, chainId));
 
         setStep("committing");
-        if (path === "batch") {
-            // The batch path: the wallet grants the operator's allowance, the
-            // relay takes the signed commitment, and the verifier pulls both
-            // bonds when its batch lands.
-            const payment = await price.pay?.() ?? {};
-            const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig as Hex, payload.sellerSig as Hex, payment);
-            setRelayReceipt(receipt);
-            setStep("done");
-            return receipt;
-        }
-        // Every broadcaster `broadcasterFor` returns verifies its own receipt
-        // (`simulateWriteVerify`: simulate → send → verify), so the helper
-        // waits for no second one: a second `waitForTransactionReceipt` on
-        // the same hash never resolves in the browser (viem's observer for
-        // that hash is still registered when the first wait returns), which
-        // held this step at "committing" after a mined commit. The call it
-        // sends exists only now, with the seller's signature, so its gas
-        // cost shows from here until the send ends.
-        setBroadcastCall(commitBroadcastCall(payload, address, sellerFunding));
-        let hash: Hex;
+        // The direct-path call exists only now, with the seller's signature,
+        // so its gas cost shows from here until the send ends. The batch path
+        // sends no transaction of this wallet's.
+        if (path !== "batch") setBroadcastCall(commitBroadcastCall(payload, address, sellerFunding));
         try {
-            hash = await commitSignedOrder({
-                payload,
-                commit: broadcasterFor(payload, sellerFunding),
-                publicClient,
-                waitForReceipt: false,
-            });
+            return await broadcast(payload, path, opts?.relay, price.pay, sellerFunding);
         } finally {
             setBroadcastCall(null);
         }
-
-        setCommitHash(hash);
-        setStep("done");
-        return hash;
-    }), [address, broadcasterFor, priceCommit, publicClient, signAs, chainId, runStep, signLeg, assertPathAccepted, assertCarriedLegSendable]);
+    }), [address, broadcast, priceCommit, publicClient, signAs, chainId, runStep, signLeg, assertCommittable]);
 
     /**
      * CANDIDATE side (dispatch race): an inbound UNSIGNED draft → counter-sign
@@ -979,23 +994,35 @@ export function useOrderCommitmentFlow() {
     }, [chainId, publicClient]);
 
     /** Send a candidate's answer `returned` to the buyer of `incoming`,
-     *  sealed. An answer that differs from the draft it answers goes on the
-     *  draft's own conversation id ("request-thread"). */
-    const relayAnswer = useCallback((
+     *  sealed, and wait for the buyer: to the reply key the buyer signed into
+     *  its draft, else to its published key (`prepareOrder`); with neither,
+     *  `assertAnswerCanGo` stopped it before. `onRequestThread`: an answer
+     *  that differs from the draft it answers goes on the draft's own
+     *  conversation id, where the buyer is listening and the sealed answer's
+     *  route is found. `keep`: the answer went sealed to the buyer, so the tab
+     *  keeps the seller's own copy of a signed one, and `/orders` shows it
+     *  until the buyer answers. */
+    const sendAnswer = useCallback(async (
         incoming: CommitmentPayload,
         returned: CommitmentPayload,
-        senderAddress: string,
-        thread?: "request-thread",
-    ) => relayCommitmentPayload({
-        payload: returned,
-        recipientAddress: incoming.commitment.buyer,
-        senderAddress,
-        walletClient: walletClient ?? null,
-        chainId,
-        handoffMessaging: services.handoffMessaging,
-        readKey: sealingKeyReaderFor(publicClient, chainId),
-        ...(thread ? { threadOrderId: commitmentOrderHash(incoming.commitment, chainId) } : {}),
-    }), [chainId, walletClient, services, publicClient]);
+        senderAddress: `0x${string}`,
+        { onRequestThread = false, keep = false }: { onRequestThread?: boolean; keep?: boolean },
+    ): Promise<CommitmentPayload> => {
+        setStep("sharing");
+        await relayCommitmentPayload({
+            payload: returned,
+            recipientAddress: incoming.commitment.buyer,
+            senderAddress,
+            walletClient: walletClient ?? null,
+            chainId,
+            handoffMessaging: services.handoffMessaging,
+            readKey: sealingKeyReaderFor(publicClient, chainId),
+            ...(onRequestThread ? { threadOrderId: commitmentOrderHash(incoming.commitment, chainId) } : {}),
+        });
+        if (keep) keepSentOrder({ address: senderAddress, chainId, payload: returned });
+        setStep("awaiting-buyer");
+        return returned;
+    }, [chainId, walletClient, services, publicClient]);
 
     const counterSignAndReturn = useCallback(async (
         incoming: CommitmentPayload,
@@ -1016,19 +1043,9 @@ export function useOrderCommitmentFlow() {
             });
             setStep("signing");
             const sellerSig = await signAs(incoming.commitment, incoming.agreement);
-            const returned: CommitmentPayload = { ...incoming, sellerSig };
-            setStep("sharing");
-            // The answer goes to the reply key the buyer signed into its
-            // draft, else to its published key (`prepareOrder`); with
-            // neither, `assertAnswerCanGo` stopped it above.
-            await relayAnswer(incoming, returned, address);
-            // The answer went sealed to the buyer; the tab keeps the seller's
-            // own copy, so `/orders` shows it until the buyer answers.
-            keepSentOrder({ address, chainId, payload: returned });
-            setStep("awaiting-buyer");
-            return returned;
+            return sendAnswer(incoming, { ...incoming, sellerSig }, address, { keep: true });
         });
-    }, [address, signAs, chainId, runStep, assertAnswerCanGo, relayAnswer]);
+    }, [address, signAs, chainId, runStep, assertAnswerCanGo, sendAnswer]);
 
     /**
      * CANDIDATE side (RFQ): an inbound QUOTE REQUEST → the person names their
@@ -1054,24 +1071,20 @@ export function useOrderCommitmentFlow() {
             if (!terms) {
                 throw new Error("This draft carries no quote request — counter-sign it instead.");
             }
-            const refusal = quoteRefusal(quotedPayment, incoming.commitment.payment);
-            if (refusal) throw new Error(refusal);
+            assertQuoteStands(quotedPayment, incoming);
             const counter = buildCounterDraft(incoming, terms, quotedPayment);
             await assertAnswerCanGo(incoming);
             setStep("signing");
             const sellerSig = await signAs(counter.commitment, counter.agreement);
-            const returned: CommitmentPayload = { commitment: counter.commitment, agreement: counter.agreement, sellerSig };
-            setStep("sharing");
-            // A quote is a DIFFERENT struct than the request (the whole
-            // point) — it answers on the REQUEST's conversation id, where
-            // the buyer is listening, and the sealed answer's route is
-            // found under it.
-            await relayAnswer(incoming, returned, address, "request-thread");
-            keepSentOrder({ address, chainId, payload: returned });
-            setStep("awaiting-buyer");
-            return returned;
+            // A quote is a DIFFERENT struct than the request (the whole point).
+            return sendAnswer(
+                incoming,
+                { commitment: counter.commitment, agreement: counter.agreement, sellerSig },
+                address,
+                { onRequestThread: true, keep: true },
+            );
         });
-    }, [address, signAs, chainId, runStep, assertAnswerCanGo, relayAnswer]);
+    }, [address, signAs, chainId, runStep, assertAnswerCanGo, sendAnswer]);
 
     /**
      * CANDIDATE side (a race draft or a quote request in its PUBLIC form): a
@@ -1093,23 +1106,14 @@ export function useOrderCommitmentFlow() {
             await checkDraftOrRefuse(validatePublicDraft, incoming, address, chainId);
             if (incoming.quoteRequest) {
                 if (quotedPayment === undefined) throw new Error("This draft asks for your price — name it first.");
-                const refusal = quoteRefusal(quotedPayment, incoming.commitment.payment);
-                if (refusal) throw new Error(refusal);
+                assertQuoteStands(quotedPayment, incoming);
             }
             await assertAnswerCanGo(incoming);
             const returned = availabilityAnswer(incoming, incoming.quoteRequest ? quotedPayment : undefined);
-            setStep("sharing");
-            // The answer goes sealed, by the same rule as a countersignature:
-            // to the reply key the buyer signed into its draft, else to its
-            // published key (`prepareOrder`); with neither,
-            // `assertAnswerCanGo` stopped it above.
-            // A quoted answer carries another figure: it answers on the
-            // draft's conversation id, where the buyer is listening.
-            await relayAnswer(incoming, returned, address, "request-thread");
-            setStep("awaiting-buyer");
-            return returned;
+            // A quoted answer carries another figure than the draft.
+            return sendAnswer(incoming, returned, address, { onRequestThread: true });
         });
-    }, [address, chainId, runStep, assertAnswerCanGo, relayAnswer]);
+    }, [address, chainId, runStep, assertAnswerCanGo, sendAnswer]);
 
     /**
      * Broadcast an ALREADY fully-signed payload — no signature added. For the
@@ -1141,9 +1145,7 @@ export function useOrderCommitmentFlow() {
         const signedFor = await payloadContract(payload, chainId);
         const path = signedFor?.path ?? null;
         if (!signedFor || !path) throw new Error("The order's buyer signature is missing or verifies under neither path's domain, so it was not sent.");
-        await assertPathAccepted(payload.commitment, path, !!payload.buyerFunding?.enabled, opts?.relay);
-        if (path === "batch") assertRelayLandsAt(opts?.relay, signedFor.contract);
-        if (path !== "batch") await assertCarriedLegSendable(payload);
+        await assertCommittable(payload, signedFor, opts?.relay, !!payload.buyerFunding?.enabled);
         // Every swap leg the broadcast carries is shown before it is sent,
         // and the order fee it carries.
         const price = await priceCommit(payload.commitment, payload.agreement, path, opts?.relay);
@@ -1159,25 +1161,8 @@ export function useOrderCommitmentFlow() {
         await assertDeadlineStands(publicClient, payload.commitment);
         await opts?.beforeBroadcast?.(() => assertNotCommitted(payload.commitment, chainId));
         setStep("committing");
-        if (path === "batch") {
-            if (!payload.buyerSig || !payload.sellerSig) throw new Error(BOTH_SIGNATURES_REQUIRED);
-            const payment = await price.pay?.() ?? {};
-            const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig, payload.sellerSig, payment);
-            setRelayReceipt(receipt);
-            setStep("done");
-            return receipt;
-        }
-        // The broadcaster verifies the receipt itself (see `acceptOrder`).
-        const hash = await commitSignedOrder({
-            payload,
-            commit: broadcasterFor(payload),
-            publicClient,
-            waitForReceipt: false,
-        });
-        setCommitHash(hash);
-        setStep("done");
-        return hash;
-    }), [broadcasterFor, priceCommit, publicClient, chainId, runStep, assertPathAccepted, assertCarriedLegSendable]);
+        return broadcast(payload, path, opts?.relay, price.pay);
+    }), [broadcast, priceCommit, publicClient, chainId, runStep, assertCommittable]);
 
     return {
         step,

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { ZERO_ADDRESS, firstOfEachAddress, hexEqual } from "@/lib/shared/evm";
 import { bindingIdOf, type ResolutionUniverse, type ProcessDesignBindingRecord, type CoSellerBinding } from "@figaro-protocol/sdk";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import { clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import { onboardingPrevHref } from "@/lib/registries/onboardingState";

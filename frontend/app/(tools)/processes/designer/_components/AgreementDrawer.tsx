@@ -39,9 +39,8 @@ import {
 } from "@/lib/registries/useAgreementRegistry";
 import { useAllRegisteredClauses, type RegisteredClauseEvent } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsProcessDesignScoped, clauseDesignFills, isLiveRegistration } from "@/lib/shared/clauseSpecSource";
+import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsProcessDesignScoped, clauseDesignFills, isLiveRegistration, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { hexEqual } from "@/lib/shared/evm";
 import { ClausesByArticle } from "@/components/runtime/ClausesByArticle";

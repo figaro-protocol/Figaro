@@ -140,13 +140,18 @@ export async function loadClauseSpec(clauseKey: Hex, uri: string): Promise<Ancho
     }
     const anchored = anchorClauseSpec(fetched, clauseKey);
     if (anchored === null) {
-        const detail = `the spec at ${uri}, without its block, does not hash to the clause key ${clauseKey}`;
-        SPEC_LOAD_ERRORS.set(norm(clauseKey), `integrity failure: ${detail}`);
-        throw new Error(`Clause spec integrity failure: ${detail}`);
+        refuseForGood(clauseKey, `integrity failure: the spec at ${uri}, without its block, does not hash to the clause key ${clauseKey}`);
     }
     const spec = deriveAnchored(anchored, (raw) => specFromAnchoredDocument(raw, clauseKey, uri));
     cacheSpec(spec);
     return spec;
+}
+
+/** Refuse a spec whose bytes are wrong: the reason is kept as the key's
+ *  permanent load error, and thrown. */
+function refuseForGood(clauseKey: Hex, reason: string): never {
+    SPEC_LOAD_ERRORS.set(norm(clauseKey), reason);
+    throw new Error(`Clause spec refused: ${reason}`);
 }
 
 /** The spec and its `block` slice, read out of a document already verified
@@ -154,11 +159,7 @@ export async function loadClauseSpec(clauseKey: Hex, uri: string): Promise<Ancho
  *  are not a well-formed spec. */
 function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): ClauseSpecWithBlock {
     const parsed = parseClauseSpec(raw);
-    if (!parsed.ok) {
-        const detail = formatValidationErrors(parsed.errors);
-        SPEC_LOAD_ERRORS.set(norm(clauseKey), `spec at ${uri} failed to parse: ${detail}`);
-        throw new Error(`Clause spec at ${uri} failed to parse: ${detail}`);
-    }
+    if (!parsed.ok) refuseForGood(clauseKey, `spec at ${uri} failed to parse: ${formatValidationErrors(parsed.errors)}`);
     // Read the `block` off the SAME spec JSON (`parseClauseSpec` ignores it —
     // it's content-only): the SDK's hints and this frontend's binding. A
     // malformed block is a hard parse failure, same as a malformed content
@@ -168,11 +169,7 @@ function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): Cl
     if (rawBlock !== undefined) {
         const blockErrors: SpecParseError[] = [];
         const parsedBlock = parseBlockBinding(rawBlock, "$.block", blockErrors);
-        if (parsedBlock === null) {
-            const detail = formatValidationErrors(blockErrors);
-            SPEC_LOAD_ERRORS.set(norm(clauseKey), `spec at ${uri} block binding failed to parse: ${detail}`);
-            throw new Error(`Clause spec at ${uri} block binding failed to parse: ${detail}`);
-        }
+        if (parsedBlock === null) refuseForGood(clauseKey, `spec at ${uri} block binding failed to parse: ${formatValidationErrors(blockErrors)}`);
         block = parsedBlock;
     }
     const key = clauseKey.toLowerCase() as Hex;
@@ -202,6 +199,12 @@ export function isLiveRegistration(row: { stakeWithdrawn: boolean }): boolean {
  *  (`PROVENANCE_LEAF_KEY`) is no clause and resolves to nothing here. */
 export function getClauseSpec(clauseKey: string): ClauseSpecWithBlock | undefined {
     return SPEC_CACHE.get(norm(clauseKey));
+}
+
+/** The words a surface shows for a clause: its spec's title, or the first ten
+ *  characters of its key while the spec is not loaded. */
+export function clauseTitleOrKey(clauseKey: string): string {
+    return getClauseSpec(clauseKey)?.title ?? shortHash(clauseKey);
 }
 
 /** Returns the permanent load error for one clause key, if any. */
@@ -440,11 +443,19 @@ export function committedModality(clauses: readonly CommittedClause[]): string |
     return undefined;
 }
 
+/** The jurisdiction an order commits: the governing law, and the forum and
+ *  the language when committed. */
+export interface CommittedJurisdiction {
+    law: string;
+    forum?: string;
+    language?: string;
+}
+
 /** The order's committed jurisdiction: the law, and the forum and the
  *  language when committed, from the first clause that marks a
  *  jurisdiction. Undefined when no committed clause marks one, its content
  *  is withheld, or it commits no law. */
-export function committedJurisdiction(clauses: readonly CommittedClause[]): { law: string; forum?: string; language?: string } | undefined {
+export function committedJurisdiction(clauses: readonly CommittedClause[]): CommittedJurisdiction | undefined {
     for (const entry of clauses) {
         const mark = clauseJurisdiction(entry.clause);
         if (mark === undefined) continue;
@@ -529,6 +540,10 @@ export function labelEnumValue(field: { valueLabels?: Readonly<Record<string, st
     return field?.valueLabels?.[value] ?? value;
 }
 
+/** The words for the agreement format's provenance leaf, which has no spec and
+ *  so no title of its own. */
+export const PROVENANCE_LEAF_TITLE = "Process design provenance";
+
 /** Display text for a runtime attestation, read STRAIGHT from the clause spec:
  *  the title and the (labeled) value of its marked ladder at `stage`. Callers pass DATA (the
  *  event's clause key + uint8 stage); no surface names a clause. Falls back to
@@ -542,10 +557,10 @@ export function describeAttestation(
     // process design it instantiated — is told by comparing to the format constant,
     // never by a clause name; it has no spec.
     if (norm(clauseKey) === norm(PROVENANCE_LEAF_KEY)) {
-        return { clauseTitle: "Process design provenance", eventLabel: "provenance attested", eventCode: "provenance-leaf" };
+        return { clauseTitle: PROVENANCE_LEAF_TITLE, eventLabel: "provenance attested", eventCode: "provenance-leaf" };
     }
     const spec = getClauseSpec(clauseKey);
-    if (!spec) return { clauseTitle: shortHash(clauseKey), eventLabel: `stage ${stage}`, eventCode: `stage-${stage}` };
+    if (!spec) return { clauseTitle: clauseTitleOrKey(clauseKey), eventLabel: `stage ${stage}`, eventCode: `stage-${stage}` };
     // A DECLARED witness stage (spec.stages[stage]) is not a ladder ordinal —
     // labeling it through the committed enum would misread (e.g. a cold-chain
     // reading at stage 1 is not "refrigerated"). The witness's display name is
@@ -601,6 +616,11 @@ export interface ClauseDescription {
     blinded: boolean;
 }
 
+/** What a field's raw value holds: its entries when it is a list, itself when
+ *  it is not, and never one that holds nothing (absent, null or empty). */
+function heldValues(raw: unknown): unknown[] {
+    return (Array.isArray(raw) ? raw : [raw]).filter((v) => v != null && v !== "");
+}
 
 function renderFieldValues(field: FieldSpec, raw: unknown): string[] {
     const enumField = enumFieldOf(field);
@@ -612,16 +632,12 @@ function renderFieldValues(field: FieldSpec, raw: unknown): string[] {
         const itemFields = field.items.fields;
         return (Array.isArray(raw) ? raw : [])
             .filter((item) => item != null && typeof item === "object")
-            .map((item) => itemFields
-                .map((child) => (item as Record<string, unknown>)[child.name])
-                .filter((v) => v != null && v !== "")
+            .map((item) => heldValues(itemFields.map((child) => (item as Record<string, unknown>)[child.name]))
                 .map(String)
                 .join(" · "))
             .filter((line) => line.length > 0);
     }
-    if (Array.isArray(raw)) return raw.filter((v) => v != null && v !== "").map(label);
-    if (raw == null || raw === "") return [];
-    return [label(raw)];
+    return heldValues(raw).map(label);
 }
 
 /** Describe a composed clause from its spec + data — the one generic, identity-
@@ -629,22 +645,17 @@ function renderFieldValues(field: FieldSpec, raw: unknown): string[] {
 export function describeClause(clauseKey: string, data: Record<string, unknown> | undefined): ClauseDescription {
     const spec = getClauseSpec(clauseKey);
     const d = data ?? {};
-    if (!spec) {
-        return {
-            clauseKey,
-            title: shortHash(clauseKey),
-            fields: rawFieldDescriptions(d),
-            blinded: false,
-        };
-    }
+    if (!spec) return rawDescription(clauseKey, d);
     return { clauseKey, title: spec.title, ...describeFields(spec.fields, d) };
 }
 
-/** An unknown spec's data, described raw: each present key and its value. */
-function rawFieldDescriptions(d: Record<string, unknown>): ClauseFieldDescription[] {
-    return Object.entries(d)
-        .map(([name, v]) => ({ name, label: name, values: Array.isArray(v) ? v.map(String) : v == null || v === "" ? [] : [String(v)] }))
+/** Data no loaded spec describes (an unknown clause, or a stage its spec does
+ *  not declare), described raw: each present key and its values. */
+function rawDescription(clauseKey: string, d: Record<string, unknown>): ClauseDescription {
+    const fields = Object.entries(d)
+        .map(([name, raw]) => ({ name, label: name, values: heldValues(raw).map(String) }))
         .filter((f) => f.values.length > 0);
+    return { clauseKey, title: clauseTitleOrKey(clauseKey), fields, blinded: false };
 }
 
 /** One set of fields described through the spec: each present term, and
@@ -680,14 +691,7 @@ export function describeWitness(
     const spec = getClauseSpec(clauseKey);
     const stageFields = spec && declaredStageFields(spec, stage);
     const d = data ?? {};
-    if (!spec || !stageFields) {
-        return {
-            clauseKey,
-            title: spec?.title ?? shortHash(clauseKey),
-            fields: rawFieldDescriptions(d),
-            blinded: false,
-        };
-    }
+    if (!spec || !stageFields) return rawDescription(clauseKey, d);
     return { clauseKey, title: spec.title, ...describeFields(stageFields, d) };
 }
 

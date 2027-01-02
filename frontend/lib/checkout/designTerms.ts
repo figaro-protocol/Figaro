@@ -51,7 +51,7 @@ import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { documentSummary } from "@/lib/shared/documentSummary";
 import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
-import { buyerAuthoredFields, clauseCatalogueMeasureFields } from "@/lib/checkout/checkoutDerivations";
+import { NO_FIELDS, buyerAuthoredFields, clauseCatalogueMeasureFields } from "@/lib/checkout/checkoutDerivations";
 
 /** Who fills a content field: the designer, the seller's catalog, the
  *  seller's profile, the checkout walk, or the buyer. */
@@ -115,8 +115,6 @@ export interface DesignTerms {
     /** An agreement or a clause was left out because it could not be read. */
     incomplete: boolean;
 }
-
-const NO_FIELDS: ReadonlySet<string> = new Set();
 
 function stageTerms(fields: readonly FieldSpec[]): StageTerms["fields"] {
     return fields

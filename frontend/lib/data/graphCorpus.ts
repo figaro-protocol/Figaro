@@ -100,11 +100,6 @@ import type { DesignedEdges, FundingLegsUnread } from "@/lib/data/explorer";
  */
 const SUBSTANCE_RECOVERY_CAP = 250;
 
-/** The token-metadata read every denomination row wants. Resolved-null when
- *  the token does not answer — the row then shows base units and the address,
- *  which is honest, rather than assuming 18 decimals. */
-export type TokenMeta = TokenSymbolAndDecimals;
-
 export interface GraphCorpus {
     chainId: number;
     /** Where the order and process events were read (`coreReadScope`): the
@@ -122,8 +117,10 @@ export interface GraphCorpus {
      *  `recovering` is true on the projection drawn from the chain alone, before
      *  the gateway has answered for the content (`recovered` is then 0). */
     substance: { attempted: number; recovered: number; total: number; recovering: boolean };
-    /** Lowercased token address → metadata, absent when unreadable. */
-    tokenMeta: Map<string, TokenMeta>;
+    /** Lowercased token address → metadata, absent when the token does not
+     *  answer: a row then shows base units and the address, and no decimals
+     *  are assumed. */
+    tokenMeta: Map<string, TokenSymbolAndDecimals>;
     /** The commit transactions whose funding legs this pass did not read
      *  (`discoverCommitFundingLegs`): shown as unread, never as no swap. */
     fundingUnread: FundingLegsUnread;
@@ -177,7 +174,7 @@ const READ_BATCH = 8;
  * not read is counted, never shown as no swap: a receipt that cannot be read,
  * and a transaction whose contract does not answer as a coordinator.
  */
-async function readCommitFundingLegs(
+async function readCorpusFundingLegs(
     chainId: number,
     view: HistoryView,
     committedLogs: readonly IndexedLog[],
@@ -229,8 +226,8 @@ function designLinkOf(
 async function readTokenMeta(
     client: PublicClient,
     tokens: readonly Address[],
-): Promise<Map<string, TokenMeta>> {
-    const out = new Map<string, TokenMeta>();
+): Promise<Map<string, TokenSymbolAndDecimals>> {
+    const out = new Map<string, TokenSymbolAndDecimals>();
     await Promise.all(
         tokens.map(async (token) => {
             try {
@@ -269,7 +266,7 @@ async function readGraphCorpus(
         getAllAttestationRecords(chainId, { view }),
     ]);
     const scope = coreReadScope(chainId, view);
-    const { legs: fundingLegs, unread: fundingUnread } = await readCommitFundingLegs(chainId, view, committedLogs, core.orderCommitted);
+    const { legs: fundingLegs, unread: fundingUnread } = await readCorpusFundingLegs(chainId, view, committedLogs, core.orderCommitted);
 
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
@@ -307,7 +304,7 @@ async function corpusProjector(input: {
     processDesigns: readonly CorpusProcessDesign[];
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
-    fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>["legs"];
+    fundingLegs: Awaited<ReturnType<typeof readCorpusFundingLegs>>["legs"];
     fundingUnread: FundingLegsUnread;
     attempted: number;
 }): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
@@ -336,7 +333,7 @@ function projectCorpus(input: {
     resolution: ResolutionGraph;
     valueFlow: ValueFlowGraph;
     pinsByDesign: Map<string, readonly string[]>;
-    tokenMeta: Map<string, TokenMeta>;
+    tokenMeta: Map<string, TokenSymbolAndDecimals>;
     fundingUnread: FundingLegsUnread;
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;

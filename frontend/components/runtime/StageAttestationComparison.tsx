@@ -33,10 +33,9 @@ import {
     groupAttestationsByStage,
     type StageComparison,
 } from "@/lib/core/stageAttestationComparison";
-import { attestationIsWitness, clauseIsProcessDesignScoped, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { attestationIsWitness, clauseIsProcessDesignScoped, describeWitness, getClauseSpec, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 interface Props {
     attestations: readonly RuntimeAttestation[];

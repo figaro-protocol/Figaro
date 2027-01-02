@@ -13,7 +13,7 @@
 
 import { useMemo } from "react";
 import { activeChain, chainName } from "@/lib/shared/chains";
-import { clauseIsProcessLog } from "@/lib/shared/clauseSpecSource";
+import { clauseIsProcessLog, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
 import { useDocumentReads } from "@/lib/shared/useDocumentReads";
@@ -21,7 +21,6 @@ import {
     usePublishedProcessDesigns,
     fetchHydratedProcessDesign, getProcessDesignLoadError } from "@/lib/registries/useProcessDesignRegistry";
 import { PENDING, mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { documentSummary } from "@/lib/shared/documentSummary";
 
 /** Process clauses the seller may bind co-seller wallets to when they

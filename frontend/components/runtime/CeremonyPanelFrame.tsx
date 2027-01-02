@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import type { AnchorVerificationState } from "@/lib/data/handoff/handoffAnchorState";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
+import { clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 
 /**
  * The frame an interaction panel wears (the ECDH ceremony panels

@@ -16,9 +16,8 @@ import {
     computeClauseLeaf,
 } from "@figaro-protocol/sdk";
 import { isProcessRoot } from "@figaro-protocol/sdk";
-import { committedJurisdiction, committedModality } from "@/lib/shared/clauseSpecSource";
+import { committedJurisdiction, committedModality, clauseTitleOrKey, type CommittedJurisdiction } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { committedFollows } from "@/lib/semantic/processTopology";
 import { documentHeader, type ExtractedDocument } from "./types";
@@ -56,11 +55,7 @@ export interface ContractDocument extends ExtractedDocument {
     /** The jurisdiction, where a committed clause's spec marks one
      *  (`block.runtime.jurisdiction`): the governing law, and the forum and
      *  the language when committed. */
-    jurisdiction?: {
-        law: string;
-        forum?: string;
-        language?: string;
-    };
+    jurisdiction?: CommittedJurisdiction;
     /**
      * This order's place in its process, each part from its own evidence:
      *   - `position` from the chain: a root order's cumulative value equals its

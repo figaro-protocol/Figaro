@@ -25,8 +25,8 @@ import {
     clauseProfileFills,
     getClauseSpec,
     specSource,
+    clauseTitleOrKey,
 } from "@/lib/shared/clauseSpecSource";
-import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { fieldLabel } from "@/lib/shared/fieldLabel";
 import { calculateBonds } from "@figaro-protocol/sdk";
@@ -358,7 +358,8 @@ export function buyerAuthoredFields(clauseKey: string, mechanicalFields: Readonl
     return (getClauseSpec(clauseKey)?.fields ?? []).filter((f) => !sourced.has(f.name) && f.blinding !== true);
 }
 
-const NO_FIELDS: ReadonlySet<string> = new Set();
+/** No field: the set a clause's reading subtracts when the checkout walk fills none. */
+export const NO_FIELDS: ReadonlySet<string> = new Set();
 
 /** The content fields a clause reads from its order's catalog items
  *  (`block.checkout.catalogueMeasures`), from the exact spec its key names. */
