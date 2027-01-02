@@ -1,27 +1,20 @@
 "use client";
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { useAccount, useChainId } from "wagmi";
+import { useAccount } from "wagmi";
 import type { CommerceIdentity } from "./types";
 
-const CommerceContext = createContext<CommerceIdentity>({
-    address: undefined,
-    isConnected: false,
-    chainId: 1,
-});
+const CommerceContext = createContext<CommerceIdentity>({ address: undefined });
 
 /**
- * Provides wallet identity to the component tree.
+ * Provides the connected wallet's address to the component tree, and nothing
+ * else of the connection: a reader of the chain id takes wagmi's `useChainId`.
  * Wrap inside WagmiProvider. Components consume via `useCommerce()`.
  */
 export function CommerceProvider({ children }: { children: ReactNode }) {
-    const { address, isConnected } = useAccount();
-    const chainId = useChainId();
+    const { address } = useAccount();
 
-    const value = useMemo<CommerceIdentity>(
-        () => ({ address, isConnected, chainId }),
-        [address, isConnected, chainId],
-    );
+    const value = useMemo<CommerceIdentity>(() => ({ address }), [address]);
 
     return (
         <CommerceContext.Provider value={value}>
