@@ -95,7 +95,7 @@ export interface ValueFlowGraph {
 }
 
 /** Case-insensitive address key (addresses arrive checksummed or not). */
-function addressKey(address: Address): string {
+export function addressKey(address: string): string {
     return address.toLowerCase();
 }
 
@@ -122,7 +122,6 @@ export function projectValueFlow(
     };
 
     // Resolution flows per denomination (protocol-enforced).
-    const resolutionEdges = new Map<string, ValueFlowEdge & { basis: "protocol-enforced" }>();
     for (const chain of resolution.chains.values()) {
         const n = node(chain.token);
         n.processCount += 1;
@@ -130,16 +129,12 @@ export function projectValueFlow(
             if (isOrderOpen({ state: order.state, processResolved: chain.resolved })) continue;
             n.settledOrderCount += 1;
             n.settledVolume += order.payment;
-            const key = addressKey(chain.token);
-            let edge = resolutionEdges.get(key);
-            if (!edge) {
-                edge = { basis: "protocol-enforced", token: chain.token, settledOrderCount: 0, settledVolume: 0n };
-                resolutionEdges.set(key, edge);
-            }
-            edge.settledOrderCount += 1;
-            edge.settledVolume += order.payment;
         }
     }
+    const resolutionEdges = [...nodes.values()]
+        .filter((n) => n.settledOrderCount > 0)
+        .map(({ token, settledOrderCount, settledVolume }): ValueFlowEdge =>
+            ({ basis: "protocol-enforced", token, settledOrderCount, settledVolume }));
 
     // Swap legs per (venue, tokenIn, tokenOut) (composition-derived).
     const venueEdges = new Map<string, ValueFlowEdge & { basis: "composition-derived" }>();
@@ -172,6 +167,6 @@ export function projectValueFlow(
     return {
         boundary: "composition-derived",
         nodes: [...nodes.values()],
-        edges: [...resolutionEdges.values(), ...venueEdges.values()],
+        edges: [...resolutionEdges, ...venueEdges.values()],
     };
 }

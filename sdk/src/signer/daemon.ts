@@ -21,8 +21,8 @@ import {
 import { keyCustody, type SignerCustody } from "./custody.js";
 import { errorLine, traceBalanceDelta } from "../balanceTrace.js";
 import {
-    evaluateSimulation, evaluateTransaction, evaluateTypedData,
-    type GateDecision, type SimulationOutcome, type TypedDataRequest,
+    evaluateSimulation, evaluateTransaction, evaluateTypedData, refuse,
+    type GateDecision, type SimulationOutcome, type TypedDataToSign,
 } from "./gate.js";
 import { QUANTITY_TX_FIELDS, readQuantity, type SignerPolicy } from "./policy.js";
 import { appendAudit } from "./audit.js";
@@ -166,28 +166,20 @@ export function createSignerDaemon(opts: SignerDaemonOptions): SignerDaemon {
             return { id: req.id, ok: true, result: { status: "ok", address: account.address } };
         }
         if (req.op === "signMessage") {
-            const d: GateDecision = {
-                allow: false, risk: { token: 0n, native: 0n },
-                reason: "personal_sign is not a protocol operation — refused always",
-            };
+            const d = refuse("personal_sign is not a protocol operation — refused always");
             audit(req.op, d, "signMessage");
             return { id: req.id, ok: false, error: d.reason };
         }
         const params = req.params ?? {};
 
         if (req.op === "signTypedData") {
-            const typed = params as unknown as {
-                domain: Record<string, unknown>;
-                types: Record<string, { name: string; type: string }[]>;
-                primaryType: string;
-                message: Record<string, unknown>;
-            };
+            const typed = params as unknown as TypedDataToSign;
             if (!typed.domain || !typed.types || typeof typed.primaryType !== "string" || !typed.message) {
                 return { id: req.id, ok: false, error: "malformed signTypedData params" };
             }
             const decision = evaluateTypedData(
                 policy, account.address,
-                typed as unknown as TypedDataRequest,
+                typed,
                 journal.spent(nowSecs()),
             );
             audit(req.op, decision, typed.primaryType);

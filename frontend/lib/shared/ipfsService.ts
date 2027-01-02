@@ -17,7 +17,7 @@ import {
     type AddressPinner,
     type ContentPublisher,
 } from "@figaro-protocol/sdk";
-import { MAX_IPFS_DOCUMENT_BYTES, readCappedBytes } from "@figaro-protocol/sdk";
+import { MAX_IPFS_DOCUMENT_BYTES, walkDocumentAddresses, type DocumentReadOptions } from "@figaro-protocol/sdk";
 import { sleep } from "@figaro-protocol/sdk";
 
 // Build-baked DEFAULT for reads only — a user's runtime gateway override wins
@@ -129,7 +129,7 @@ function activeIpfsGatewayUrl(): string {
  * past it). Read at call time. `||`, not `??`: an
  * EMPTY env value (a devnet .env.local read by `next build`) means "no fallback".
  */
-function activeIpfsGatewayUrls(): string[] {
+export function activeIpfsGatewayUrls(): string[] {
     const override = readUserEndpoints().ipfsGatewayUrl;
     if (override) return [override];
     const fallback = (process.env.NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL || "").replace(/\/$/, "");
@@ -189,9 +189,10 @@ async function warmPublicGateway(cid: string, gatewayUrl: string): Promise<void>
 
 /**
  * The single resolver from a content URI to a gateway HTTP URL. Handles
- * `ipfs://CID`, `/ipfs/path`, `http(s)://` passthrough, and bare CIDv0/CIDv1.
+ * `ipfs://CID`, `/ipfs/path`, `https://` passthrough, and bare CIDv0/CIDv1.
  * Returns `null` for empty or unrecognized/unsafe schemes (javascript:, data:,
- * blob:, …). The `IpfsService.resolveFetchUrl` method delegates here; free
+ * blob:, …), and for `http://`: the published site's content security policy
+ * (`public/_headers`) blocks the request, and the agent runtime refuses it too. The `IpfsService.resolveFetchUrl` method delegates here; free
  * callers import this directly.
  */
 export function resolveContentUri(uri: string, gatewayUrl: string = activeIpfsGatewayUrl()): string | null {
@@ -200,7 +201,7 @@ export function resolveContentUri(uri: string, gatewayUrl: string = activeIpfsGa
     // registries are permissionless, so a wallet can anchor any string as
     // its URI, and a gateway answers such a path with a 400. Absence, never
     // a request.
-    if (uri.startsWith("http://") || uri.startsWith("https://")) return uri;
+    if (uri.startsWith("https://")) return uri;
     // `ipfs://CID[/path]`, `/ipfs/CID[/path]` or a bare CID; RA-2: an
     // unrecognized scheme, or a path that names no CID, is refused.
     const parsed = parseIpfsUri(uri);
@@ -210,7 +211,7 @@ export function resolveContentUri(uri: string, gatewayUrl: string = activeIpfsGa
 /**
  * The gateway URL of content a member pinned — a member document (profile,
  * catalog, metadata) or an image `src` — IPFS-only. Identical to
- * `resolveContentUri` EXCEPT a raw `http(s)://` locator returns `null` instead
+ * `resolveContentUri` EXCEPT a raw `https://` locator returns `null` instead
  * of passing through. Every such URI is chosen by a member through a
  * permissionless registry, and a request to a host the member picked (a
  * hotlinked `<img src="https://attacker/px.png">`, a fetched profile) sends
@@ -220,9 +221,7 @@ export function resolveContentUri(uri: string, gatewayUrl: string = activeIpfsGa
  * document reads as absent; an image renders its fallback).
  */
 export function resolveMemberDocumentUri(uri: string): string | null {
-    if (!uri) return null;
-    if (uri.startsWith("http://") || uri.startsWith("https://")) return null;
-    return resolveContentUri(uri);
+    return uri.startsWith("https://") ? null : resolveContentUri(uri);
 }
 
 /**
@@ -285,103 +284,60 @@ export interface CappedFetchOptions {
     /** Byte ceiling for the body; defaults to `MAX_IPFS_DOCUMENT_BYTES`. */
     cap?: number;
     /** Fetch override for injected transports / tests. Defaults to global `fetch`. */
-    fetch?: (url: string, init?: RequestInit) => Promise<Response>;
+    fetch?: DocumentReadOptions["fetch"];
+}
+
+/** The same options as the SDK's reads take them. The site sets no time limit
+ *  of its own: a gateway answers 504 after its own deadline. */
+export function documentReadOptions({ cap, fetch: given }: CappedFetchOptions): DocumentReadOptions {
+    return { maxBytes: cap, fetch: given ?? ((url, init) => fetch(url, init)) };
 }
 
 /**
- * The body, read through the one capped read (`readCappedBytes`); a body over
- * the cap aborts the request and is refused.
- */
-async function readBodyBytesCapped(res: Response, cap: number, controller: AbortController): Promise<Uint8Array> {
-    const declared = Number(res.headers?.get?.("content-length"));
-    const bytes = await readCappedBytes(res, cap);
-    if (bytes === null) {
-        controller.abort();
-        throw documentTooLargeError(cap, declared);
-    }
-    return bytes;
-}
-
-/**
- * Fetch a content-addressed document with a hard byte cap. Rejects early on a
- * declared Content-Length over the cap, and — never trusting the header —
- * counts bytes off the body stream and aborts mid-download the instant the cap
- * is crossed. Returns a `safeJsonFromResponse`-compatible result; a non-OK
- * response passes through as `{ ok: false }` with an empty body (the caller's
- * existing `!ok → null` branch handles it).
+ * Fetch a content-addressed document with a hard byte cap, as text: the same
+ * read as `fetchCappedBinary`, decoded. Returns a
+ * `safeJsonFromResponse`-compatible result; a non-OK response passes through
+ * as `{ ok: false }` with an empty body (the caller's `!ok → null` branch
+ * handles it).
  */
 export async function fetchCappedContent(
     url: string,
     options: CappedFetchOptions = {},
 ): Promise<CappedContentResponse> {
-    return walkGatewayChain(url, (u) => fetchCappedContentOnce(u, options));
+    const { bytes, ...answer } = await fetchCappedBinary(url, options);
+    const body = bytes === null ? "" : new TextDecoder().decode(bytes);
+    return { ...answer, text: async () => body };
 }
 
 /**
- * Try `url`, then the same path on each other gateway of the chain, until one
- * read succeeds. A failed read is a non-OK status or a thrown network error —
- * a gateway that has not found the content yet answers 504 after its own
- * deadline (ipfs.io: ~30 s), so the fallback engages within that. The size
- * cap's own rejection (`documentTooLargeError`) is NOT a gateway failure and
- * propagates at once: the content is what it is on every gateway. When every
- * gateway fails, the LAST outcome is returned/rethrown, so callers' existing
- * `!ok → null` branches and error handling see exactly what they saw before.
+ * Fetch a content-addressed document with a hard byte cap, as its raw bytes:
+ * for content whose hash binds them, which a text decode would corrupt.
+ *
+ * The cap and the walk are the SDK's (`walkDocumentAddresses`): `url`, then
+ * the same path on each other gateway of the chain, until one serves it. A
+ * failed read is a non-OK status or a thrown network error — a gateway that
+ * has not found the content yet answers 504 after its own deadline (ipfs.io:
+ * ~30 s), so the fallback engages within that. A document over the cap
+ * (`documentTooLargeError`) is NOT a gateway failure and is thrown at once:
+ * the content is what it is on every gateway. When every gateway fails, the
+ * LAST outcome is returned (`{ ok: false }`, `bytes` null) or rethrown.
  */
-async function walkGatewayChain<T extends { ok: boolean }>(url: string, attempt: (u: string) => Promise<T>): Promise<T> {
-    const candidates = [url, ...gatewayAlternates(url)];
-    let last: T | undefined;
-    let lastError: unknown;
-    for (const candidate of candidates) {
-        try {
-            const res = await attempt(candidate);
-            if (res.ok) return res;
-            last = res;
-            lastError = undefined;
-        } catch (err) {
-            if (isDocumentTooLarge(err)) throw err;
-            lastError = err;
-            last = undefined;
-        }
-    }
-    if (last !== undefined) return last;
-    throw lastError;
-}
-
-async function fetchCappedContentOnce(
-    url: string,
-    options: CappedFetchOptions,
-): Promise<CappedContentResponse> {
-    const res = await fetchCappedBinaryOnce(url, options);
-    const body = res.bytes === null ? "" : new TextDecoder().decode(res.bytes);
-    return { ok: res.ok, status: res.status, statusText: res.statusText, text: async () => body };
-}
-
-/** A fetched, size-capped BINARY body — the byte-exact sibling of
- *  `fetchCappedContent` for content whose hash binds the raw bytes (a text
- *  decode round-trip would corrupt them). Same cap enforcement, same
- *  `{ ok: false }` pass-through on a non-OK response (`bytes` null there). */
 export async function fetchCappedBinary(
     url: string,
     options: CappedFetchOptions = {},
 ): Promise<{ ok: boolean; status: number; statusText: string; bytes: Uint8Array | null }> {
-    return walkGatewayChain(url, (u) => fetchCappedBinaryOnce(u, options));
-}
-
-async function fetchCappedBinaryOnce(
-    url: string,
-    options: CappedFetchOptions,
-): Promise<{ ok: boolean; status: number; statusText: string; bytes: Uint8Array | null }> {
-    const cap = options.cap ?? MAX_IPFS_DOCUMENT_BYTES;
-    const doFetch = options.fetch ?? ((u: string, init?: RequestInit) => fetch(u, init));
-    const controller = new AbortController();
-    const res = await doFetch(url, { signal: controller.signal });
-
-    if (!res.ok) {
-        return { ok: false, status: res.status, statusText: res.statusText, bytes: null };
+    const answers = await walkDocumentAddresses([url, ...gatewayAlternates(url)], documentReadOptions(options));
+    const last = answers[answers.length - 1];
+    switch (last.kind) {
+        case "over-cap":
+            throw documentTooLargeError(options.cap ?? MAX_IPFS_DOCUMENT_BYTES, last.declared);
+        case "unreachable":
+            throw last.error;
+        case "served":
+            return { ok: true, status: last.status, statusText: last.statusText, bytes: last.bytes };
+        default:
+            return { ok: false, status: last.status, statusText: last.statusText, bytes: null };
     }
-
-    const bytes = await readBodyBytesCapped(res, cap, controller);
-    return { ok: true, status: res.status, statusText: res.statusText, bytes };
 }
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;

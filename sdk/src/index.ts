@@ -141,6 +141,7 @@ export {
 export {
     checkEndpointLogAgreement,
     fetchEndpointLogAgreement,
+    logPlace,
 } from "./logAgreement.js";
 export type {
     EndpointLogSet,
@@ -405,8 +406,10 @@ export {
 export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
 // The protobuf encoders and the varint reader the content address is computed with
 export { lengthDelimited, readVarint, varint } from "./contentAddress.js";
-// The one size-capped read of a response body
+// The one size-capped read of a response body, and the walk over the IPFS gateways
 export { readCappedBytes, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
+export { documentFailureText, fetchIpfsBytes, readDocumentAt, walkDocumentAddresses } from "./cappedRead.js";
+export type { DocumentAnswer, DocumentReadOptions } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
 export { forEachConcurrently } from "./boundedConcurrency.js";
 export {
@@ -523,6 +526,7 @@ export {
     missingCatalogueMeasures,
     planSubOrderSellers,
     registerRateQuantitySource,
+    CHECKOUT_QUANTITY_SOURCE,
     resolveSubOrderPricing,
     listedPriceInSmallestUnit,
 } from "./checkoutPlan.js";
@@ -597,7 +601,6 @@ export type {
     MemberBrandingMetadata,
     MemberAgentServices,
     MemberAssetReferences,
-    MemberSealingKey,
     CoSellerBinding,
     ProcessDesignBindingRecord,
     BuyerProcessDesignSubscription,
@@ -605,6 +608,7 @@ export type {
     MemberProfileReader,
     ProcessDesignBindingCheck,
 } from "./memberProfile.js";
+export type { MemberSealingKey } from "./handoff/sealingKey.js";
 
 // Member catalog document — the volatile item list pinned to
 // MemberProfileMetadata.catalogURI. Types + strict parser.

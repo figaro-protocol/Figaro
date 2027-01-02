@@ -19,6 +19,34 @@ import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
  *  seal to. */
 export const SEALING_KEY_SCHEME = "figaro:sealed-message:v1";
 
+/**
+ * The public key an order is sealed to before any carrier holds it
+ * (`sealToKey`, `sealOrder` in `@figaro-protocol/sdk/handoff`). The member's
+ * tooling makes the keypair for sealing alone and keeps the private half; the
+ * profile carries the public half.
+ *
+ * What binds the key to the wallet: the wallet's own EIP-712 signature over
+ * the key, the chain id and the wallet's address (`signature`, over
+ * `sealingKeyTypedData` in `./auth.js`). `profileSealingKey` takes a
+ * key only when that signature recovers to the member the caller names, so a
+ * profile that reached the caller from a lying endpoint, a poisoned event
+ * cache or an `https://` host names no key the member did not sign. The
+ * signature does not say the profile is the member's latest: a source that
+ * serves an older profile of the same member serves a key the member once
+ * signed. No contract reads the key.
+ */
+// lint-allow-duplicate-symbol: the profile's field type; MemberSealingKeyPanel is the frontend panel that publishes one
+export interface MemberSealingKey {
+    /** The construction the key is sealed to: `SEALING_KEY_SCHEME`. */
+    scheme: string;
+    /** X-Wing key: 2,432 lowercase hex characters, no `0x`. */
+    publicKeyHex: string;
+    /** The member's EIP-712 signature over `sealingKeyTypedData` for this key
+     *  and chain: 65 bytes as `0x` hex. A key without one is parsed and never
+     *  sealed to. */
+    signature?: string;
+}
+
 /** The ML-KEM-768 key, then the X25519 key: 1,216 bytes, 2,432 characters of
  *  unprefixed lowercase hex. */
 const PUBLIC_KEY_RE = /^[0-9a-f]{2432}$/;

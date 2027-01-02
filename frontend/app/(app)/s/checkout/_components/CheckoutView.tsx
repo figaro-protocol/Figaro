@@ -94,7 +94,7 @@ import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { isSiblingFormatSource, type FormatPreset } from "@/components/runtime/fieldFormatInputs";
 import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
-import { calculateBonds } from "@figaro-protocol/sdk";
+import { calculateBonds, CHECKOUT_QUANTITY_SOURCE } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -1319,7 +1319,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                                     </span>
                                                 </div>
                                             )}
-                                            {row.pricing?.item?.rateQuantitySource === "checkout-quantity" && (
+                                            {row.pricing?.item?.rateQuantitySource === CHECKOUT_QUANTITY_SOURCE && (
                                                 <label className="mt-1 flex items-center justify-between gap-2 text-xs text-ink-body">
                                                     <span>{row.pricing.item.rateUnit ?? "unit"}s</span>
                                                     <Input

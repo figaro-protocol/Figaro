@@ -215,6 +215,7 @@ function CorpusLine({ corpus }: { corpus: GraphCorpus }) {
             the {corpus.substance.attempted} most recent
             {corpus.substance.total > corpus.substance.attempted ? ` (of ${corpus.substance.total})` : ""}
             {corpus.substance.recovering ? "…" : "."}
+            {corpus.substance.unread > 0 && ` No gateway answered for ${corpus.substance.unread}, which are read again.`}
             {" "}Order and process events are read from FigaroCore and from FigaroBatchVerifier,
             which emits the same events for a batched trade, so both paths reach these
             graphs.{" "}

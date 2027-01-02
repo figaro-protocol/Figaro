@@ -406,6 +406,7 @@ definition) constant is a **root** export.
 | `fetchCoreEvents` | root | The order and process events of BOTH paths in a block range — `FigaroCore`'s and, when `batchVerifier` is set, the verifier's, with those of each verifier in `retiredBatchVerifiers` — grouped, typed and in chain order; chunks `getLogs` internally. |
 | `fetchDiscoveryEvents` | root | Registry events (clauses, process designs, members); an unconfigured registry contributes nothing. |
 | `fetchEndpointLogAgreement` | root | The same agreement report, fetched from caller-supplied clients over one pinned `[fromBlock, toBlock]`. |
+| `fetchIpfsBytes` | root | One CID's raw bytes through the gateways and the `fetch` you give it, size-capped. `null` when every gateway answered that it could not resolve the address; a throw naming each gateway when none served it and one failed. |
 | `fetchProcessesResolved` | root | For each process id, whether it has resolved and the block of its `ProcessResolved`: the Core's `processes(id)` getter decides the direct path, the verifier's `ProcessResolved` the batch path. |
 | `fetchRunningTotal` | root | A process's landed running total, whichever path made it (`readProcessState`); pass `batchVerifier` and `fromBlock` to read a batched process, which the Core's getter answers as zero. |
 | `FigaroContext` | `/agent` | The stateful agent context; `sync()` folds chain events into a live catalog and process set, reading each order emitter apart so every order and process carries the path that emitted it (`Order.path`, `Process.path`: "direct" or "batch"). |
@@ -562,6 +563,9 @@ definition) constant is a **root** export.
 | `walletRecord` | `/derive` | One wallet's public trading history; resolved-empty is the answer for a wallet with no history. |
 | `warnProcessLogFillsTrap` | root | Warn when a spec pins design/checkout fills on a process-log clause — content the sign gate refuses. |
 | `withholdClauseContent` | root | Swap a clause's plaintext for its fingerprint — same leaf, same root, the content never travels. |
+| `readAttestationContent` | `/derive` | The published content behind a `contentRef`, read through your own `fetchBytes(cid)` and checked against the fingerprint. `null` is absence; a failed read throws what yours threw. |
+| `recoverAttestationContents` | `/derive` | The contents behind a list of attestations, newest first, each reference once, a few at a time; a read that got no answer is listed as unread, apart from absent content. |
+| `projectCorpusGraphs` | `/derive` | The process, resolution, overlay and value-flow graphs of one reader's events and recovered contents. |
 | `witnessContentCid` | `/derive` | The content address a `contentRef` fingerprint resolves to, multibase base16. |
 | `witnessContentCidBase32` | `/derive` | The same CID in multibase base32 — what a Kubo node prints, for verbatim pin checks. |
 | `wrapWithSharedSecret` | `/handoff` | Encrypt a string payload under a 32-byte secret (12-byte IV ‖ AES-256-GCM, base64url). |
@@ -1645,7 +1649,8 @@ const forClause = filterByClause(attestations, clauseKey);
 
 // Witness content addressing: an attestation's `contentRef` IS the keccak-CID
 // digest of the published preimage — derive the content address from the
-// event alone and fetch the bytes yourself (the SDK does no IPFS I/O). Both
+// event alone. `readAttestationContent` reads and verifies the bytes through
+// gateways and a `fetch` you give it (`fetchIpfsBytes`). Both
 // forms name the SAME CID: base16 is the direct hex embedding, base32 is what
 // a Kubo node prints, so a pin verifies verbatim against the daemon's output.
 const cid = witnessContentCid(forClause[0].contentRef);          // multibase base16 ("f01551b20…")

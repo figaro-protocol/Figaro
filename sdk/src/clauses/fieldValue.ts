@@ -123,6 +123,15 @@ interface PatternWork {
 
 const CONTENT_WORK_REFUSAL = "content too long for its patterns";
 
+/** The refusal of a string that holds a lone UTF-16 surrogate, in a content's
+ *  value here and in a spec's own text (`spec.ts`). */
+export const LONE_SURROGATE_MESSAGE = "string holds a lone UTF-16 surrogate";
+
+/** Refuse a value of another type than its field's, naming the type it has. */
+function unexpected(noun: string, value: unknown, path: string, errors: ValidationError[]): void {
+    errors.push({ path, message: `expected ${noun}, got ${typeof value}` });
+}
+
 function validateString(
     value: unknown,
     spec: StringFieldSpec,
@@ -130,16 +139,13 @@ function validateString(
     errors: ValidationError[],
     work: PatternWork,
 ): void {
-    if (typeof value !== "string") {
-        errors.push({ path, message: `expected string, got ${typeof value}` });
-        return;
-    }
+    if (typeof value !== "string") return unexpected("string", value, path, errors);
     // JSON.parse keeps a lone UTF-16 surrogate (`"\ud800"`); a strict JSON
     // reader in another language (Rust's serde_json, for one) refuses it.
     // The published format refuses it too (`clause-spec.schema.json`, a
     // field's `type`), so no party signs content such a reader cannot read.
     if (hasLoneSurrogate(value)) {
-        errors.push({ path, message: "string holds a lone UTF-16 surrogate" });
+        errors.push({ path, message: LONE_SURROGATE_MESSAGE });
         return;
     }
     if (spec.minLength !== undefined && value.length < spec.minLength) {
@@ -196,10 +202,7 @@ function validateString(
 }
 
 function validateInteger(value: unknown, spec: IntegerFieldSpec, path: string, errors: ValidationError[]): void {
-    if (typeof value !== "number" || !Number.isInteger(value)) {
-        errors.push({ path, message: `expected integer, got ${typeof value}` });
-        return;
-    }
+    if (typeof value !== "number" || !Number.isInteger(value)) return unexpected("integer", value, path, errors);
     // An `integer` is a JSON number, exact only inside the safe range: past
     // it two JSON texts name one JS number, and a reader in another language
     // reads a different integer from the same text. Larger values are a
@@ -218,10 +221,7 @@ function validateInteger(value: unknown, spec: IntegerFieldSpec, path: string, e
 }
 
 function validateBigint(value: unknown, spec: BigintFieldSpec, path: string, errors: ValidationError[]): void {
-    if (typeof value !== "string") {
-        errors.push({ path, message: `expected bigint as decimal string, got ${typeof value}` });
-        return;
-    }
+    if (typeof value !== "string") return unexpected("bigint as decimal string", value, path, errors);
     if (!isDecimalIntegerString(value)) {
         errors.push({ path, message: `value "${value}" does not parse as BigInt` });
         return;
@@ -243,10 +243,7 @@ function validateBigint(value: unknown, spec: BigintFieldSpec, path: string, err
 }
 
 function validateEnum(value: unknown, spec: EnumFieldSpec, path: string, errors: ValidationError[]): void {
-    if (typeof value !== "string") {
-        errors.push({ path, message: `expected enum string, got ${typeof value}` });
-        return;
-    }
+    if (typeof value !== "string") return unexpected("enum string", value, path, errors);
     if (!spec.values.includes(value)) {
         errors.push({ path, message: `value "${value}" not in enum [${spec.values.join(", ")}]` });
         return;
@@ -264,10 +261,7 @@ function validateArray(
     errors: ValidationError[],
     work: PatternWork,
 ): void {
-    if (!Array.isArray(value)) {
-        errors.push({ path, message: `expected array, got ${typeof value}` });
-        return;
-    }
+    if (!Array.isArray(value)) return unexpected("array", value, path, errors);
     if (spec.minItems !== undefined && value.length < spec.minItems) {
         errors.push({ path, message: `array shorter than minItems ${spec.minItems}` });
     }
@@ -291,10 +285,7 @@ function validateObject(
     errors: ValidationError[],
     work: PatternWork,
 ): void {
-    if (!isPlainRecord(value)) {
-        errors.push({ path, message: `expected object, got ${typeof value}` });
-        return;
-    }
+    if (!isPlainRecord(value)) return unexpected("object", value, path, errors);
     const known = new Set<string>();
     const defaults = siblingDefaults(spec.fields);
     for (const field of spec.fields) {
@@ -367,9 +358,7 @@ function validateField(
         case "integer": validateInteger(value, spec, path, errors); return;
         case "bigint": validateBigint(value, spec, path, errors); return;
         case "boolean":
-            if (typeof value !== "boolean") {
-                errors.push({ path, message: `expected boolean, got ${typeof value}` });
-            }
+            if (typeof value !== "boolean") unexpected("boolean", value, path, errors);
             return;
         case "enum": validateEnum(value, spec, path, errors); return;
         case "array": validateArray(value, spec, path, errors, work); return;

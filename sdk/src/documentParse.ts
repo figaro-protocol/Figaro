@@ -64,12 +64,18 @@ export function asOptionalNumber(value: unknown, path: string): number | undefin
     return asNumber(value, path);
 }
 
-export function asEnum<T extends string>(value: unknown, allowed: Set<T>, path: string): T {
+function asEnum<T extends string>(value: unknown, allowed: Set<T>, path: string): T {
     const stringValue = asString(value, path);
     if (!allowed.has(stringValue as T)) {
         throw new Error(`${path} must be one of: ${[...allowed].join(", ")}.`);
     }
     return stringValue as T;
+}
+
+/** `asEnum`, but `undefined` passes through. */
+export function asOptionalEnum<T extends string>(value: unknown, allowed: Set<T>, path: string): T | undefined {
+    if (value === undefined) return undefined;
+    return asEnum(value, allowed, path);
 }
 
 export function asAddress(value: unknown, path: string): `0x${string}` {

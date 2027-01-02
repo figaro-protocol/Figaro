@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import {
+    CHECKOUT_QUANTITY_SOURCE,
     isDecimalAmountString,
     listRateQuantitySources,
     type CatalogItemMetadata,
@@ -113,7 +114,7 @@ function emptyItem(): FormItem {
         clauseValues: {},
         pricingPolicy: "fixed",
         rateUnit: "",
-        rateQuantitySource: "checkout-quantity",
+        rateQuantitySource: CHECKOUT_QUANTITY_SOURCE,
     };
 }
 
@@ -134,7 +135,7 @@ function fromItem(item: CatalogItemMetadata, unitSystem: UnitSystem): FormItem {
         clauseValues: item.clauseValues ?? {},
         pricingPolicy: item.pricingPolicy ?? "fixed",
         rateUnit: item.rateUnit ?? "",
-        rateQuantitySource: item.rateQuantitySource ?? "checkout-quantity",
+        rateQuantitySource: item.rateQuantitySource ?? CHECKOUT_QUANTITY_SOURCE,
     };
 }
 

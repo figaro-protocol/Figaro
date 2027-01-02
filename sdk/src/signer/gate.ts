@@ -51,8 +51,22 @@ export interface SpentWindow {
     native: bigint;
 }
 
-const refuse = (reason: string): GateDecision =>
-    ({ allow: false, risk: { token: 0n, native: 0n }, reason });
+/** A request that puts nothing new at risk. */
+const ZERO_RISK: Readonly<RiskDelta> = { token: 0n, native: 0n };
+
+/** The decision that refuses a request, and why. */
+export const refuse = (reason: string): GateDecision =>
+    ({ allow: false, risk: ZERO_RISK, reason });
+
+/** A request's hex text in lower case, or `""` when the field is no text. */
+const lowerText = (value: unknown): string => (typeof value === "string" ? value.toLowerCase() : "");
+
+/** Why a request that names `chainId` is refused, or null when it names the
+ *  policy's chain. `noun` says what named it. */
+function chainRefusal(policy: SignerPolicy, chainId: unknown, noun: string): GateDecision | null {
+    if (readQuantity(chainId) === BigInt(policy.chainId)) return null;
+    return refuse(`${noun} chainId ${String(chainId ?? "(missing)")} is not the policy chain ${policy.chainId}`);
+}
 
 function ceilings(policy: SignerPolicy) {
     return {
@@ -93,6 +107,12 @@ export interface TypedDataRequest {
     message: Record<string, unknown>;
 }
 
+/** A typed-data request with the type table its message is hashed under. The
+ *  gate decides without the table; the signature needs it. */
+export interface TypedDataToSign extends TypedDataRequest {
+    types: Record<string, { name: string; type: string }[]>;
+}
+
 /** Protocol structs whose signature moves no value by itself. */
 const ZERO_RISK_PRIMARY_TYPES = new Set([
     "AttestSeller",
@@ -114,13 +134,9 @@ export function evaluateTypedData(
     req: TypedDataRequest,
     spent: SpentWindow,
 ): GateDecision {
-    const chainId = readQuantity(req.domain.chainId);
-    if (chainId === null || chainId !== BigInt(policy.chainId)) {
-        return refuse(`domain chainId ${String(req.domain.chainId)} is not the policy chain ${policy.chainId}`);
-    }
-    const vc = typeof req.domain.verifyingContract === "string"
-        ? req.domain.verifyingContract.toLowerCase()
-        : "";
+    const offChain = chainRefusal(policy, req.domain.chainId, "domain");
+    if (offChain !== null) return offChain;
+    const vc = lowerText(req.domain.verifyingContract);
     // A verifier the deployment replaced still holds the processes committed
     // through it. The wallet signs under its domain for those alone.
     const replaced = policy.retiredBatchVerifiers?.includes(vc as Address) ?? false;
@@ -128,19 +144,19 @@ export function evaluateTypedData(
         return refuse(`verifyingContract ${vc || "(missing)"} is not on the domain allowlist`);
     }
     if (policyForbidsPrimaryType(policy, req.primaryType)) return refuse(`primaryType ${req.primaryType} is not one the policy allows (${policy.primaryTypes?.join(", ") || "none"})`);
-    let risk: RiskDelta = { token: 0n, native: 0n };
+    let risk: RiskDelta = ZERO_RISK;
     if (req.primaryType === "Commitment") {
-        const buyer = typeof req.message.buyer === "string" ? req.message.buyer.toLowerCase() : "";
-        const seller = typeof req.message.seller === "string" ? req.message.seller.toLowerCase() : "";
+        const buyer = lowerText(req.message.buyer);
+        const seller = lowerText(req.message.seller);
         const payment = readQuantity(req.message.payment);
         const cumulative = readQuantity(req.message.runningTotal);
-        const token = typeof req.message.token === "string" ? req.message.token.toLowerCase() : "";
+        const token = lowerText(req.message.token);
         if (payment === null || cumulative === null) {
             return refuse("Commitment payment/runningTotal are not quantities");
         }
         // A root is signed with processId 0 and begins a process. Anything
         // that is not a named, non-zero process id is refused with it.
-        const processId = typeof req.message.processId === "string" ? req.message.processId.toLowerCase() : "";
+        const processId = lowerText(req.message.processId);
         if (replaced && (!isBytes32Hex(processId) || processId === ZERO_PROCESS_ID)) {
             return refuse(`Commitment under ${vc} begins a process, and ${vc} is a batch verifier the deployment replaced: no process begins there`);
         }
@@ -157,7 +173,7 @@ export function evaluateTypedData(
         }
         risk = { token: mine, native: 0n };
     } else if (req.primaryType === "ResolveProcess") {
-        const processId = typeof req.message.processId === "string" ? req.message.processId.toLowerCase() : "";
+        const processId = lowerText(req.message.processId);
         const cumulative = readQuantity(req.message.runningTotal);
         if (!isBytes32Hex(processId)) {
             return refuse("ResolveProcess processId is not a bytes32");
@@ -280,12 +296,10 @@ export function evaluateTransaction(
             return refuse(`transaction ${field} is not a quantity`);
         }
     }
-    const chainId = readQuantity(req.chainId);
-    if (chainId === null || chainId !== BigInt(policy.chainId)) {
-        return refuse(`transaction chainId ${String(req.chainId ?? "(missing)")} is not the policy chain ${policy.chainId}`);
-    }
+    const offChain = chainRefusal(policy, req.chainId, "transaction");
+    if (offChain !== null) return offChain;
 
-    const to = typeof req.to === "string" ? req.to.toLowerCase() : "";
+    const to = lowerText(req.to);
     if (!to) return refuse("transaction has no target — contract creation is refused");
     const selectors = policy.contracts[to as Address];
     if (!selectors) return refuse(`target ${to} is not an allowlisted contract`);
@@ -370,10 +384,10 @@ export function evaluateSimulation(
     }
     if (sim.tokenDelta !== undefined && sim.tokenDelta < 0n) {
         const outflow = -sim.tokenDelta;
-        const perAction = parseAmount(policy.ceilings.perAction) ?? 0n;
+        const { perAction } = ceilings(policy);
         if (outflow > perAction) {
             return refuse(`simulated token outflow ${outflow} exceeds perAction ceiling ${perAction}`);
         }
     }
-    return { allow: true, risk: { token: 0n, native: 0n }, reason: "simulation clean" };
+    return { allow: true, risk: ZERO_RISK, reason: "simulation clean" };
 }

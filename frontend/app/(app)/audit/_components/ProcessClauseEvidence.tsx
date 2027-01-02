@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
+import { useContentRetry } from "@/lib/shared/useContentRetry";
 import { useChainId } from "wagmi";
 import { useProcessAgreementReads } from "@/hooks/useProcessAgreements";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { getAttestationsByOrder, type AttestationRecord } from "@/lib/core/attestationIndexer";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
 import { extractClauseData } from "@/lib/data/audit/clauseDataExtract";
-import { heldWitnessReader, readHeldAgreement, resolveHeldWitnessContent } from "@/lib/core/witnessContent";
+import { encodedSetPrivacy, heldWitnessReader, readHeldAgreement, resolveHeldWitnessContent } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { decodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
@@ -241,7 +242,8 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // the stage. A party's own private witness resolves from the copy its
     // browser kept (checked against the fingerprint); another party's
     // private, withheld, or erased content resolves absent — the receipt row
-    // still renders the fingerprint.
+    // still renders the fingerprint. Content no gateway answered for is named
+    // in the list of what the evidence lacks, and read again.
     //
     // Keyed by (clause key, stage, contentRef) — NEVER the fingerprint alone:
     // the same bytes decode differently under different field sets, and two
@@ -249,11 +251,14 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // `(uint8 0, "")` is byte-identical to a witness's first-ordinal enum with
     // an empty companion). One fetch per fingerprint; one decode per triple.
     const [witnessValues, setWitnessValues] = useState<Map<string, Record<string, unknown>>>(new Map());
+    const [unreadWitnesses, setUnreadWitnesses] = useState<readonly AttestationRecord[]>([]);
+    const contentAttempt = useContentRetry(unreadWitnesses.length > 0);
     useEffect(() => {
         let canceled = false;
         (async () => {
             const next = new Map<string, Record<string, unknown>>();
             const jobs: Promise<void>[] = [];
+            const unread: AttestationRecord[] = [];
             const contentByRef = new Map<string, Promise<`0x${string}` | null>>();
             for (const records of attestationsByOrder.values()) {
                 for (const att of records) {
@@ -287,15 +292,20 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                             // Garbage content — leave undecoded; the receipt row still renders.
                             next.delete(key);
                         }
+                    }, () => {
+                        next.delete(key);
+                        unread.push(att);
                     }));
                 }
             }
             await Promise.all(jobs);
-            if (!canceled) setWitnessValues(next);
+            if (canceled) return;
+            setWitnessValues(next);
+            setUnreadWitnesses(unread);
         })();
         return () => { canceled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attestationsByOrder, clauseSpecsVersion, holder]);
+    }, [attestationsByOrder, clauseSpecsVersion, holder, contentAttempt]);
 
     // Per-order evidence: committed clause data (from the agreement) + the
     // sovereign process-log timelines (from the attestations). Both via the
@@ -349,8 +359,18 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
             }
             parts.push(...processLogs.missing);
         }
+        for (const att of unreadWitnesses) {
+            // Private content is published nowhere, and the process logs
+            // already name it where this browser does not hold it.
+            if (encodedSetPrivacy(att.clauseId, att.stage)) continue;
+            parts.push({
+                part: `Content of the attestation of clause ${att.clauseId}, stage ${att.stage}, contentRef ${att.contentRef}`,
+                orderHash: att.orderHash,
+                reason: "no gateway answered for it, so its values are not shown here; it is read again",
+            });
+        }
         return parts;
-    }, [extracted, agreementReads, signaturesByOrder, attestationsRead.status]);
+    }, [extracted, agreementReads, signaturesByOrder, attestationsRead.status, unreadWitnesses]);
 
     return (
         <section data-testid="audit-clause-evidence" className="space-y-6">

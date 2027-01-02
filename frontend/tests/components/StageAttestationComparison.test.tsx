@@ -22,10 +22,16 @@ import { keccak256, type Hex } from "viem";
 const published = new Map<string, Hex>();
 // The copies this browser kept of its own private witnesses, by order and reference.
 const held = new Map<string, Hex>();
+// The references no gateway answers for.
+const unanswered = new Set<string>();
+function gatewayRead(ref: string): Hex | null {
+    if (unanswered.has(ref)) throw new Error("no gateway answered");
+    return published.get(ref) ?? null;
+}
 vi.mock("@/lib/core/witnessContent", () => ({
     fetchWitnessContent: async (ref: string) => published.get(ref.toLowerCase()) ?? null,
     resolveHeldWitnessContent: async (_holder: unknown, place: { orderHash: string; contentRef: string }) =>
-        held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? published.get(place.contentRef.toLowerCase()) ?? null,
+        held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? gatewayRead(place.contentRef.toLowerCase()),
 }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: SELLER, chainId: CHAIN_ID }) }));
 
@@ -190,6 +196,26 @@ describe("StageAttestationComparison — the parties' filings under one process-
         void _omit;
         render(<StageAttestationComparison attestations={[filing(SHARED, BUYER, withoutLocator), filing(SHARED, SELLER, withoutLocator)]} />);
         expect((await verdict(SHARED)).textContent).toBe("agree");
+    });
+
+    it("content no gateway answered for is said as a failed read, not as unavailable, and is read again", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const down = filing(SHARED, SELLER, { ...variation, note: "Read on the second try" });
+            unanswered.add(down.contentRef);
+            render(<StageAttestationComparison attestations={[filing(SHARED, BUYER, variation), down]} />);
+            const el = await verdict(SHARED);
+            expect(el.textContent).toBe("content could not be read");
+            const row = within(screen.getByTestId(`stage-comparison-${SHARED.toLowerCase()}-1`)).getByTestId(`stage-filing-${SELLER}-${ORDER_A}`);
+            expect(row.textContent).toContain("No gateway answered for this content. It is read again.");
+            expect(row.textContent).not.toContain("content not available");
+            unanswered.clear();
+            await vi.advanceTimersByTimeAsync(10_000);
+            await waitFor(() => expect(el.textContent).toBe("differ on: Note"));
+        } finally {
+            unanswered.clear();
+            vi.useRealTimers();
+        }
     });
 
     it("content that does not resolve compares nothing", async () => {

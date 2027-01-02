@@ -11,18 +11,22 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/auditNoVerdict";
 import "../support/clauseSpecsLoaded";
 import { ORDER, PROCESS, BUYER, SELLER } from "../support/parties";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 const HELD_REF = `0x${"e1".repeat(32)}`;
 const NOT_HELD_REF = `0x${"e2".repeat(32)}`;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: "0x1", seller: "0x2" }] };
-const { rows, agreementReads } = vi.hoisted(() => ({ rows: [] as unknown[], agreementReads: new Map<string, unknown>() }));
+const { rows, agreementReads, gateway } = vi.hoisted(() => ({ rows: [] as unknown[], agreementReads: new Map<string, unknown>(), gateway: { down: false } }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
 vi.mock("@/lib/core/witnessContent", () => ({
-    resolveHeldWitnessContent: async () => null,
+    resolveHeldWitnessContent: async () => {
+        if (gateway.down) throw new Error("no gateway answered");
+        return null;
+    },
+    encodedSetPrivacy: (clauseId: string) => clauseId === spec.clauseKey,
     readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement,
     // This device holds the content of one attestation only.
     heldWitnessReader: () => (place: { contentRef: string }) =>
@@ -84,6 +88,41 @@ describe("ProcessClauseEvidence names missing only what this device does not hol
         const block = await screen.findByTestId("audit-missing-parts");
         expect(block.textContent).toContain(NOT_HELD_REF);
         expect(block.textContent).not.toContain(HELD_REF);
+    });
+});
+
+describe("ProcessClauseEvidence names the public content no gateway answered for", () => {
+    const lineFor = async (clauseKey: string) => {
+        rows.splice(0, rows.length, { ...row(NOT_HELD_REF), clauseId: clauseKey });
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
+        await screen.findAllByTestId(`audit-content-ref-${clauseKey}-1`);
+    };
+
+    it("says the read failed while the gateways are down, and says nothing of content that is absent", async () => {
+        gateway.down = true;
+        try {
+            await lineFor(emptySpec.clauseKey);
+            const block = await screen.findByTestId("audit-missing-parts");
+            expect(block.textContent).toContain(`Content of the attestation of clause ${emptySpec.clauseKey}, stage 1, contentRef ${NOT_HELD_REF}`);
+            expect(block.textContent).toContain("no gateway answered for it");
+            cleanup();
+        } finally {
+            gateway.down = false;
+        }
+        await lineFor(emptySpec.clauseKey);
+        expect(screen.queryByTestId("audit-missing-parts")?.textContent ?? "").not.toContain("no gateway answered for it");
+    });
+
+    it("leaves private content to the line that says it is not held here", async () => {
+        gateway.down = true;
+        try {
+            await lineFor(spec.clauseKey);
+            const block = await screen.findByTestId("audit-missing-parts");
+            expect(block.textContent).toContain(NOT_HELD_REF);
+            expect(block.textContent).not.toContain("no gateway answered for it");
+        } finally {
+            gateway.down = false;
+        }
     });
 });
 

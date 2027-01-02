@@ -17,7 +17,7 @@ export function emptyCorpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
         resolution: projectResolutionGraph(NO_EVENTS),
         overlays: [],
         valueFlow: { boundary: "composition-derived", nodes: [], edges: [] },
-        substance: { attempted: 0, recovered: 0, total: 0 },
+        substance: { attempted: 0, recovered: 0, unread: 0, total: 0 },
         tokenMeta: new Map(),
         fundingUnread: { receipts: 0, transactions: 0 },
         processDesignNames: new Map(),

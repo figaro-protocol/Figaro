@@ -347,10 +347,10 @@ describe("ipfsService", () => {
     });
 
     describe("resolveContentUri (the canonical resolver)", () => {
-        it("resolves ipfs://, /ipfs/, and http(s):// the same as the service method", () => {
+        it("resolves ipfs://, /ipfs/ and https://, and refuses http://, which the site's content security policy blocks", () => {
             expect(resolveContentUri("ipfs://QmXyz12311111111111111111111111111111111111111/logo.png")).toBe(`${GATEWAY}/ipfs/QmXyz12311111111111111111111111111111111111111/logo.png`);
             expect(resolveContentUri("/ipfs/bafy123")).toBe(`${GATEWAY}/ipfs/bafy123`);
-            expect(resolveContentUri("http://example.com/logo.png")).toBe("http://example.com/logo.png");
+            expect(resolveContentUri("http://example.com/logo.png")).toBeNull();
             expect(resolveContentUri("https://cdn.example.com/logo.png")).toBe("https://cdn.example.com/logo.png");
         });
 

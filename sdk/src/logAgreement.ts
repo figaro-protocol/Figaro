@@ -21,7 +21,7 @@
  * needs a second witness, and its absence is absence.
  */
 
-import type { PublicClient, Log } from "viem";
+import type { PublicClient } from "viem";
 import type { Address } from "./types.js";
 import { fetchLogsChunked } from "./events.js";
 
@@ -67,7 +67,7 @@ export interface EndpointLogAgreementReport {
  * Report agreement between the event sets N endpoints returned for ONE pinned
  * `[fromBlock, toBlock]` range. The caller fetched the sets (same query, same
  * range, per endpoint) and supplies `keyOf` — the event's identity for
- * comparison (for raw logs, block number + transaction hash + log index).
+ * comparison (for raw logs, `logPlace`).
  *
  * Duplicate keys within one endpoint's set collapse to one: the question is
  * WHICH events each endpoint saw, not how many times.
@@ -116,6 +116,12 @@ export interface EndpointClient {
     client: PublicClient;
 }
 
+/** A log's place on the chain: its block, its transaction and its index there,
+ *  the key two readings of one log are deduplicated by. */
+export function logPlace(log: { blockNumber?: unknown; transactionHash?: unknown; logIndex?: unknown }): string {
+    return `${log.blockNumber ?? ""}:${log.transactionHash ?? ""}:${log.logIndex ?? ""}`;
+}
+
 /**
  * Fetch one contract's logs over one PINNED `[fromBlock, toBlock]` range from
  * each caller-supplied client (chunked, like every bulk fetcher here), then
@@ -145,6 +151,6 @@ export async function fetchEndpointLogAgreement(
     return checkEndpointLogAgreement(
         { fromBlock: params.fromBlock, toBlock: params.toBlock },
         sets,
-        (log: Log) => `${log.blockNumber ?? ""}:${log.transactionHash ?? ""}:${log.logIndex ?? ""}`,
+        logPlace,
     );
 }

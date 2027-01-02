@@ -35,8 +35,9 @@
  */
 import type { Hex } from "viem";
 import { anchorAttestationContent } from "@figaro-protocol/sdk";
+import { isStageNumber } from "@figaro-protocol/sdk/clauses";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
-import { hexEqual, isBytes32Hex, isBytesHex, isUint8Stage } from "@/lib/shared/evm";
+import { hexEqual, isBytes32Hex, isBytesHex } from "@/lib/shared/evm";
 import {
     encodedSetPrivacy,
     keepReceivedWitnessContent,
@@ -207,7 +208,7 @@ function readEntry(raw: unknown, orderId: string): PrivateFiling | null {
     if (!raw || typeof raw !== "object") return null;
     const e = raw as Record<string, unknown>;
     if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isBytes32Hex(e.contentRef)) return null;
-    if (!isUint8Stage(e.stage)) return null;
+    if (!isStageNumber(e.stage)) return null;
     if (!isBytesHex(e.content)) return null;
     if (!hexEqual(e.orderHash as string, orderId)) return null;
     const content = anchorAttestationContent(e.content as Hex, e.contentRef as Hex);
