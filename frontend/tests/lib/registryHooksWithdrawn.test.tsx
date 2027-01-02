@@ -89,34 +89,24 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
         mocks.cachedGetContractEvents.mockReset();
     });
 
-    it("agreements: the network-wide read drops the withdrawn one; the wallet's read and includeWithdrawn keep it flagged", async () => {
-        chainHoldsLiveAndGone(AGREEMENT_KIND);
+    it.each([
+        ["agreements", AGREEMENT_KIND, usePublishedAgreements, "agreementHash"],
+        ["process designs", PROCESS_DESIGN_KIND, usePublishedProcessDesigns, "processDesignHash"],
+    ] as const)("%s: the network-wide read drops the withdrawn one; the wallet's read and includeWithdrawn keep it flagged", async (_family, kind, useFamily, key) => {
+        chainHoldsLiveAndGone(kind);
 
-        const all = renderHook(() => usePublishedAgreements(undefined));
+        const all = renderHook(() => useFamily(undefined));
         const allRead = await settled(all.result);
         expect(allRead.status).toBe("present");
-        expect(allRead.value?.map((r) => r.agreementHash)).toEqual([KEY_LIVE]);
+        expect(allRead.value?.map((r) => r[key])).toEqual([KEY_LIVE]);
 
-        const own = renderHook(() => usePublishedAgreements(REGISTRANT));
+        const own = renderHook(() => useFamily(REGISTRANT));
         const ownRead = await settled(own.result);
-        expect(ownRead.value?.map((r) => [r.agreementHash, r.stakeWithdrawn])).toEqual(BOTH_WITH_THE_WITHDRAWN_FLAGGED);
+        expect(ownRead.value?.map((r) => [r[key], r.stakeWithdrawn])).toEqual(BOTH_WITH_THE_WITHDRAWN_FLAGGED);
 
-        const opted = renderHook(() => usePublishedAgreements(undefined, { includeWithdrawn: true }));
+        const opted = renderHook(() => useFamily(undefined, { includeWithdrawn: true }));
         const optedRead = await settled(opted.result);
-        expect(optedRead.value?.map((r) => r.agreementHash)).toEqual([KEY_LIVE, KEY_GONE]);
-    });
-
-    it("process designs: the network-wide read drops the withdrawn one; the wallet's read keeps it flagged", async () => {
-        chainHoldsLiveAndGone(PROCESS_DESIGN_KIND);
-
-        const all = renderHook(() => usePublishedProcessDesigns(undefined));
-        const allRead = await settled(all.result);
-        expect(allRead.status).toBe("present");
-        expect(allRead.value?.map((r) => r.processDesignHash)).toEqual([KEY_LIVE]);
-
-        const own = renderHook(() => usePublishedProcessDesigns(REGISTRANT));
-        const ownRead = await settled(own.result);
-        expect(ownRead.value?.map((r) => [r.processDesignHash, r.stakeWithdrawn])).toEqual(BOTH_WITH_THE_WITHDRAWN_FLAGGED);
+        expect(optedRead.value?.map((r) => r[key])).toEqual([KEY_LIVE, KEY_GONE]);
     });
 
     it("clauses: the hook flags the withdrawn one, and the offering predicate drops it", async () => {

@@ -104,7 +104,9 @@ interface PreparedAgreement {
  * registry's stake. Nothing is sent, so a publish prepares and simulates
  * every registration before it sends one.
  */
-async function prepareAgreement(args: RegistryStake & {
+async function prepareAgreement(args: {
+    /** Asked for only once the key is known to be free. */
+    readStake: () => Promise<RegistryStake>;
     client: RegistrationClient;
     address: `0x${string}`;
     doc: RegisteredAgreement;
@@ -113,9 +115,10 @@ async function prepareAgreement(args: RegistryStake & {
     readBinding?: typeof readAgreementBinding;
     specs?: SpecSource;
 }): Promise<PreparedAgreement | null> {
-    const { client, registry, deposit, address, doc, agreementHash, ipfs = DEFAULT_IPFS_SERVICE, readBinding = readAgreementBinding } = args;
+    const { client, readStake, address, doc, agreementHash, ipfs = DEFAULT_IPFS_SERVICE, readBinding = readAgreementBinding } = args;
     assertPublicClauseValues(doc.clauses, args.specs ?? specSource(), "the agreement");
     if (await readBinding(agreementHash, client as never)) return null;
+    const { registry, deposit } = await readStake();
     // The pinned document carries the designer's words beside the clauses;
     // the key is over the clauses alone.
     const { uri } = await ipfs.publishJSON(JSON.parse(canonicalize(doc)));
@@ -149,10 +152,10 @@ async function sendAgreement(
  * its new agreements. A key the registry already binds is reported as such,
  * and nothing is sent.
  */
-export async function registerAgreement(args: Omit<Parameters<typeof prepareAgreement>[0], keyof RegistryStake> & {
+export async function registerAgreement(args: Omit<Parameters<typeof prepareAgreement>[0], "readStake"> & {
     writeContractAsync: Parameters<typeof simulateWriteVerify>[0]["writeContractAsync"];
 }): Promise<RegisteredAgreementOutcome> {
-    const prepared = await prepareAgreement({ ...args, ...(await readRegistryStake(args.client)) });
+    const prepared = await prepareAgreement({ ...args, readStake: () => readRegistryStake(args.client) });
     if (!prepared) return { agreementHash: args.agreementHash, hash: null, ipfsURI: null };
     return sendAgreement(prepared, args);
 }
@@ -288,7 +291,7 @@ export function usePublishProcessDesign() {
                 ...(processDesign.name ? { name: `${processDesign.name} · order ${index + 1}` } : {}),
                 clauses: built.agreements[agreementHash].clauses,
             };
-            const prepared = await prepareAgreement({ ...stake, client: client as never, address, doc, agreementHash, specs });
+            const prepared = await prepareAgreement({ readStake: async () => stake, client: client as never, address, doc, agreementHash, specs });
             if (!prepared) continue;
             await simulateWrite(client, prepared.call);
             toRegister.push(prepared);
