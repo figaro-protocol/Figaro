@@ -7,7 +7,8 @@
 # a record names no endpoint. A policy whose endpoint is a private endpoint of
 # the environment, or a chain with no published policy and no POLICY_RPC_URL,
 # writes nothing. The generator run alone takes RPC_URL only for the devnet
-# (chainId 31337) and otherwise asks for POLICY_RPC_URL. Needs sdk/dist.
+# (chainId 31337) and otherwise asks for POLICY_RPC_URL. The lockstep guard
+# passes the written policy and refuses it with one more address. Needs sdk/dist.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_ROOT/scripts/deploy-common.sh"
@@ -28,6 +29,13 @@ p="$tmp/signer-policy.11155111.json"
 (unset POLICY_RPC_URL; RPC_URL=https://provider.invalid/KEY write_signer_policy "$tmp/11155111.json") > "$tmp/out" 2>&1 || { cat "$tmp/out"; echo "FAIL: the policy was not written"; exit 1; }
 [ -f "$p" ] || { echo "FAIL: no $p"; exit 1; }
 node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" --check "$p" "$tmp/11155111.json" > /dev/null || { echo "FAIL: the written policy fails its check"; exit 1; }
+lockstep() { bash "$REPO_ROOT/scripts/lint-signer-policy-lockstep.sh" "$tmp" > "$tmp/lockstep" 2>&1; }
+lockstep || { cat "$tmp/lockstep"; echo "FAIL: the lockstep guard refuses the written policy"; exit 1; }
+cp "$p" "$tmp/written"; extra=0x00000000000000000000000000000000000000ee
+jq --arg a "$extra" '.contracts[$a] = ["0x12345678"]' "$tmp/written" > "$p"
+lockstep && { echo "FAIL: the lockstep guard passes an address outside the record"; exit 1; }
+grep -q "$extra is not an address in 11155111.json" "$tmp/lockstep" || { cat "$tmp/lockstep"; echo "FAIL: the lockstep guard's refusal does not name the extra address"; exit 1; }
+mv "$tmp/written" "$p"
 grep -qi "warning" "$tmp/out" && { cat "$tmp/out"; echo "FAIL: the generator prints a warning into a deployment's output"; exit 1; }
 grep -q "provider.invalid" "$p" && { echo "FAIL: the deploy's RPC_URL entered the policy"; exit 1; }
 [ "$(jq -r .rpcUrl "$p")" = "$(jq -r .rpcUrl "$published")" ] || { echo "FAIL: rpcUrl is not the published policy's"; exit 1; }
