@@ -112,6 +112,7 @@ import { sleep } from "@figaro-protocol/sdk";
 import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { linesOfSeller } from "@/lib/checkout/cartLines";
 import { BODY_LINK } from "@/components/shared/proseLink";
+import { SectionLabel } from "@/components/shared/SectionLabel";
 
 interface Props {
     sellerAddress: string;
@@ -1497,7 +1498,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                         ))}
                         {processDesignOptions.length === 1 && (
                             <div>
-                                <p className="text-xs font-semibold text-ink-muted mb-1">Method</p>
+                                <SectionLabel>Method</SectionLabel>
                                 <p
                                     className="text-sm text-ink-primary"
                                     data-testid="method-static"

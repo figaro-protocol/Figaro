@@ -34,6 +34,7 @@
  */
 
 import { PAGE_FRAME } from "@/components/shared/pageFrame";
+import { SectionLabel } from "@/components/shared/SectionLabel";
 import Link from "@/components/shared/Link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { create } from "zustand";
@@ -254,7 +255,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
         <Card className="rounded-lg p-5 space-y-4" data-testid={words.cardTestId}>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="text-xs font-semibold text-ink-muted mb-1">{words.heading}</p>
+                    <SectionLabel>{words.heading}</SectionLabel>
                     <p className="text-sm font-mono text-ink-body">
                         From {displayNameForAddress(listings, counterpartyOf(role, commitment))}
                     </p>
