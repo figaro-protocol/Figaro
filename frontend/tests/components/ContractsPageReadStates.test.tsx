@@ -66,7 +66,7 @@ function check(over: Partial<ReleaseCheck> = {}): ReleaseCheck {
 }
 
 const FORBIDDEN = /verified|audited|\bsafe\b|secure|testnet|mainnet/i;
-const digests = { length: 100, maskedKeccak: H1, executableKeccak: H2 };
+const digests = { length: 100, maskedKeccak: H1, executableKeccak: H2, metadata: null };
 
 const cases: Record<string, { rows: ContractRow[]; says: RegExp[]; everyFile?: boolean }> = {
     reading: { rows: [row({})], says: [new RegExp(`Reading the code at ${A}…`)] },
