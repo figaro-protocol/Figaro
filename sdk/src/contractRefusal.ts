@@ -36,6 +36,15 @@ const OUT_OF_GAS = /out of gas|OutOfGas/i;
  *  from some nodes, another code. */
 const EXECUTION_REVERTED = /execution reverted/i;
 
+/** An error and the errors nested under it as `cause`, outermost first, up to
+ *  16 of them: viem wraps the node's answer a few deep, and a chain that
+ *  closes on itself ends. */
+export function errorChain(err: unknown): unknown[] {
+    const chain: unknown[] = [];
+    for (let e = err; e != null && chain.length < 16; e = (e as { cause?: unknown }).cause) chain.push(e);
+    return chain;
+}
+
 /** The kind of refusal `err` carries, or null when the read failed (the node,
  *  the transport, a rate limit) and the contract said nothing.
  *
@@ -50,14 +59,13 @@ export function contractRefusal(err: unknown): ContractRefusal | null {
     let noData = false;
     let invalid = false;
     let spent = false;
-    for (let e: unknown = err, depth = 0; e && typeof e === "object" && depth < 16; depth++) {
-        const { name, code, message, details, cause } = e as { name?: unknown; code?: unknown; message?: unknown; details?: unknown; cause?: unknown };
+    for (const e of errorChain(err)) {
+        const { name, code, message, details } = e as { name?: unknown; code?: unknown; message?: unknown; details?: unknown };
         const said = [message, details].filter((s): s is string => typeof s === "string");
         if (name === "ContractFunctionZeroDataError") noData = true;
         if (name === "ContractFunctionRevertedError" || code === 3 || said.some((s) => EXECUTION_REVERTED.test(s))) reverted = true;
         if (said.some((s) => INVALID_INSTRUCTION.test(s))) invalid = true;
         if (said.some((s) => OUT_OF_GAS.test(s))) spent = true;
-        e = cause;
     }
     return noData ? "no-data" : reverted ? "revert" : invalid ? "invalid-instruction" : spent ? "out-of-gas" : null;
 }

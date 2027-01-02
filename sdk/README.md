@@ -329,6 +329,7 @@ definition) constant is a **root** export.
 | `verifySealedReplyKey` | `/handoff` | Is a sealed reply key signed by the order's other party, for this order hash, this recipient and this deployment? Returns `{ accepted: true }` or the refusal; never throws. |
 | `sealOrder` | `/handoff` | Seal a serialized order to the recipient's published key as a `SEALED_COMMITMENT_PAYLOAD` message: a new random thread id (or the one given, for an answer), what the recipient derives the secret from, the sealed bytes, and inside them an optional signed reply key. Throws for an order over `MAX_COMMITMENT_PAYLOAD_BYTES` or a message over `MAX_SEALED_ORDER_MESSAGE_BYTES`. |
 | `openSealedOrder` | `/handoff` | Open a sealed order with the recipient's sealing key: the order, its other party, and `replyTo`, the reply key only when that party signed it for this order and recipient. Throws `SealedOpenError` with `openSealed`'s refusals and `too-large`, `not-an-order`, `not-a-party`. |
+| `openSealedOrderWithAnyKey` | `/handoff` | Open a sealed order with whichever of the recipient's private keys it was sealed to; null when none opens it. Throws as `openSealedOrder` does for every other refusal. |
 | `sealAnswer` | `/handoff` | Seal the answer to an opened order on its thread id, to the reply key its other party signed; throws `ReplyKeyRefusedError` and seals nothing when there is none. |
 | `ReplyKeyRefusedError` | `/handoff` | What `sealAnswer` throws when an opened order carries no reply key its other party signed: `refusal` is `absent` or the signature's refusal. |
 | `parseSealedOrderMessage` | `/handoff` | Read a sealed order message as a transport hands it in, text or bytes: refuses one over `MAX_SEALED_ORDER_MESSAGE_BYTES` as `too-large` before it decodes or parses it, and one not in its one spelling as `malformed`. |
@@ -681,7 +682,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:35-37`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:94`) is keccak256 of that
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:102`) is keccak256 of that
 // type string. Recompute it yourself and compare:
 //   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS

@@ -58,12 +58,13 @@ import {
     handoffMessageTypedData,
     newThreadId,
     NoSealingKeyError,
-    openSealedOrder,
+    openSealedOrderWithAnyKey,
     parseSealedOrderMessage,
     prepareForCarrier,
     ReplyKeyRefusedError,
     sealAnswer,
     SealedOpenError,
+    sealedOrderMessage,
     sealedReplyKeyTypedData,
     serializeSealedOrderMessage,
     UnboundSealingKeyError,
@@ -324,15 +325,16 @@ async function openWithKeptKeys(
     holder: WitnessHolder,
     deployment: HandoffDeployment,
 ): Promise<OpenedOrder | { refusal: SealedOpenRefusal } | null> {
-    for (const key of heldSealingKeys(holder).keys) {
-        try {
-            return await openSealedOrder({ message, recipientAddress: holder.address, recipientPrivateKeyHex: key.privateKeyHex, deployment });
-        } catch (e) {
-            if (e instanceof SealedOpenError && (e.refusal === "cannot-open" || e.refusal === "wrong-key")) continue;
-            return { refusal: e instanceof SealedOpenError ? e.refusal : "cannot-open" };
-        }
+    try {
+        return await openSealedOrderWithAnyKey({
+            message,
+            recipientAddress: holder.address,
+            recipientPrivateKeysHex: heldSealingKeys(holder).keys.map((key) => key.privateKeyHex),
+            deployment,
+        });
+    } catch (e) {
+        return { refusal: e instanceof SealedOpenError ? e.refusal : "cannot-open" };
     }
-    return null;
 }
 
 async function tryOpen(message: SealedCommitmentPayloadMessage, holder: WitnessHolder): Promise<InboundOpening> {
@@ -537,12 +539,7 @@ export async function prepareOrder(params: PrepareOrderParams): Promise<OrderFor
         threadId,
         ...(params.reply ? { reply: params.reply } : {}),
     });
-    const message: SealedCommitmentPayloadMessage = {
-        type: "SEALED_COMMITMENT_PAYLOAD",
-        threadId,
-        encapsulatedKeyHex: form.sealed.encapsulatedKeyHex,
-        sealedB64: form.sealed.sealedB64,
-    };
+    const message = sealedOrderMessage(threadId, form.sealed);
     // The bound a receiver checks first; a message past it is never sent.
     parseSealedOrderMessage(serializeSealedOrderMessage(message));
     if (params.awaitAnswer) {

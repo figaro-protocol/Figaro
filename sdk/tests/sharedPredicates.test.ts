@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as sdk from "../src/index.js";
-import { equalBytes } from "../src/types.js";
+import { equalBytes, isHexQuantity } from "../src/types.js";
 import { b64UrlDecodeCanonical } from "../src/handoff/ecdh.js";
 import { logClient } from "./coreLogs.js";
 
@@ -25,6 +25,11 @@ describe("the shape predicates (src/types.ts)", () => {
         for (const ok of ["0", "-1", "123456789012345678901234567890", "007"]) expect(sdk.isDecimalIntegerString(ok), ok).toBe(true);
         for (const no of ["", "-", "+1", " 1", "1 ", "0x10", "1.0", "1e3", "١٢"]) expect(sdk.isDecimalIntegerString(no), no).toBe(false);
         expect(sdk.isDecimalIntegerString(12)).toBe(false);
+    });
+
+    it("isHexQuantity takes 0x and one hex digit or more, as JSON-RPC writes a quantity", () => {
+        for (const ok of ["0x0", "0x1", "0xaa36a7", "0xAB"]) expect(isHexQuantity(ok), ok).toBe(true);
+        for (const no of ["0x", "0X1", "1", "0xg", "0x1 ", 1, ["0x1"], undefined]) expect(isHexQuantity(no), String(no)).toBe(false);
     });
 
     it("each string predicate refuses a value that is no string, even one that prints as a match", () => {

@@ -2,10 +2,11 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { type Abi, getAddress, type Log, type PublicClient } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../src/abis.js";
 import {
-    fetchLogsChunked, DEFAULT_LOG_CHUNK_SIZE, fetchCoreEvents, PRUNED_HISTORY_ATTEMPTS, RATE_LIMIT_ATTEMPTS, logReadRetry,
+    fetchLogsChunked, DEFAULT_LOG_CHUNK_SIZE, fetchCoreEvents, PRUNED_HISTORY_ATTEMPTS, RATE_LIMIT_ATTEMPTS, logReadRetry, ForeignLogError,
     parseAttestationLogs, tagAttestationUniverses, fetchAttestationRecords,
     decodeLogs, parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs,
 } from "../src/events.js";
+import { contractRefusal } from "../src/contractRefusal.js";
 import { fetchDiscoveryEvents } from "../src/discovery.js";
 import { FigaroContext } from "../src/agent/context.js";
 import { OrderState } from "../src/types.js";
@@ -30,7 +31,7 @@ describe("fetchLogsChunked", () => {
         // signature would read as this one's.
         const client = logClient({ logs: [fakeLog(1n), fakeLog(2n, foreign)], anyAddress: true });
         await expect(fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 5n }))
-            .rejects.toThrow(`answered a log query for ${CORE} with a log from ${foreign}`);
+            .rejects.toThrow(new ForeignLogError(CORE, fakeLog(2n, foreign)));
     });
 
     it("accepts the queried address in any letter case", async () => {
@@ -443,13 +444,15 @@ describe("logReadRetry", () => {
         const wrapped = Object.assign(new Error("An unknown RPC error occurred."), { cause: Object.assign(new Error("HTTP request failed."), { status: 429 }) });
         expect(logReadRetry(wrapped)?.attempts).toBe(RATE_LIMIT_ATTEMPTS);
     });
-    it("reads an error nested under seven others, and none nested deeper", () => {
-        const nestedUnder = (wrappers: number) => Array.from({ length: wrappers }).reduce<Error>(
+    it("reads an error nested under fifteen others and none nested deeper, as contractRefusal does", () => {
+        const nestedUnder = (wrappers: number, code: number) => Array.from({ length: wrappers }).reduce<Error>(
             (cause) => Object.assign(new Error("An unknown RPC error occurred."), { cause }),
-            Object.assign(new Error("RPC Request failed."), { code: 4444 }),
+            Object.assign(new Error("RPC Request failed."), { code }),
         );
-        expect(logReadRetry(nestedUnder(7))?.kind).toBe("pruned-history");
-        expect(logReadRetry(nestedUnder(8))).toBeNull();
+        expect(logReadRetry(nestedUnder(15, 4444))?.kind).toBe("pruned-history");
+        expect(logReadRetry(nestedUnder(16, 4444))).toBeNull();
+        expect(contractRefusal(nestedUnder(15, 3))).toBe("revert");
+        expect(contractRefusal(nestedUnder(16, 3))).toBeNull();
     });
     it("names a rate limit by the JSON-RPC code 429 alone", () => {
         expect(logReadRetry(Object.assign(new Error("RPC Request failed."), { code: 429 }))?.attempts).toBe(RATE_LIMIT_ATTEMPTS);

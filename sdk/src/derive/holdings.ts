@@ -112,11 +112,11 @@ function checkReport(raw: unknown, record: HoldingsPublicRecord): CheckedReport 
         return { part: "a report", orderHash, reason: "its bytes do not hash to its fingerprint" };
     }
     const place = { orderHash, clauseId: e.clauseId, stage: e.stage };
-    const ref = e.contentRef.toLowerCase();
-    if (!record.contentRefsAt(place).some((r) => r.toLowerCase() === ref)) {
+    const { contentRef } = e;
+    if (!record.contentRefsAt(place).some((r) => hexEqual(r, contentRef))) {
         return { part: "a report", orderHash, reason: "no attestation at its order, clause and stage carries its fingerprint" };
     }
-    return { ...place, contentRef: e.contentRef, content, received: e.received === true };
+    return { ...place, contentRef, content, received: e.received === true };
 }
 
 function checkCommitted(raw: unknown, record: HoldingsPublicRecord): CheckedCommittedClause | Unread {

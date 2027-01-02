@@ -20,6 +20,7 @@ import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleE
 import { isZeroBlindingValue } from "../agreement.js";
 import { withFreshBlinding } from "../projection.js";
 import { commitWithOrderFee } from "../orderFee.js";
+import { requireAccount } from "../requireAccount.js";
 import { batchVerifiersOf } from "../events.js";
 import {
     restoreSignedProcessId, buildDomain, resolveTypedData,
@@ -416,8 +417,7 @@ async function executeOnBatchPath(
             `addresses.batchVerifier nor one of addresses.retiredBatchVerifiers, so nothing was signed.`,
         );
     }
-    const account = walletClient.account;
-    if (!account) throw new Error(`${action.type}: the wallet client has no account to sign with.`);
+    const account = requireAccount(walletClient, action.type);
     const chainId = await publicClient.getChainId();
     const domain = buildDomain(chainId, verifier);
 

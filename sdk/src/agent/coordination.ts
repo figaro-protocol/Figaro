@@ -144,17 +144,17 @@ export function serializeCommitmentPayload(p: CommitmentPayload): string {
  *  envelope can't pollute the prototype chain downstream. */
 export function deserializeCommitmentPayload(json: string): CommitmentPayload {
     const raw = JSON.parse(json, strippingReviver);
-    const c = raw.commitment;
-    for (const f of ["payment", "salt", "commitDeadline", "runningTotal"]) {
-        if (typeof c[f] === "string" && c[f].startsWith("0x")) c[f] = BigInt(c[f]);
-    }
-    const funding = raw.buyerFunding;
-    if (funding) {
-        for (const f of SWAP_FUNDING_BIGINT_FIELDS) {
-            if (typeof funding[f] === "string" && funding[f].startsWith("0x")) funding[f] = BigInt(funding[f]);
-        }
-    }
+    reviveBigints(raw.commitment, ["payment", "salt", "commitDeadline", "runningTotal"]);
+    if (raw.buyerFunding) reviveBigints(raw.buyerFunding, SWAP_FUNDING_BIGINT_FIELDS);
     return raw as CommitmentPayload;
+}
+
+/** Each of `fields` that `held` carries as 0x text, read back in place as the bigint it was. */
+function reviveBigints(held: Record<string, unknown>, fields: readonly string[]): void {
+    for (const f of fields) {
+        const text = held[f];
+        if (typeof text === "string" && text.startsWith("0x")) held[f] = BigInt(text);
+    }
 }
 
 // ── Transport abstraction ─────────────────────────────────────────────────────

@@ -29,7 +29,7 @@
 import { hexEqual, type ChainPosition, compareChainOrder, isPlainRecord } from "./types.js";
 import { type PublicClient, type Log } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "./registries/abis.js";
-import { decodeLogs, fetchLogsChunked, resolveToBlock } from "./events.js";
+import { decodeLogs, fetchOptionalLogs, resolveToBlock } from "./events.js";
 import type {
     Hex,
     Address,
@@ -227,12 +227,8 @@ export async function fetchDiscoveryEvents(
 ): Promise<DiscoveryEvents> {
     const range = { fromBlock, toBlock: await resolveToBlock(client, toBlock), chunkSize };
     const [keyLogs, seller] = await Promise.all([
-        addresses.keyRegistry
-            ? fetchLogsChunked(client, { address: addresses.keyRegistry, ...range })
-            : Promise.resolve([] as Log[]),
-        addresses.membersRegistry
-            ? fetchLogsChunked(client, { address: addresses.membersRegistry, ...range }).then(parseMembersRegistryLogs)
-            : Promise.resolve({ registered: [], withdrawn: [] } as MembersRegistryEvents),
+        fetchOptionalLogs(client, addresses.keyRegistry, range),
+        fetchOptionalLogs(client, addresses.membersRegistry, range).then(parseMembersRegistryLogs),
     ]);
     const clause = parseClauseRegistryLogs(keyLogs);
     const processDesign = parseProcessDesignRegistryLogs(keyLogs);

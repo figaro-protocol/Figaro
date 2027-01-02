@@ -14,7 +14,7 @@ export type Address = `0x${string}`;
 
 // The shape predicates stand in a file Node runs as it stands, for the scripts
 // (`hexShape.ts`).
-export { isAddressHex, isBytes32Hex, isBytesHex } from "./hexShape.js";
+export { isAddressHex, isBytes32Hex, isBytesHex, isHexQuantity } from "./hexShape.js";
 
 /** Two hex values (addresses, hashes, keys, ids) are the same, whatever the
  *  case of their digits or of the `0x` prefix. A missing value equals nothing,

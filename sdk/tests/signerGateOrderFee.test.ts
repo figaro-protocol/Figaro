@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import { encodeFunctionData, type Hex } from "viem";
 import { evaluateTransaction, type SignerPolicy } from "../src/signer/index.js";
 import { policyCallsFromRecord, AGGREGATE3_VALUE_SELECTOR, MULTICALL3_TARGET } from "../src/signer/operatedCalls.js";
-import { MULTICALL3_ABI, MULTICALL3_ADDRESS, orderFee, orderFeeCalls, orderFeeShares, type Call3Value } from "../src/orderFee.js";
+import { MULTICALL3_ABI, MULTICALL3_ADDRESS, coreCommittingCall, orderFee, orderFeeBundle, orderFeeShares, type Call3Value } from "../src/orderFee.js";
 import { CORE_ABI } from "../src/abis.js";
 import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG, addr } from "./madeUpCommitment.js";
 import { CHAIN_ID } from "./parties.js";
@@ -36,10 +36,11 @@ function policy(contracts?: Record<string, Hex[]>, perActionNative = 10n ** 18n)
     });
 }
 
+const COMMIT = coreCommittingCall(RECORD.figaroCore, ROOT, SIG, SIG);
 /** The bundle the SDK sends for `ROOT` at a base fee: three shares and the commit. */
 function bundle(baseFee = CAP): { calls: Call3Value[]; value: bigint } {
     const shares = orderFeeShares(orderFee(true, baseFee), { designer: DESIGNER, dao: DAO, founder: FOUNDER });
-    return orderFeeCalls(RECORD.figaroCore, ROOT, SIG, SIG, shares);
+    return orderFeeBundle(shares, COMMIT);
 }
 const send = (calls: readonly Call3Value[], value: bigint, p = policy()) => evaluateTransaction(p, {
     to: MULTICALL3_ADDRESS,
@@ -131,7 +132,7 @@ describe("gate — an order fee's bundle", () => {
     it("signs a bundle with no designer, which has two transfers to one address: a share paid to the DAO beside the DAO's own", () => {
         const shares = orderFeeShares(orderFee(true, CAP), { dao: DAO, founder: FOUNDER });
         expect(shares.map((s) => s.to)).toEqual([DAO, DAO, FOUNDER]);
-        const { calls, value } = orderFeeCalls(RECORD.figaroCore, ROOT, SIG, SIG, shares);
+        const { calls, value } = orderFeeBundle(shares, COMMIT);
         expect(send(calls, value).allow).toBe(true);
     });
 

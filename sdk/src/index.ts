@@ -124,6 +124,7 @@ export {
     type DecodedLog,
     type LogPosition,
     logReadRetry,
+    ForeignLogError,
     PRUNED_HISTORY_ATTEMPTS,
     RATE_LIMIT_ATTEMPTS,
     type LogReadRetryKind,
@@ -198,7 +199,7 @@ export {
     isNewProcessId,
     ZERO_PROCESS_ID,
 } from "./commitments.js";
-export type { CommitmentParams } from "./commitments.js";
+export type { CommitmentDomain, CommitmentParams } from "./commitments.js";
 
 // Bond calculator
 export {
@@ -236,7 +237,6 @@ export {
     MULTICALL3_ABI,
     orderFee,
     orderFeeShares,
-    orderFeeCalls,
     orderFeeBundle,
     coreCommittingCall,
     planOrderFee,
@@ -253,18 +253,18 @@ export {
     BATCH_LANDING_ABI,
     DELEGATIONS_PARAMETERS,
     DELEGATION_FRAMEWORK,
-    DELEGATION_TYPES,
+    DELEGATION_ROOT_AUTHORITY,
     ETH_ALLOWANCE_PERMISSION,
     EXECUTIONS_PARAMETERS,
-    ROOT_AUTHORITY,
     batchOrderCost,
     batchOrderFeesPaidIn,
+    delegationTypedData,
     grantsOrderAllowance,
     orderAllowanceRequest,
     requestOrderAllowance,
     signOrderAllowance,
 } from "./orderPayment.js";
-export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, WalletRpc } from "./orderPayment.js";
+export type { BatchCommit, BatchOrderCost, BatchOrderFeesPaid, ExecutionPermissionRequest, UnsignedDelegation, WalletRpc } from "./orderPayment.js";
 export type { OrderFeeRole, OrderFeePaid, OrderFeeBundleCalls, OrderFeeRecipients, OrderFeeShare, OrderFeeQuote, ProcessDesigner, ProcessDesignerReader, Call3Value, CommittingCall, OrderFeePlanClient } from "./orderFee.js";
 
 // A failed read: the contract's refusal, by kind, or the read's own failure.

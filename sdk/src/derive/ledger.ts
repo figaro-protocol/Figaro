@@ -22,7 +22,7 @@
  * Amounts in different tokens are never summed: each token has its own row.
  */
 
-import type { Address, Hex } from "../types.js";
+import { hexEqual, type Address, type Hex } from "../types.js";
 import type { ResolutionGraph } from "./graphs.js";
 import { nameUnreadResolution, sidePosition, type LedgerSide } from "./position.js";
 import type { ReadScope, Unread } from "./scope.js";
@@ -90,7 +90,6 @@ function emptyTotals(): LedgerTotals {
  * order has a row for each side.
  */
 export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: ReadScope): WalletLedger {
-    const lc = wallet.toLowerCase();
     const byToken = new Map<string, LedgerToken>();
     const orders: LedgerOrder[] = [];
     const payoutMismatches: Hex[] = [];
@@ -100,8 +99,8 @@ export function walletLedger(graph: ResolutionGraph, wallet: Address, scope: Rea
         const tokenKey = chain.token.toLowerCase();
         for (const entry of chain.orders) {
             const sides: LedgerSide[] = [];
-            if (entry.buyer.toLowerCase() === lc) sides.push("buyer");
-            if (entry.seller.toLowerCase() === lc) sides.push("seller");
+            if (hexEqual(entry.buyer, wallet)) sides.push("buyer");
+            if (hexEqual(entry.seller, wallet)) sides.push("seller");
             if (sides.length === 0) continue;
 
             let row = byToken.get(tokenKey);

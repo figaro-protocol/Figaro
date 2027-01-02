@@ -27,7 +27,7 @@ import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodePac
 import type { SequencerQuote } from "./agent/sequencer.js";
 import { BATCH_VERIFIER_ABI } from "./abis.js";
 import { orderFee, type OrderFeePaid } from "./orderFee.js";
-import { hexEqual, isBytesHex, isPlainRecord, type Address, type Hex } from "./types.js";
+import { hexEqual, isBytesHex, isHexQuantity, isPlainRecord, type Address, type Hex } from "./types.js";
 
 /** What an order costs its party on the batch path, in wei. */
 export interface BatchOrderCost {
@@ -116,7 +116,7 @@ export async function grantsOrderAllowance(wallet: WalletRpc, chainId: number): 
     }
     const kind = isPlainRecord(answer) ? answer[ETH_ALLOWANCE_PERMISSION] : undefined;
     if (!isPlainRecord(kind) || !Array.isArray(kind.chainIds) || !Array.isArray(kind.ruleTypes)) return false;
-    return kind.ruleTypes.includes("expiry") && kind.chainIds.some((id) => typeof id === "string" && /^0x[0-9a-f]+$/i.test(id) && BigInt(id) === BigInt(chainId));
+    return kind.ruleTypes.includes("expiry") && kind.chainIds.some((id) => isHexQuantity(id) && BigInt(id) === BigInt(chainId));
 }
 
 /**
@@ -167,11 +167,11 @@ export const DELEGATION_FRAMEWORK = {
 
 /** The authority of a delegation from the account itself (`ROOT_AUTHORITY`,
  *  `src/DelegationManager.sol` of the framework). */
-export const ROOT_AUTHORITY: Hex = `0x${"ff".repeat(32)}`;
+export const DELEGATION_ROOT_AUTHORITY: Hex = `0x${"ff".repeat(32)}`;
 
 /** The typed data of a delegation (`DELEGATION_TYPEHASH`, `CAVEAT_TYPEHASH`,
  *  `src/utils/Constants.sol` of the framework). */
-export const DELEGATION_TYPES = {
+const DELEGATION_TYPES = {
     Delegation: [
         { name: "delegate", type: "address" },
         { name: "delegator", type: "address" },
@@ -184,6 +184,30 @@ export const DELEGATION_TYPES = {
         { name: "terms", type: "bytes" },
     ],
 } as const;
+
+/** A delegation before it is signed, under the framework's own field names. */
+export interface UnsignedDelegation {
+    delegate: Address;
+    delegator: Address;
+    authority: Hex;
+    caveats: readonly { enforcer: Address; terms: Hex }[];
+    salt: bigint;
+}
+
+/** The typed data the delegator signs to grant `delegation` on `chainId`,
+ *  redeemed at `delegationManager`. */
+export function delegationTypedData(
+    delegation: UnsignedDelegation,
+    chainId: number,
+    delegationManager: Address = DELEGATION_FRAMEWORK.delegationManager,
+) {
+    return {
+        domain: { name: "DelegationManager", version: "1", chainId, verifyingContract: delegationManager },
+        types: DELEGATION_TYPES,
+        primaryType: "Delegation" as const,
+        message: delegation,
+    };
+}
 
 /** A delegation as `redeemDelegations` takes it, from the leaf, whose
  *  delegate redeems, to the root, whose delegator's ETH moves
@@ -209,7 +233,7 @@ export async function signOrderAllowance(
     const delegation = {
         delegate: terms.operator,
         delegator: account.address,
-        authority: ROOT_AUTHORITY,
+        authority: DELEGATION_ROOT_AUTHORITY,
         caveats: [
             { enforcer: DELEGATION_FRAMEWORK.nativeTokenTransferAmountEnforcer, terms: toHex(terms.amount, { size: 32 }), args: "0x" as Hex },
             // The two thresholds: from any time (0), until the expiry.
@@ -217,12 +241,7 @@ export async function signOrderAllowance(
         ],
         salt: terms.salt,
     };
-    const signature = await account.signTypedData({
-        domain: { name: "DelegationManager", version: "1", chainId: terms.chainId, verifyingContract: DELEGATION_FRAMEWORK.delegationManager },
-        types: DELEGATION_TYPES,
-        primaryType: "Delegation",
-        message: delegation,
-    });
+    const signature = await account.signTypedData(delegationTypedData(delegation, terms.chainId));
     return encodeAbiParameters(DELEGATIONS_PARAMETERS, [[{ ...delegation, signature }]]);
 }
 

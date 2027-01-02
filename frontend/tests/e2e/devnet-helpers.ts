@@ -20,7 +20,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { MULTICALL3_ABI, MULTICALL3_ADDRESS, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
+import { ERC20_ABI, MULTICALL3_ABI, MULTICALL3_ADDRESS, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../../scripts/publish-content.mjs';
 import { readEnvLines } from '../../../scripts/env-lines.mjs';
 import { E2E_CHAIN, E2E_SEPOLIA_RPC_URL } from '../../scripts/e2e-chain.mjs';
@@ -188,16 +188,10 @@ export async function pinnedAgreement(page: Page, checkoutHash: string, wallets:
 // at the top of each spec.
 
 /** The local chain's test token: the ERC-20 calls the tests make, and its open mint. */
-export const TEST_TOKEN_ABI = parseAbi([
-    'function balanceOf(address account) view returns (uint256)',
-    'function allowance(address owner, address spender) view returns (uint256)',
-    'function approve(address spender, uint256 amount) returns (bool)',
-    'function transfer(address to, uint256 amount) returns (bool)',
-    'function decimals() view returns (uint8)',
-    'function symbol() view returns (string)',
+export const TEST_TOKEN_ABI = [...ERC20_ABI, ...parseAbi([
     'function mint(address to, uint256 amount)',
     'event Approval(address indexed owner, address indexed spender, uint256 value)',
-]);
+])] as const;
 
 export const VENUE_ABI = parseAbi([
     'function rateNumerator() view returns (uint256)',
