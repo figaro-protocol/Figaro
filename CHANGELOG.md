@@ -29,6 +29,11 @@ changed.
   gateway answered for, apart from those that are not there. The audit page's hash search says when
   a read it needs failed. The banner that says the network cannot be reached asks the endpoint the
   page itself reads through.
+- **A silent gateway no longer holds a read.** The site gives each IPFS gateway 30 seconds, as the
+  agents' runtime does, and then asks the next one. It set no limit before, so a gateway that took
+  the connection and never answered kept the others from being asked. The figure stands once, in the
+  SDK (`IPFS_GATEWAY_TIMEOUT_MS`). An agreement that no gateway served is a failed read; the site
+  took it for an agreement that is not there when the last gateway answered an error status.
 - **Member profiles.** A token whose symbol could not be read holds the profile back, with the
   reason and a button that reads it again; it was left out of the profile before. The form's draft
   keeps that row, so a reload no longer loses the typed address, and the review page refuses to
@@ -62,7 +67,7 @@ changed.
   `coreCommittingCall` does, and `DELEGATION_TYPES`, which `delegationTypedData` replaces. Renamed:
   `ROOT_AUTHORITY` is `DELEGATION_ROOT_AUTHORITY`, and the type `PublishedSealingKeyField` of
   `/handoff` is `MemberSealingKey`. Added at the root: `codeDigests`, `linkExpectation`,
-  `statedValue`, `ForeignLogError`, `logPlace`, `documentFailureText`, `fetchIpfsBytes`,
+  `statedValue`, `IPFS_GATEWAY_TIMEOUT_MS`, `ForeignLogError`, `logPlace`, `documentFailureText`, `fetchIpfsBytes`,
   `readDocumentAt`, `walkDocumentAddresses`, `pinnedAgreement` and `CHECKOUT_QUANTITY_SOURCE`, with
   the types `CodeDigests`, `LinkExpectation`, `StatedValue`, `CommitmentDomain`,
   `UnsignedDelegation`, `DocumentAnswer` and `DocumentReadOptions`. Added to `/clauses`:
