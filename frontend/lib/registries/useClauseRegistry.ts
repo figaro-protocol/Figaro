@@ -22,7 +22,7 @@
  */
 
 import { CLAUSE_KIND } from "@/lib/registries/contracts";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import { createKeyRegistryScan, type KeyRegistryRow } from "@/lib/registries/registryEventScan";
 

@@ -13,7 +13,8 @@
 import { readJsonStorage, writeJsonStorage } from "@/lib/shared/storage";
 import { activeChain } from "@/lib/shared/chains";
 
-const STORAGE_KEY = "figaro.user-endpoints";
+/** The local storage key of the reader's own endpoints. */
+export const USER_ENDPOINTS_STORAGE_KEY = "figaro.user-endpoints";
 
 /** The route where any visitor enters its own endpoints. */
 export const OWN_ENDPOINTS_HREF = "/endpoints";
@@ -94,19 +95,31 @@ export function sanitizeEndpointUrl(value: unknown): string | undefined {
     return trimmed.replace(/\/$/, "");
 }
 
-/** A bearer token is one run of printable ASCII — anything else is dropped
- *  rather than placed in a request header. */
-function sanitizeBearerToken(value: unknown): string | undefined {
-    if (typeof value !== "string") return undefined;
-    const trimmed = value.trim();
-    return /^[\x21-\x7e]+$/.test(trimmed) ? trimmed : undefined;
-}
+/** A value that is one word of the form `pattern` allows, trimmed; anything else is dropped. */
+const oneWord = (pattern: RegExp) => (value: unknown): string | undefined => {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    return pattern.test(trimmed) ? trimmed : undefined;
+};
+/** A bearer token is one run of printable ASCII: nothing else is placed in a request header. */
+const sanitizeBearerToken = oneWord(/^[\x21-\x7e]+$/);
 
-/** An interface name is one run of lowercase letters, digits and hyphens. */
-function sanitizeInterfaceName(value: unknown): string | undefined {
-    if (typeof value !== "string") return undefined;
-    const trimmed = value.trim();
-    return /^[a-z0-9][a-z0-9-]*$/.test(trimmed) ? trimmed : undefined;
+/** Every endpoint field that is not per chain, and what it may hold: read and
+ *  written through this one table. */
+const SANITIZERS = {
+    ipfsApiUrl: sanitizeEndpointUrl,
+    pinServiceUrl: sanitizeEndpointUrl,
+    pinServiceToken: sanitizeBearerToken,
+    // One run of lowercase letters, digits and hyphens.
+    pinServiceInterface: oneWord(/^[a-z0-9][a-z0-9-]*$/),
+    ipfsGatewayUrl: sanitizeEndpointUrl,
+    geocodeUrl: sanitizeEndpointUrl,
+    analystUrl: sanitizeEndpointUrl,
+    analystToken: sanitizeBearerToken,
+} satisfies Record<Exclude<keyof UserEndpointOverrides, "rpcUrl" | "crossCheckRpcUrl">, (value: unknown) => string | undefined>;
+
+/** `from`'s fields of that table, each sanitized. */
+function sanitizedFields(from: UserEndpointOverrides): Partial<Record<keyof typeof SANITIZERS, string>> {
+    return Object.fromEntries(Object.entries(SANITIZERS).map(([field, sanitize]) => [field, sanitize(from[field as keyof typeof SANITIZERS])]));
 }
 
 /** What the browser stores: the reader's endpoints, the RPC ones by chain id. */
@@ -116,7 +129,7 @@ type StoredEndpoints = Omit<UserEndpointOverrides, "rpcUrl" | "crossCheckRpcUrl"
 };
 
 function readStored(): StoredEndpoints {
-    return readJsonStorage<StoredEndpoints>(STORAGE_KEY, {});
+    return readJsonStorage<StoredEndpoints>(USER_ENDPOINTS_STORAGE_KEY, {});
 }
 
 /** The reader's endpoints, the RPC one being `chainId`'s (the page's chain by default). */
@@ -125,14 +138,7 @@ export function readUserEndpoints(chainId: number = activeChain.id): UserEndpoin
     return {
         rpcUrl: sanitizeEndpointUrl(raw.rpcUrls?.[String(chainId)]),
         crossCheckRpcUrl: sanitizeEndpointUrl(raw.crossCheckRpcUrls?.[String(chainId)]),
-        ipfsApiUrl: sanitizeEndpointUrl(raw.ipfsApiUrl),
-        pinServiceUrl: sanitizeEndpointUrl(raw.pinServiceUrl),
-        pinServiceToken: sanitizeBearerToken(raw.pinServiceToken),
-        pinServiceInterface: sanitizeInterfaceName(raw.pinServiceInterface),
-        ipfsGatewayUrl: sanitizeEndpointUrl(raw.ipfsGatewayUrl),
-        geocodeUrl: sanitizeEndpointUrl(raw.geocodeUrl),
-        analystUrl: sanitizeEndpointUrl(raw.analystUrl),
-        analystToken: sanitizeBearerToken(raw.analystToken),
+        ...sanitizedFields(raw),
     };
 }
 
@@ -154,16 +160,9 @@ function withChainEntry(stored: Record<string, unknown> | undefined, chainId: nu
  *  entry is kept as it was. */
 export function writeUserEndpoints(next: UserEndpointOverrides, chainId: number = activeChain.id): void {
     const stored = readStored();
-    writeJsonStorage(STORAGE_KEY, {
+    writeJsonStorage(USER_ENDPOINTS_STORAGE_KEY, {
         rpcUrls: withChainEntry(stored.rpcUrls, chainId, next.rpcUrl),
         crossCheckRpcUrls: withChainEntry(stored.crossCheckRpcUrls, chainId, next.crossCheckRpcUrl),
-        ipfsApiUrl: sanitizeEndpointUrl(next.ipfsApiUrl),
-        pinServiceUrl: sanitizeEndpointUrl(next.pinServiceUrl),
-        pinServiceToken: sanitizeBearerToken(next.pinServiceToken),
-        pinServiceInterface: sanitizeInterfaceName(next.pinServiceInterface),
-        ipfsGatewayUrl: sanitizeEndpointUrl(next.ipfsGatewayUrl),
-        geocodeUrl: sanitizeEndpointUrl(next.geocodeUrl),
-        analystUrl: sanitizeEndpointUrl(next.analystUrl),
-        analystToken: sanitizeBearerToken(next.analystToken),
+        ...sanitizedFields(next),
     });
 }

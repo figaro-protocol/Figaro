@@ -10,7 +10,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import * as race from "@/lib/checkout/dispatchRace";
 import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel";
-import { createNullChannel } from "@/lib/data/handoff/nullChannel";
+import { NO_PUSH_CHANNEL_LINE, createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
@@ -142,7 +142,7 @@ describe("the race with no push channel open for the buyer's wallet", () => {
         const message = (race as { raceNoWinnerMessage?: (a: { noPushChannel: boolean; anyEndpoint: boolean }) => string }).raceNoWinnerMessage;
         expect(message).toBeTypeOf("function");
         expect(message!({ noPushChannel: true, anyEndpoint: false })).toBe(
-            "No seller could be reached: No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent. Pick a seller directly.",
+            `No seller could be reached: ${NO_PUSH_CHANNEL_LINE} Pick a seller directly.`,
         );
         expect(message!({ noPushChannel: true, anyEndpoint: true })).toMatch(/^No candidate countersigned\. The sellers with no agent endpoint could not be reached: No push channel is open between this wallet and the counterparty/);
         expect(message!({ noPushChannel: false, anyEndpoint: false })).toBe("No candidate countersigned within the race window — try again, or pick a seller directly.");

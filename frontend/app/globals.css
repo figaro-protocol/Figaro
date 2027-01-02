@@ -37,12 +37,14 @@
 
     h2 {
         @apply text-heading-h2;
-        margin-top: 2.5rem;
-        margin-bottom: 1.2rem;
     }
 
     h3 {
         @apply text-heading-h3;
+    }
+
+    h2,
+    h3 {
         margin-top: 2.5rem;
         margin-bottom: 1.2rem;
     }
@@ -53,7 +55,7 @@
        so links don't pull the heading-only color into every nav row, footer
        column, and inline body link. */
     a {
-        @apply text-ink-primary transition-colors duration-200;
+        @apply text-ink-primary;
         text-decoration: none;
         text-underline-offset: 4px;
         text-decoration-thickness: 1.5px;
@@ -68,7 +70,7 @@
        Components opt out by setting their own bg/border classes. */
     button,
     .btn {
-        @apply rounded-tile border border-default-strong bg-subtle text-ink-heading px-lg py-sm font-medium transition-colors duration-200;
+        @apply rounded-tile border border-default-strong bg-subtle text-ink-heading px-lg py-sm font-medium;
     }
 
     button:hover,

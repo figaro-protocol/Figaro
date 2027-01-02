@@ -11,6 +11,7 @@ import {
     writeThemeChoice,
     type ThemeChoice,
 } from "@/lib/shared/theme";
+import { createVersionStore } from "@/lib/shared/versionStore";
 
 const LABELS: Record<ThemeChoice, string> = {
     system: "System theme",
@@ -22,20 +23,20 @@ const LABELS: Record<ThemeChoice, string> = {
 // where storage refuses the write is held for this page's life in `unsaved`.
 // Another tab's change arrives as a `storage` event.
 let unsaved: ThemeChoice | null = null;
-const listeners = new Set<() => void>();
+const changes = createVersionStore();
 
 function subscribe(listener: () => void) {
-    listeners.add(listener);
+    const unsubscribe = changes.subscribe(listener);
     window.addEventListener("storage", listener);
     return () => {
-        listeners.delete(listener);
+        unsubscribe();
         window.removeEventListener("storage", listener);
     };
 }
 
 function choose(next: ThemeChoice) {
     unsaved = writeThemeChoice(next) ? null : next;
-    listeners.forEach((listener) => listener());
+    changes.bump();
 }
 
 const storedChoice = (): ThemeChoice => unsaved ?? readThemeChoice();

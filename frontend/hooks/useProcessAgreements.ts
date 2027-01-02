@@ -23,13 +23,14 @@
  * wallet connected none is read.
  */
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import { holderPrefix, type WitnessHolder } from "@/lib/shared/holderStorage";
 import { ZERO_BYTES32 } from "@/lib/shared/evm";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { ABSENT, PENDING, present, type NetworkRead, type UnreadState } from "@/lib/shared/networkRead";
+import { createVersionStore, type VersionStore } from "@/lib/shared/versionStore";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { orderCheckoutHashes } from "@/lib/core/orderCheckoutHashes";
 
@@ -47,20 +48,19 @@ type CacheStore = {
     cache: Map<string, Agreement>;
     inflight: Set<string>;
     failed: Map<string, UnreadState>;
-    subscribers: Set<() => void>;
     /** For each hash, how many mounted consumers ask for it. A failed read is
      *  read again while the count is above zero, whichever consumer asked. */
     wanted: Map<string, number>;
     /** The pending re-read of each failed hash. */
     retries: Map<string, ReturnType<typeof setTimeout>>;
     /** Bumped on every change, so a consumer compares the store it rendered
-     *  against the store it subscribes to (`useSyncExternalStore`). */
-    revision: number;
+     *  against the store it subscribes to. */
+    changes: VersionStore;
 };
 function newStore(holder: WitnessHolder | null): CacheStore {
     return {
-        holder, cache: new Map(), inflight: new Set(), failed: new Map(), subscribers: new Set(),
-        wanted: new Map(), retries: new Map(), revision: 0,
+        holder, cache: new Map(), inflight: new Set(), failed: new Map(),
+        wanted: new Map(), retries: new Map(), changes: createVersionStore(),
     };
 }
 /** The holder's store; one per wallet and chain, and one for no wallet. */
@@ -77,12 +77,6 @@ function getStore(holder: WitnessHolder | null): CacheStore {
     return store;
 }
 
-/** Tell every consumer the store changed. */
-function notify(store: CacheStore): void {
-    store.revision += 1;
-    for (const sub of store.subscribers) sub();
-}
-
 /** Read `hash` into the store. A failed read is not final: the pin may not
  *  have reached the node yet, or the URI pointer is written a moment after the
  *  page asked. It is read again on the content-retry schedule while any
@@ -95,12 +89,12 @@ function notify(store: CacheStore): void {
 function readAgreement(store: CacheStore, hash: string, attempt: number): void {
     store.inflight.add(hash);
     store.failed.delete(hash);
-    notify(store);
+    store.changes.bump();
     void fetchAgreement(hash, null, { holder: store.holder }).then((result) => {
         store.inflight.delete(hash);
         if (result.status === "present") store.cache.set(hash, result.value);
         else store.failed.set(hash, result);
-        notify(store);
+        store.changes.bump();
         if (result.status === "present" || !(store.wanted.get(hash) ?? 0)) return;
         const pending = new Set<ReturnType<typeof setTimeout>>();
         scheduleContentRetry(pending, attempt, () => {
@@ -127,18 +121,10 @@ function useAgreementHydration(checkoutHashes: string[]): { store: CacheStore; v
     const store = getStore(holder);
 
     // Subscribe to cache mutations — any consumer's hydration completing
-    // triggers a re-render here too. The store's revision is the snapshot:
-    // a read that lands after this consumer rendered and before it subscribed
-    // notifies no one here, and React re-renders on the revision it then
-    // finds moved; with a subscription made in a plain effect that landing
-    // was lost for the life of the page.
-    const subscribe = useCallback((onChange: () => void) => {
-        store.subscribers.add(onChange);
-        return () => {
-            store.subscribers.delete(onChange);
-        };
-    }, [store]);
-    const version = useSyncExternalStore(subscribe, () => store.revision, () => 0);
+    // triggers a re-render here too. A read that lands after this consumer
+    // rendered and before it subscribed notifies no one here, and React
+    // re-renders on the version it then finds moved.
+    const version = store.changes.useVersion();
 
     // Stabilize the hydration dep: drive the effect by the set of distinct
     // named hashes, not by the parent's array identity.

@@ -115,15 +115,20 @@ function fileForm(body: Blob): FormData {
     return form;
 }
 
+/** What an upload answered: the address under `field` of its JSON, null where it names none. */
+async function addAnswer(res: Response, field: string): Promise<AddAnswer> {
+    if (!res.ok) return { ok: false, status: res.status, statusText: res.statusText, detail: "" };
+    const cid = (await safeJsonFromResponse<Record<string, unknown>>(res))?.[field];
+    return { ok: true, cid: typeof cid === "string" && cid ? cid : null };
+}
+
 /** The visitor's own IPFS node, through the node's HTTP API (`/api/v0/…`). */
 export function nodePublisher(api: string): ContentPublisher {
     return {
         remote: false,
         async add(body, timeoutMs) {
             const res = await fetchWithin(`${api}/api/v0/add?pin=true`, { method: "POST", body: fileForm(body) }, timeoutMs);
-            if (!res.ok) return { ok: false, status: res.status, statusText: res.statusText, detail: "" };
-            const result = await safeJsonFromResponse<{ Hash?: unknown }>(res);
-            return { ok: true, cid: typeof result?.Hash === "string" && result.Hash ? result.Hash : null };
+            return addAnswer(res, "Hash");
         },
         async putKeccakRawBlock(bytes, timeoutMs) {
             const res = await fetchWithin(
@@ -182,9 +187,7 @@ const FILE_UPLOAD: PinServiceInterface = {
                 { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: fileForm(body) },
                 timeoutMs,
             );
-            if (!res.ok) return { ok: false, status: res.status, statusText: res.statusText, detail: "" };
-            const result = await safeJsonFromResponse<{ IpfsHash?: unknown }>(res);
-            return { ok: true, cid: typeof result?.IpfsHash === "string" && result.IpfsHash ? result.IpfsHash : null };
+            return addAnswer(res, "IpfsHash");
         },
         async putKeccakRawBlock() {
             // The caller's publish stays absent by its own design

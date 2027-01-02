@@ -6,7 +6,6 @@
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { hexToBytes, keccak256, type Hex } from "viem";
-import { type Commitment } from "@figaro-protocol/sdk";
 import { decodeContentFromSpec, encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { extractOverlays, type RecoveredAttestation } from "@figaro-protocol/sdk/derive";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
@@ -15,8 +14,6 @@ import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { publishWitnessContent } from "@/lib/core/witnessContent";
 import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
-
-vi.mock("@/lib/core/signedCommitment", () => ({ restoreSignedProcessId: (c: Commitment) => c }));
 
 const CLAUSE = "test-versioned-ladder";
 

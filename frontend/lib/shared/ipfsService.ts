@@ -372,12 +372,11 @@ export function ipfsTimeoutForBytes(bytes: number): number {
     );
 }
 
-const ALLOWED_FILE_TYPES = new Set([
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "image/svg+xml",
+/** The image types an upload takes. */
+export const IMAGE_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"] as const;
+
+const ALLOWED_FILE_TYPES = new Set<string>([
+    ...IMAGE_FILE_TYPES,
     // Affixable DOCUMENTS (a consent clause anchors legal text by keccak256;
     // the artifact pins so a counterparty can verify by rehashing).
     "application/pdf",
@@ -444,8 +443,7 @@ class DefaultIpfsService implements IpfsService {
     }
 
     async pinJSON(data: unknown): Promise<string> {
-        const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
-        return this.add(blob, "IPFS pin failed", "IPFS pin returned no CID");
+        return this.pinBlob(new Blob([JSON.stringify(data)], { type: "application/json" }));
     }
 
     async pinBlob(blob: Blob): Promise<string> {

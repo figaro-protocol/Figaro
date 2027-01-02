@@ -14,7 +14,7 @@
 import { useState } from "react";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { STAKE_REFUSED } from "@/lib/shared/errors";
 
 /** The state of the field beside one claim, from that claim's failure line. */
@@ -25,7 +25,7 @@ export function useStakeRecipient(error: string | null) {
     const [offered, setOffered] = useState(false);
     if (error === STAKE_REFUSED && !offered) setOffered(true);
     const entered = text.trim();
-    const to = offered && isValidAddress(entered) ? (entered as `0x${string}`) : null;
+    const to = offered && isAddressHex(entered) ? (entered as `0x${string}`) : null;
     return {
         offered,
         text,

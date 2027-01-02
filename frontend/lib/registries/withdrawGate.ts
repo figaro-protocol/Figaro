@@ -47,13 +47,23 @@ import { getCoreEvents } from "@/lib/core/indexer";
 import { fetchAgreement, witnessedAgreementUri } from "@/lib/core/agreementFetch";
 import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
-import { isValidAddress } from "@/lib/shared/evm";
+import { AGREEMENT_KIND, CLAUSE_KIND, PROCESS_DESIGN_KIND } from "@/lib/registries/contracts";
+import { isAddressHex } from "@/lib/shared/evm";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 
 export type WithdrawClauseOrProcessDesign =
     | { kind: "clause"; clauseKey: `0x${string}` }
     | { kind: "process-design"; processDesignHash: `0x${string}` }
     | { kind: "agreement"; agreementHash: `0x${string}` };
+
+/** Where a registration stands in the list of keys, by its family's target. */
+export function registrationOf(target: WithdrawClauseOrProcessDesign): { kind: `0x${string}`; key: `0x${string}`; noun: "clause" | "agreement" | "process design" } {
+    switch (target.kind) {
+        case "clause": return { kind: CLAUSE_KIND, key: target.clauseKey, noun: "clause" };
+        case "process-design": return { kind: PROCESS_DESIGN_KIND, key: target.processDesignHash, noun: "process design" };
+        case "agreement": return { kind: AGREEMENT_KIND, key: target.agreementHash, noun: "agreement" };
+    }
+}
 
 /** Read every in-flight order off-chain, then resolve each to its committed
  *  agreement (best-effort — an order `holder` never witnessed has no URI and
@@ -108,11 +118,8 @@ export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrProcessDesign |
     // when the target changes (a process design is identified by its process design hash).
     const clauseOrProcessDesignKey = useMemo(() => {
         if (!clauseOrProcess) return null;
-        switch (clauseOrProcess.kind) {
-            case "clause": return `clause:${clauseOrProcess.clauseKey}`;
-            case "process-design": return `process-design:${clauseOrProcess.processDesignHash}`;
-            case "agreement": return `agreement:${clauseOrProcess.agreementHash}`;
-        }
+        const { kind, key } = registrationOf(clauseOrProcess);
+        return `${kind}:${key}`;
     }, [clauseOrProcess]);
 
     // A new target reads as pending from the render it changes in
@@ -125,7 +132,7 @@ export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrProcessDesign |
 
     useEffect(() => {
         const core = CONTRACTS.core;
-        if (!clauseOrProcess || !isValidAddress(core)) return;
+        if (!clauseOrProcess || !isAddressHex(core)) return;
         return applyUntilCleanup(readNetwork("useWithdrawGate", async () => {
             const agreements = await resolveInFlightAgreements(holder);
             return clauseOrProcess.kind === "clause"

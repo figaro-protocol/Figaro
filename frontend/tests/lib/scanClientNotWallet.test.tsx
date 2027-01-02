@@ -48,7 +48,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock(
 ));
 
 import { connectorFirstTransport } from "@/lib/shared/connectors";
-import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
+import { useWalletProcessRows } from "@/hooks/useWalletProcessRows";
 
 const PROCESS = word(0x51);
 

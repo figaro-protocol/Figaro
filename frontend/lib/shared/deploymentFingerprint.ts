@@ -20,7 +20,7 @@
  */
 import { sha256 } from "viem";
 import { pageRecord } from "@/lib/shared/chains";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 
 // fingerprint-fields:start
 const OPERATIVE_FIELDS = [
@@ -42,7 +42,7 @@ function canonicalSerialization(): string | null {
     const lines: string[] = [];
     for (const field of OPERATIVE_FIELDS) {
         const value = record[field];
-        if (!value || !isValidAddress(value)) continue;
+        if (!value || !isAddressHex(value)) continue;
         lines.push(`${field}=${value.toLowerCase()}`);
     }
     if (lines.length !== OPERATIVE_FIELDS.length) return null;

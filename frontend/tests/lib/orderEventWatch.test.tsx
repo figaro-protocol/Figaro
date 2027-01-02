@@ -19,7 +19,7 @@
  * consumers as a direct one does.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { buyerSignedPayload, madeUpCommitment } from "../support/madeUpCommitment";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
@@ -76,11 +76,12 @@ vi.mock("@/lib/shared/e2e", async (importOriginal) => ({
 }));
 
 import { connectorFirstTransport } from "@/lib/shared/connectors";
-import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
+import { useWalletProcessRows } from "@/hooks/useWalletProcessRows";
 import { useIsUncommitted } from "@/lib/checkout/orderPendingSellerSignature";
 import { useProcessOrders, useWalletOrders } from "@/hooks/useProcessOrders";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";
+import { useOrderStore } from "@/lib/core/store";
 import { mapRead, present } from "@/lib/shared/networkRead";
 
 const PROCESS = word(0x51);
@@ -179,6 +180,17 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
         // Every log read since the commit was seen starts past block 10, the
         // cursor the first scan left: none starts from the deployment's block.
         expect(scan.fromBlocks.every((from) => from >= 11n)).toBe(true);
+    });
+
+    it("an act that landed in this tab has both views of the wallet's orders read again, with no new block", async () => {
+        const { result } = renderConsumers();
+        await readsAnswerEmpty(result);
+        const before = result.current;
+        act(() => useOrderStore.getState().bumpProcessReload());
+        await waitFor(() => {
+            expect(result.current.summaries).not.toBe(before.summaries);
+            expect(result.current.rows).not.toBe(before.rows);
+        });
     });
 
     it("while the scan service refuses, the consumers read failed; once it answers, they read again", async () => {

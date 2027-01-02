@@ -162,7 +162,7 @@ describe("useProcessAgreementReads", () => {
         expect(m.fetch).toHaveBeenCalledTimes(1);
     });
 
-    it("under StrictMode's double effects: one fetch, the answer reaches the consumer, and unmounting leaves no subscriber", async () => {
+    it("under StrictMode's double effects: one fetch, the answer reaches the consumer, and unmounting leaves nothing asked for", async () => {
         const slow = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation(() => slow.promise);
         const { result, unmount } = renderHook(() => useProcessAgreementReads([LOADS]), { wrapper: StrictMode });
@@ -172,8 +172,8 @@ describe("useProcessAgreementReads", () => {
         await act(async () => { slow.resolve(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(LOADS)).toEqual(present(AGREEMENT)));
         unmount();
-        const store = (window as unknown as { __FIGARO_AGREEMENT_STORES__: Map<string, { subscribers: Set<unknown> }> }).__FIGARO_AGREEMENT_STORES__.get("")!;
-        expect(store.subscribers.size).toBe(0);
+        const store = (window as unknown as { __FIGARO_AGREEMENT_STORES__: Map<string, { wanted: Map<string, number> }> }).__FIGARO_AGREEMENT_STORES__.get("")!;
+        expect(store.wanted.size).toBe(0);
     });
 
     it("the agreements map holds only the loaded agreements", async () => {

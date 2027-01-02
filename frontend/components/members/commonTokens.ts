@@ -13,7 +13,7 @@
  * the chain itself.
  */
 
-import { ZERO_ADDRESS, isValidAddress } from "@/lib/shared/evm";
+import { ZERO_ADDRESS, isAddressHex } from "@/lib/shared/evm";
 import { DEVNET_CHAIN_ID } from "@/lib/shared/chains";
 import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 
@@ -32,7 +32,7 @@ export type CommonToken = Pick<AcceptedTokenMetadata, "address" | "symbol" | "na
 function normalizeAddress(value: string | undefined): `0x${string}` | undefined {
     const trimmed = (value ?? "").trim();
     if (!trimmed || trimmed === ZERO_ADDRESS) return undefined;
-    if (!isValidAddress(trimmed)) return undefined;
+    if (!isAddressHex(trimmed)) return undefined;
     return trimmed as `0x${string}`;
 }
 

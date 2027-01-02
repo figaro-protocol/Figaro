@@ -97,6 +97,7 @@ vi.mock("@/lib/data/agreementPublish", () => ({
 import OrdersListPage from "@/app/(app)/orders/page";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
+import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { markedOrder } from "../support/signedOrder";
@@ -204,7 +205,7 @@ describe("/orders — Send of a signed order the channel refuses", () => {
             fireEvent.click(await screen.findByTestId("btn-send-unsent"));
             // The send reads the seller's profile and checks its key's signature first.
             expect((await screen.findByTestId("order-unsent-error", {}, { timeout: 10000 })).textContent).toBe(
-                "No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.",
+                NO_PUSH_CHANNEL_LINE,
             );
             expect(unsent.kept).not.toHaveBeenCalled();
             expect(screen.getByTestId("order-unsent-row")).toBeInTheDocument();

@@ -23,11 +23,12 @@ import {
 } from "@figaro-protocol/sdk";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 import { committedRow, type Order } from "@/lib/core/store";
-import { committedRowCommitment, restoreSignedProcessId, rowContract } from "@/lib/core/signedCommitment";
+import { committedRowCommitment } from "@/lib/core/signedCommitment";
 import { attestationCall, attestationContentRef, attestationReceipt } from "@/lib/core/useAttestationCoordinatorActions";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { hexEqual } from "@/lib/shared/evm";
+import { shortHash } from "@/lib/shared/formatHex";
 import { attestationContentFields, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import type { AttestProvenanceLeafCapabilityAction, CapabilityActionDescriptor, SubmitClauseAttestationCapabilityAction } from "@/lib/semantic/models";
 
@@ -49,7 +50,7 @@ export interface CapabilityExecutorDeps {
     processOrders: readonly Order[];
     processAgreements: Map<string, Agreement>;
     /** FigaroCore resolve — buyer dominance's single signature. */
-    resolveProcess: (processId: string, commitments: ReturnType<typeof restoreSignedProcessId>[]) => Promise<Hex | undefined | void>;
+    resolveProcess: (processId: string, commitments: Commitment[]) => Promise<Hex | undefined | void>;
     /** The batch path's resolve: the buyer's `ResolveProcess` signed under
      *  the verifier's domain and sent to a relay (`useRelayActions`). Absent,
      *  a batched process's resolve is refused. */
@@ -89,7 +90,9 @@ function unreadOrder(order: Order): never {
  * the store carry the derived processId), under the connected chain's id, the
  * domain the commitments were signed in. A process is on one path (the two
  * share no state): its orders are restored under that path's domain.
- * Throws with no open order or no connected chain.
+ * Throws with no open order, no connected chain, or a row whose fields do not
+ * hash to its own order hash (`committedRowCommitment`): the process resolves
+ * whole or not at all, and the Core would refuse that row.
  */
 export function activeProcessCommitments(processOrders: readonly Order[], targetProcessId: string, chainId: number | undefined) {
     const activeOrders = processOrders.filter(
@@ -100,12 +103,9 @@ export function activeProcessCommitments(processOrders: readonly Order[], target
     const onBatchPath = activeOrders.some((order) => order.path === "batch");
     const commitments = activeOrders.map((order) => {
         const row = committedRow(order) ?? unreadOrder(order);
-        const { orderHash: _orderHash, ...commitment } = row;
-        const path = onBatchPath ? "batch" : "direct";
-        // A root's id is its digest under the contract that holds it: on the
-        // batch path the live verifier or one the deployment replaced, found
-        // by the row's own hash (`rowContract`).
-        return restoreSignedProcessId(commitment, chainId, path, rowContract(row, chainId, path) ?? undefined);
+        const signed = committedRowCommitment(row, chainId, onBatchPath ? "batch" : "direct");
+        if (!signed) throw new Error(`The order ${shortHash(order.orderHash)} that this page's endpoint returned does not hash to its own order hash, so no resolve is built on it.`);
+        return signed;
     });
     return { activeOrders, commitments, onBatchPath };
 }

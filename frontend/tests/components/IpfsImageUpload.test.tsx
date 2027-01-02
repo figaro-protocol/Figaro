@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const uploadFile = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/shared/ipfsService", () => ({ DEFAULT_IPFS_SERVICE: { uploadFile } }));
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
+    DEFAULT_IPFS_SERVICE: { uploadFile },
+}));
 
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
 

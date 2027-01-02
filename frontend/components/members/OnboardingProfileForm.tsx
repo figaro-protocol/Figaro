@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { TokenAddressInput } from "@/components/members/TokenAddressInput";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { addressIntegrity, isValidAddress } from "@/lib/shared/evm";
+import { addressIntegrity, isAddressHex } from "@/lib/shared/evm";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
 import type { ProfileClauseValuesMap } from "@/components/members/ProfileClauseValues";
 import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
@@ -653,7 +653,7 @@ export function OnboardingProfileForm({
                                 acceptedTokens: prev.acceptedTokens.map((t, i) => (i === index ? next : t)),
                             }))}
                             onRemove={form.acceptedTokens.length > 1 ? () => removeTokenRow(index) : undefined}
-                            hasError={Boolean(errors.acceptedTokens) && !isValidAddress(token.address)}
+                            hasError={Boolean(errors.acceptedTokens) && !isAddressHex(token.address)}
                         />
                     ))}
                     <Button

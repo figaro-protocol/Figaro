@@ -175,8 +175,7 @@ export async function publishWitnessContent(params: PublishWitnessContentParams)
         console.warn(`[witnessContent] no spec for ${clauseId} — content withheld (fail-closed)`);
         return;
     }
-    const fields = attestationContentFields(params.clauseId, stage) ?? [];
-    if (fields.some((f) => f.disposition === "private")) return; // by design, silently
+    if (encodedSetPrivacy(params.clauseId, stage)) return; // by design, silently
     await pinContent(content, params.ipfs, clauseId, stage);
 }
 
@@ -256,12 +255,25 @@ function keptPrefix(holder: WitnessHolder): string {
     return holderPrefix(KEPT_WITNESS_STORAGE_KEY, holder);
 }
 
+/** The storage key of one thing the holder keeps: its prefix, then the parts
+ *  of the thing's place in order, lowercased. */
+function placeKeyFor(holder: WitnessHolder, ...parts: readonly (string | number)[]): string {
+    return keptPrefix(holder) + parts.map((p) => String(p).toLowerCase()).join(":");
+}
+
+/** The stage a storage key's segment names; null for anything but the digits
+ *  of a `uint8`, the type of an attestation's stage. */
+function stageOfKeySegment(segment: string | undefined): number | null {
+    const stage = /^\d{1,3}$/.test(segment ?? "") ? Number(segment) : null;
+    return isStageNumber(stage) ? stage : null;
+}
+
 /** The storage key of one kept witness: the holder, then its place. Every
  *  reader looks an entry up by a place an Attestation event carries, so an
  *  entry left by a rejected or reverted transaction is never shown:
  *  no event names its place. */
 function keptKey(holder: WitnessHolder, place: WitnessPlace): string {
-    return keptPrefix(holder) + [place.orderHash, place.clauseId, place.stage, place.contentRef].map((p) => String(p).toLowerCase()).join(":");
+    return placeKeyFor(holder, place.orderHash, place.clauseId, place.stage, place.contentRef);
 }
 
 /** Whether the set a witness's content is encoded from holds a private
@@ -421,7 +433,7 @@ interface CommittedPlace {
 }
 
 function committedKey(holder: WitnessHolder, place: CommittedPlace): string {
-    return keptPrefix(holder) + [COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash].map((p) => String(p).toLowerCase()).join(":");
+    return placeKeyFor(holder, COMMITTED_PLACE, place.checkoutHash, place.clauseKey, place.dataHash);
 }
 
 /** One kept committed clause's stored value, checked: a clause entry under
@@ -519,7 +531,7 @@ interface PresentationPlace {
 }
 
 function presentationKey(holder: WitnessHolder, place: PresentationPlace): string {
-    return keptPrefix(holder) + [PRESENTATION_PLACE, place.orderHash, place.clause, place.stage].map((p) => String(p).toLowerCase()).join(":");
+    return placeKeyFor(holder, PRESENTATION_PLACE, place.orderHash, place.clause, place.stage);
 }
 
 /** A stored attachment's content, checked: an object whose every value is a
@@ -602,7 +614,9 @@ function heldOwnPresentations(holder: WitnessHolder): ExportedPresentation[] {
     const out: ExportedPresentation[] = [];
     for (const key of listStorageKeys(prefix)) {
         const [orderHash, clause, stageText] = key.slice(prefix.length).split(":");
-        const place = { orderHash, clause, stage: /^\d{1,3}$/.test(stageText ?? "") ? Number(stageText) : -1 };
+        const stage = stageOfKeySegment(stageText);
+        if (stage === null) continue;
+        const place = { orderHash, clause, stage };
         if (!validPresentationPlace(place)) continue;
         const content = checkedPresentationContent(readJsonStorage<unknown>(key, null));
         if (content) out.push({ ...place, content });
@@ -749,10 +763,11 @@ function heldEntries(holder: WitnessHolder): ExportedWitness[] {
     const prefix = keptPrefix(holder);
     const out: ExportedWitness[] = [];
     for (const key of listStorageKeys(prefix)) {
-        const [orderHash, clauseId, stage, contentRef] = key.slice(prefix.length).split(":");
+        const [orderHash, clauseId, stageText, contentRef] = key.slice(prefix.length).split(":");
+        const stage = stageOfKeySegment(stageText);
         const checked = checkedEntry(readJsonStorage<unknown>(key, null), contentRef);
-        if (!checked || !isBytes32Hex(orderHash) || !isBytes32Hex(clauseId) || !/^\d{1,3}$/.test(stage)) continue;
-        out.push({ orderHash, clauseId, stage: Number(stage), contentRef, content: checked.content, received: checked.received });
+        if (!checked || !isBytes32Hex(orderHash) || !isBytes32Hex(clauseId) || stage === null) continue;
+        out.push({ orderHash, clauseId, stage, contentRef, content: checked.content, received: checked.received });
     }
     return out;
 }
@@ -928,9 +943,4 @@ export function forgetHeldWitnessContent(holder: WitnessHolder | null | undefine
  *  `heldWitnessReader` builds one for a holder; the evidence file and the
  *  audit page take any reader of this shape. */
 // lint-allow-duplicate-symbol: the type of the reader heldWitnessReader builds, beside that function
-export type HeldWitnessReader = (place: {
-    orderHash: string;
-    clauseId: string;
-    stage: number;
-    contentRef: string;
-}) => { content: `0x${string}`; values: Record<string, unknown> | null; received?: boolean } | null;
+export type HeldWitnessReader = (place: WitnessPlace) => { content: `0x${string}`; values: Record<string, unknown> | null; received?: boolean } | null;

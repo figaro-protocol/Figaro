@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addressIntegrity, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
+import { addressIntegrity, isAddressHex, ZERO_ADDRESS } from "@/lib/shared/evm";
 
 // USDC mainnet — known checksum address.
 const USDC_CHECKSUM = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
@@ -38,19 +38,19 @@ describe("addressIntegrity", () => {
     });
 });
 
-describe("isValidAddress", () => {
+describe("isAddressHex", () => {
     it("accepts both lowercase and checksum-mixed-case", () => {
-        expect(isValidAddress(USDC_LOWER)).toBe(true);
-        expect(isValidAddress(USDC_CHECKSUM)).toBe(true);
+        expect(isAddressHex(USDC_LOWER)).toBe(true);
+        expect(isAddressHex(USDC_CHECKSUM)).toBe(true);
     });
 
     it("rejects malformed addresses", () => {
-        expect(isValidAddress("")).toBe(false);
-        expect(isValidAddress("0x1234")).toBe(false);
-        expect(isValidAddress("nope")).toBe(false);
+        expect(isAddressHex("")).toBe(false);
+        expect(isAddressHex("0x1234")).toBe(false);
+        expect(isAddressHex("nope")).toBe(false);
         // 40 hex digits but no 0x prefix (ported from TokenAddressInput.test).
-        expect(isValidAddress("70997970C51812dc3A010C7d01b50e0d17dc79C8")).toBe(false);
+        expect(isAddressHex("70997970C51812dc3A010C7d01b50e0d17dc79C8")).toBe(false);
         // non-hex char in the body.
-        expect(isValidAddress("0xGGGG7970C51812dc3A010C7d01b50e0d17dc79C8")).toBe(false);
+        expect(isAddressHex("0xGGGG7970C51812dc3A010C7d01b50e0d17dc79C8")).toBe(false);
     });
 });

@@ -87,7 +87,7 @@ import {
     type ProcessRow,
 } from "@/lib/data/explorer";
 import { processAuditHref } from "@/lib/shared/processAuditHref";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isAddressHex } from "@/lib/shared/evm";
 import { nameOrShortHex, truncateHex } from "@/lib/shared/formatHex";
 import { presentValue } from "@/lib/shared/networkRead";
 import { formatToken, plural } from "@/lib/shared/utils";
@@ -797,7 +797,7 @@ function MemberCover({ wallet }: { wallet: `0x${string}` }) {
 
 function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
     const subject = state.wallet.trim();
-    const valid = isValidAddress(subject);
+    const valid = isAddressHex(subject);
     const record = useMemo(
         () => (valid ? walletRecord(corpus.process, subject as `0x${string}`) : null),
         [corpus, subject, valid],

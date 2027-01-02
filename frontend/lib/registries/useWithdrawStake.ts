@@ -25,7 +25,7 @@ import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI, KEY_REGISTRY_UNSET, PROC
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { ABSENT, present, presentValue, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { useStakeWait } from "@/lib/registries/useStakeWait";
-import type { WithdrawClauseOrProcessDesign } from "@/lib/registries/withdrawGate";
+import { registrationOf, type WithdrawClauseOrProcessDesign } from "@/lib/registries/withdrawGate";
 import { withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
 
 /** What the revert table calls an entry of each kind. */
@@ -78,15 +78,6 @@ export const useWithdrawClause = createUseWithdrawStake(CLAUSE_KIND, "clause");
 export const useWithdrawProcessDesign = createUseWithdrawStake(PROCESS_DESIGN_KIND, "process design");
 
 export const useWithdrawAgreement = createUseWithdrawStake(AGREEMENT_KIND, "agreement");
-
-/** Where a registration stands in the list of keys, by its family's target. */
-function registrationOf(target: WithdrawClauseOrProcessDesign): { kind: `0x${string}`; key: `0x${string}`; noun: KeyNoun } {
-    switch (target.kind) {
-        case "clause": return { kind: CLAUSE_KIND, key: target.clauseKey, noun: "clause" };
-        case "process-design": return { kind: PROCESS_DESIGN_KIND, key: target.processDesignHash, noun: "process design" };
-        case "agreement": return { kind: AGREEMENT_KIND, key: target.agreementHash, noun: "agreement" };
-    }
-}
 
 /** A requested stake the list of keys still holds. `due` is the chain's own
  *  answer (`withdrawable`), never a clock comparison; `releaseAt` is the block

@@ -49,7 +49,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { emitsFrom } from "../support/historyViewMock";
 import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 import { decodeEventLog } from "viem";
-import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
+import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, restoreSignedProcessId, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
 const { cachedGetLogsMock, account, contracts, held, agreements, VKEY, CLIENT, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
@@ -89,7 +89,7 @@ vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {
             { orderHash: _orderHash, ...c }: Parameters<typeof actual.committedRowCommitment>[0],
             chainId: number,
             path: Parameters<typeof actual.committedRowCommitment>[2],
-        ) => actual.restoreSignedProcessId(c, chainId, path),
+        ) => restoreSignedProcessId(c, chainId, actual.pathContract(path)),
         rowContract: (_row: unknown, _chainId: number, path: Parameters<typeof actual.rowContract>[2]) =>
             (path === "batch" ? held.by ?? actual.pathContract("batch") : actual.pathContract(path)),
     };
