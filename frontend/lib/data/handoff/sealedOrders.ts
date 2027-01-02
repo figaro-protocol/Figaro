@@ -65,6 +65,7 @@ import {
     sealAnswer,
     SealedOpenError,
     sealedReplyKeyTypedData,
+    sealingKeyTypedData,
     serializeSealedOrderMessage,
     UnboundSealingKeyError,
     verifyPublishedSealingKey,
@@ -77,13 +78,12 @@ import {
 } from "@figaro-protocol/sdk/handoff";
 import { computeOrderHash, type MemberSealingKey, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import type { PublicClient } from "viem";
-import { getMemberMetadataURI } from "@/lib/registries/membersRegistryIndexer";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
+import { profileReaderForChain } from "@/lib/registries/profileFetcher";
 import { heldSealingKey, heldSealingKeyFor, heldSealingKeys, keepSealingKey, type HeldSealingKey } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { namedPathContract, pathContract } from "@/lib/core/signedCommitment";
 import { hexEqual } from "@/lib/shared/evm";
-import { ABSENT, FAILED, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, present, readNetworkDocument, type NetworkRead } from "@/lib/shared/networkRead";
 
 export { NoSealingKeyError, ReplyKeyRefusedError, UnboundSealingKeyError };
 
@@ -113,16 +113,12 @@ export type FigaroHandoffChannel = HandoffChannel & SealedOrderCarrier;
 export function checkedSealedMessage(value: unknown): SealedCommitmentPayloadMessage | null {
     if (!value || typeof value !== "object") return null;
     const m = value as Record<string, unknown>;
-    try {
-        return parseSealedOrderMessage(JSON.stringify({
-            type: m.type,
-            threadId: m.threadId,
-            encapsulatedKeyHex: m.encapsulatedKeyHex,
-            sealedB64: m.sealedB64,
-        }));
-    } catch {
-        return null;
-    }
+    return sealedMessageFromText(JSON.stringify({
+        type: m.type,
+        threadId: m.threadId,
+        encapsulatedKeyHex: m.encapsulatedKeyHex,
+        sealedB64: m.sealedB64,
+    }));
 }
 
 /** A sealed order read from text a party pasted or a link carried; null when
@@ -139,8 +135,8 @@ export function sealedMessageFromText(text: string): SealedCommitmentPayloadMess
 
 /**
  * A member's own profile, as this frontend reads it before it seals: the
- * members registry's current `metadataURI` for the wallet, folded from its
- * events, then the pinned document checked against its content address.
+ * frontend's one reader of a member's own profile (`profileReaderForChain`),
+ * with its outcome told as a `NetworkRead`.
  * `absent` when the chain answers that the wallet has no live profile;
  * `failed` when there is no chain connection, a read throws, or the profile
  * the registry names cannot be taken (bytes that are not its content
@@ -153,15 +149,7 @@ export async function readCheckedMemberProfile(
     member: string,
 ): Promise<NetworkRead<MemberProfileMetadata>> {
     if (!client) return FAILED;
-    try {
-        const metadataURI = await getMemberMetadataURI(chainId, member);
-        if (!metadataURI) return ABSENT;
-        const profile = await fetchMemberProfile(metadataURI);
-        return profile ? present(profile) : FAILED;
-    } catch (err) {
-        console.warn("[sealedOrders] profile read failed:", err);
-        return FAILED;
-    }
+    return readNetworkDocument("sealedOrders profile", () => profileReaderForChain(chainId)(member as `0x${string}`));
 }
 
 /** The sealing key field a profile read yields, as published: `present` with
@@ -214,6 +202,12 @@ export function sealingDeployment(chainId: number): HandoffDeployment {
     return { chainId, contract: pathContract("direct") };
 }
 
+/** `sealingDeployment`, or undefined where the page names no FigaroCore
+ *  contract, where it would throw. */
+function namedSealingDeployment(chainId: number): HandoffDeployment | undefined {
+    return namedPathContract("direct") ? sealingDeployment(chainId) : undefined;
+}
+
 // ── The wallet's own sealing key ─────────────────────────────────────────────
 
 /** The current sealing key this browser keeps for `holder`, made, kept and
@@ -234,7 +228,16 @@ export function ensureSealingKey(holder: WitnessHolder): HeldSealingKey | null {
 // lint-allow-duplicate-symbol: the type of what the hook useHandoffMessageSigner returns; the hook is the one signer
 export interface HandoffMessageSigner {
     /** The wallet's typed-data signature over one `HandoffMessage`. */
-    sign: (typedData: ReturnType<typeof handoffMessageTypedData>) => Promise<`0x${string}`>;
+    sign: (typedData: ReturnType<typeof handoffMessageTypedData> | ReturnType<typeof sealingKeyTypedData>) => Promise<`0x${string}`>;
+}
+
+/** The kept key that opens an answer sealed to the wallet's published key: the
+ *  key its profile publishes under its wallet's signature, when this browser
+ *  keeps it, current or not. Null when it publishes none this browser keeps,
+ *  or the read gave none. */
+async function publishedHeldKey(holder: WitnessHolder, own: NetworkRead<MemberSealingKey>): Promise<HeldSealingKey | null> {
+    const key = await checkedSealingKey(own, holder.address, holder.chainId);
+    return key.status === "present" ? heldSealingKeyFor(holder, key.value) : null;
 }
 
 /** Whether a sealed order this wallet sends carries a reply key its wallet
@@ -244,10 +247,9 @@ export interface HandoffMessageSigner {
  *  true otherwise. A failed read of its own profile is true, and so is a
  *  published key its wallet did not sign, which no counterparty seals to: a
  *  signed reply key seals the answer whatever the profile holds. The race
- *  counts its signatures by it, and `agentOfferSending` signs by it. */
+ *  counts its signatures by it; `agentOfferSending` signs by the same key. */
 export async function signsReplyKey(holder: WitnessHolder, own: NetworkRead<MemberSealingKey>): Promise<boolean> {
-    const key = await checkedSealingKey(own, holder.address, holder.chainId);
-    return !(key.status === "present" && heldSealingKeyFor(holder, key.value) !== null);
+    return (await publishedHeldKey(holder, own)) === null;
 }
 
 /**
@@ -336,9 +338,8 @@ async function openWithKeptKeys(
 }
 
 async function tryOpen(message: SealedCommitmentPayloadMessage, holder: WitnessHolder): Promise<InboundOpening> {
-    const contract = namedPathContract("direct");
-    if (!contract) return { status: "no-deployment" };
-    const deployment: HandoffDeployment = { chainId: holder.chainId, contract };
+    const deployment = namedSealingDeployment(holder.chainId);
+    if (!deployment) return { status: "no-deployment" };
     const result = await openWithKeptKeys(message, holder, deployment);
     if (result === null) return { status: "no-key" };
     if ("refusal" in result) return { status: "refused", refusal: result.refusal };
@@ -411,6 +412,9 @@ export async function openOrderText(text: string, holder: WitnessHolder | null):
 export const SEALED_UNOPENED_REASONS = ["no-key", "refused", "no-deployment", "no-chain", "failed"] as const;
 export type SealedUnopenedReason = (typeof SEALED_UNOPENED_REASONS)[number];
 
+/** Why no sealed order is opened on a page that names no FigaroCore contract. */
+const NO_SIGNING_DOMAIN = "this page names no FigaroCore contract for the connected chain, and a sealed order is read under FigaroCore's signing domain.";
+
 /** The line `/sign` shows for the sealed orders of one reason that reached
  *  the wallet over its channel and were not opened. */
 export function unopenedSealedLine(reason: SealedUnopenedReason, count: number): string {
@@ -422,7 +426,7 @@ export function unopenedSealedLine(reason: SealedUnopenedReason, count: number):
         case "refused":
             return `${orders} reached this wallet and ${count === 1 ? "was" : "were"} refused: malformed, too large, of another version, moved onto another thread, or not naming this wallet as a party.`;
         case "no-deployment":
-            return `${orders} reached this wallet and could not be opened: this page names no FigaroCore contract for the connected chain, and a sealed order is read under FigaroCore's signing domain.`;
+            return `${orders} reached this wallet and could not be opened: ${NO_SIGNING_DOMAIN}`;
         case "no-chain":
             return `${orders} reached this wallet and could not be opened: the page does not know which chain the wallet is on.`;
         case "failed":
@@ -446,7 +450,7 @@ export function sealedOpeningLine(opening: Exclude<OrderTextOpening, { status: "
             }
             return "This sealed order could not be read: it is malformed, too large, or of another version.";
         case "no-deployment":
-            return "This sealed order could not be opened: this page names no FigaroCore contract for the connected chain, and a sealed order is read under FigaroCore's signing domain.";
+            return `This sealed order could not be opened: ${NO_SIGNING_DOMAIN}`;
     }
 }
 
@@ -467,14 +471,33 @@ export async function answerDestination(params: {
     /** The chain the published key's signature is checked on. */
     chainId: number;
 }): Promise<AnswerDestination> {
-    const route = answerRoutes.get(params.orderId.toLowerCase());
-    if (route?.replyTo && hexEqual(route.counterparty, params.counterparty)) return "reply-key";
-    const key = await checkedSealingKey(await params.readKey(params.counterparty), params.counterparty, params.chainId);
-    if (key.status === "present") return "profile-key";
-    if (key.status === "unbound") return "unbound-key";
-    if (key.status !== "absent") return "failed";
-    if (route && route.replyRefusal !== null && route.replyRefusal !== "absent") return "reply-refused";
-    return "no-key";
+    return (await routeTo(params)).to;
+}
+
+/** Where an order to `counterparty` goes, with what sealing it there takes.
+ *  `route` is the sealed order this tab opened from that counterparty under
+ *  `orderId`, when it did: a route kept for another wallet says nothing of
+ *  this one. */
+type OrderRoute =
+    | { to: "reply-key"; route: OpenedOrder }
+    | { to: "profile-key" | "unbound-key"; published: MemberSealingKey; route: OpenedOrder | null }
+    | { to: "reply-refused" | "no-key"; route: OpenedOrder | null }
+    | { to: "failed" };
+
+/** The one decision of where an order goes: the page reads it before the party
+ *  signs an answer (`answerDestination`), and `prepareOrder` seals by it. */
+async function routeTo(params: Parameters<typeof answerDestination>[0]): Promise<OrderRoute> {
+    const owed = answerRoutes.get(params.orderId.toLowerCase());
+    const route = owed && hexEqual(owed.counterparty, params.counterparty) ? owed : null;
+    if (route?.replyTo) return { to: "reply-key", route };
+    const published = await params.readKey(params.counterparty);
+    const key = await checkedSealingKey(published, params.counterparty, params.chainId);
+    if (published.status === "present" && (key.status === "present" || key.status === "unbound")) {
+        return { to: key.status === "present" ? "profile-key" : "unbound-key", published: published.value, route };
+    }
+    if (key.status !== "absent") return { to: "failed" };
+    const refused = route !== null && route.replyRefusal !== null && route.replyRefusal !== "absent";
+    return { to: refused ? "reply-refused" : "no-key", route };
 }
 
 // ── Preparing and sending ────────────────────────────────────────────────────
@@ -518,22 +541,23 @@ export async function prepareOrder(params: PrepareOrderParams): Promise<OrderFor
     if (payloadOverLimit(serialized)) {
         throw new Error("The order is too large to send: large content belongs behind a content-handoff clause, not inline in the agreement.");
     }
-    const owed = answerRoutes.get(params.orderId.toLowerCase());
-    const route = owed && hexEqual(owed.counterparty, params.recipientAddress) ? owed : null;
-    if (route?.replyTo) return { form: "sealed", message: await sealAnswer({ opened: route, payload: serialized }) };
-
-    const key = await params.readKey(params.recipientAddress);
-    if (key.status !== "present" && key.status !== "absent") throw new SealingKeyReadFailedError(params.recipientAddress);
-    // No key: nothing leaves. An answer to an order that came sealed says why
-    // its reply key was not used.
-    if (key.status === "absent" && route) throw new ReplyKeyRefusedError(route.replyRefusal ?? "absent");
-    if (key.status === "absent") throw new NoSealingKeyError(params.recipientAddress);
+    const destination = await routeTo({ ...params, counterparty: params.recipientAddress });
+    if (destination.to === "failed") throw new SealingKeyReadFailedError(params.recipientAddress);
+    if (destination.to === "reply-key") {
+        return { form: "sealed", message: await sealAnswer({ opened: destination.route, payload: serialized }) };
+    }
+    const { route } = destination;
+    if (!("published" in destination)) {
+        // No key: nothing leaves. An answer to an order that came sealed says
+        // why its reply key was not used.
+        throw route ? new ReplyKeyRefusedError(route.replyRefusal ?? "absent") : new NoSealingKeyError(params.recipientAddress);
+    }
     // The thread id is chosen before sealing: it is sealed inside the
     // message, and the recipient refuses the bytes on any other thread.
     const threadId = route?.threadId ?? newThreadId();
     const form = await prepareForCarrier({
         recipientAddress: params.recipientAddress,
-        recipientKey: key.value,
+        recipientKey: destination.published,
         chainId: params.chainId,
         payload: serialized,
         threadId,
@@ -610,19 +634,13 @@ export interface AgentOfferSending {
  * never the SDK's "no key": it throws `SealingKeyReadFailedError` with
  * nothing sent. The kept key that the buyer's profile publishes, current or
  * not, opens an answer sealed to that key; a reply key is signed only when
- * its profile publishes no key this browser keeps (`signsReplyKey`).
+ * its profile publishes no key this browser keeps (`publishedHeldKey`).
  */
 export async function agentOfferSending(seller: string, sending: AgentOfferSending): Promise<OfferSendOptions> {
     const [sellerRead, buyerRead] = await Promise.all([sending.readProfile(seller), sending.readProfile(sending.holder.address)]);
     if (sellerRead.status !== "present" && sellerRead.status !== "absent") throw new SealingKeyReadFailedError(seller);
     const sellerProfile = sellerRead.status === "present" ? sellerRead.value : null;
-    const own = sealingKeyOf(buyerRead);
-    // The kept key the buyer's profile publishes under its wallet's
-    // signature, current or not: it opens an answer sealed to the published
-    // key.
-    const ownChecked = await checkedSealingKey(own, sending.holder.address, sending.holder.chainId);
-    const held = ownChecked.status === "present" ? heldSealingKeyFor(sending.holder, ownChecked.value) : null;
-    const published = !(await signsReplyKey(sending.holder, own));
+    const held = await publishedHeldKey(sending.holder, sealingKeyOf(buyerRead));
     const signer = sending.signer;
     const before = sending.beforeReplyKeySignature;
     return {
@@ -634,10 +652,10 @@ export async function agentOfferSending(seller: string, sending: AgentOfferSendi
                 throw new Error(`The member profile of ${member} is not read for this offer.`);
             },
             deployment: sealingDeployment(sending.holder.chainId),
-            ...(!published && signer
+            ...(held === null && signer
                 ? { signReplyKey: async (typedData) => { await before?.(); return signer.sign(typedData); } }
                 : {}),
-            ...(published && held ? { openingKeyHex: held.privateKeyHex } : {}),
+            ...(held ? { openingKeyHex: held.privateKeyHex } : {}),
         },
     };
 }

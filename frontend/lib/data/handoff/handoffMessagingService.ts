@@ -98,6 +98,13 @@ function listenSealed(
     });
 }
 
+/** One unsubscribe for the two listeners of a channel, the readable orders'
+ *  and the sealed ones'. */
+const both = (readable: () => void, sealed: () => void) => () => {
+    readable();
+    sealed();
+};
+
 class DefaultHandoffMessagingService implements HandoffMessagingService {
     async getChannel({ address, walletClient }: HandoffMessagingContext): Promise<FigaroHandoffChannel> {
         return getHandoffChannel(address, walletClient ? messageSigner(walletClient) : undefined);
@@ -118,14 +125,12 @@ class DefaultHandoffMessagingService implements HandoffMessagingService {
         callback: (payload: string, senderIdentity: string) => void;
     }): Promise<() => void> {
         const channel = await this.getChannel(context);
-        const readable = channel.onCommitmentPayload(orderId, callback);
-        const sealed = listenSealed(channel, context.address, chainId, (openedId, payload) => {
-            if (hexEqual(openedId, orderId)) callback(payload, SEALED_SENDER_IDENTITY);
-        });
-        return () => {
-            readable();
-            sealed();
-        };
+        return both(
+            channel.onCommitmentPayload(orderId, callback),
+            listenSealed(channel, context.address, chainId, (openedId, payload) => {
+                if (hexEqual(openedId, orderId)) callback(payload, SEALED_SENDER_IDENTITY);
+            }),
+        );
     }
 
     async subscribeAnyCommitmentPayload({ callback, chainId, onSealedUnopened, ...context }: HandoffMessagingContext & OpeningContext & {
@@ -133,12 +138,10 @@ class DefaultHandoffMessagingService implements HandoffMessagingService {
         onSealedUnopened?: (threadId: string, reason: SealedUnopenedReason) => void;
     }): Promise<() => void> {
         const channel = await this.getChannel(context);
-        const readable = channel.onAnyCommitmentPayload(callback);
-        const sealed = listenSealed(channel, context.address, chainId, (orderId, payload) => callback(payload, orderId), onSealedUnopened);
-        return () => {
-            readable();
-            sealed();
-        };
+        return both(
+            channel.onAnyCommitmentPayload(callback),
+            listenSealed(channel, context.address, chainId, (orderId, payload) => callback(payload, orderId), onSealedUnopened),
+        );
     }
 
 }

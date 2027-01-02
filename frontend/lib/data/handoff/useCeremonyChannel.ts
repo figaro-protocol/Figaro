@@ -45,8 +45,7 @@ import {
     type HandoffChannel,
 } from "@figaro-protocol/sdk/handoff";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
-import type { signedSealingKey } from "@figaro-protocol/sdk/handoff";
-import type { SignChannelAuth } from "@/lib/data/handoff/ceremony";
+import type { OrderCeremonyParams, SignChannelAuth } from "@/lib/data/handoff/ceremony";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import {
@@ -61,35 +60,19 @@ import type { HandoffMessageSigner } from "@/lib/data/handoff/sealedOrders";
 
 /**
  * The one signer of a `HandoffMessage`: the connected wallet's typed-data
- * signature over a ceremony message (`handoffMessageTypedData`) or over the
+ * signature over a ceremony message (`handoffMessageTypedData`), over the
  * reply key a party signs into an order it sends (`sealedReplyKeyTypedData`,
- * the same type). Either names its sender to the counterparty under the
- * order's domain; no contract accepts it, and it moves no token. Null while
- * no wallet client is connected.
+ * the same type), or over the member's own sealing key, its chain id and its
+ * address (`sealingKeyTypedData`, under a domain that names no contract). The
+ * first two name their sender to the counterparty under the order's domain;
+ * the third binds the key to the wallet. No contract accepts any, and none
+ * moves a token. Null while no wallet client is connected.
  */
 // lint-allow-duplicate-symbol: the hook that returns the one HandoffMessageSigner; the other name is its type
 export function useHandoffMessageSigner(): HandoffMessageSigner | null {
     const { data: walletClient } = useWalletClient();
     return useMemo(
         () => (walletClient ? { sign: (typedData) => walletClient.signTypedData(typedData) } : null),
-        [walletClient],
-    );
-}
-
-/** What `signedSealingKey` asks of a wallet: one typed-data signature. */
-type SealingKeySign = Parameters<typeof signedSealingKey>[0]["sign"];
-
-/**
- * The signer of a member's sealing key: the connected wallet's typed-data
- * signature over the key, the chain id and its own address (the SDK's
- * `sealingKeyTypedData`, a `HandoffMessage` under a domain that names no
- * contract). It binds the key to the wallet and moves no token. Null while no
- * wallet client is connected.
- */
-export function useSealingKeySigner(): SealingKeySign | null {
-    const { data: walletClient } = useWalletClient();
-    return useMemo<SealingKeySign | null>(
-        () => (walletClient ? (typedData) => walletClient.signTypedData(typedData) : null),
         [walletClient],
     );
 }
@@ -294,8 +277,6 @@ const ANCHOR_RECHECK_MS = 3000;
 
 const NO_VERDICTS: readonly boolean[] = [];
 
-type SignAuth = SignChannelAuth;
-
 export interface UseCeremonyPanelOptions<T>
     extends Pick<UseCeremonyChannelOptions<T>, "ceremonyId" | "expectedAnchor"> {
     /** The codec's decrypt (decryptAddressDetail, decryptContentDelivery,
@@ -322,7 +303,7 @@ export interface UseCeremonyPanelOptions<T>
      *  requestPrivateFilings). */
     request: (
         channel: HandoffChannel,
-        params: { myAddress: string; recipientAddress: string; orderId: string; signAuth: SignAuth },
+        params: OrderCeremonyParams,
     ) => Promise<unknown>;
 }
 
@@ -376,7 +357,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
     // Every message is signed under the order's own domain: this chain and
     // the contract the order lives in.
     const handoffSigner = useHandoffMessageSigner();
-    const signAuth = useMemo<SignAuth | undefined>(
+    const signAuth = useMemo<SignChannelAuth | undefined>(
         () => (handoffSigner && contract
             ? (fields) => handoffSigner.sign(handoffMessageTypedData(fields, { chainId, contract }))
             : undefined),
@@ -404,13 +385,7 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
             address: `0x${string}`;
             /** Who sends to whom on this order, and under which signature:
              *  what every codec's send takes beside its payload. */
-            envelope: {
-                myAddress: `0x${string}`;
-                recipientAddress: string;
-                orderId: string;
-                recipientPubKeyHex: string;
-                signAuth: SignAuth;
-            };
+            envelope: OrderCeremonyParams & { recipientPubKeyHex: string };
         }) => Promise<CeremonyDelivery<R>>,
     ): Promise<R | undefined> => {
         if (!channel || !address || !peerPubKey || !signAuth || !role) return undefined;

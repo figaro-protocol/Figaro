@@ -6,6 +6,7 @@
  */
 
 import { fundingBlocksTheAct, type FundingAuthorization, type useSwapFunding } from "@/lib/composability/useSwapFunding";
+import type { FundingRequest } from "@/lib/checkout/orderCommitmentFlow";
 import { marginBlocksTheAct, type FundingMarginField, type FundingMarginState } from "@/lib/composability/useFundingMargin";
 import { hexEqual } from "@/lib/shared/evm";
 
@@ -20,14 +21,14 @@ export function marginHolds(fundingToken: string | null, margin: FundingMarginSt
 }
 
 /** The funding request the commit flow takes for a chosen funding token
- *  (`BuyerFundingRequest`, `SellerFundingRequest`): the token, the margin the
+ *  (`FundingRequest`): the token, the margin the
  *  party set when it stands, and what the party has authorized Permit2 to
  *  pull when that is read. Undefined with no token chosen. */
 export function fundingRequestOf(
     fundingToken: `0x${string}` | null,
     margin: Pick<FundingMarginState, "bps">,
     allowance: bigint | undefined,
-): { inputToken: `0x${string}`; slippageBps?: number; approvedInput?: bigint } | undefined {
+): FundingRequest | undefined {
     if (!fundingToken) return undefined;
     return {
         inputToken: fundingToken,

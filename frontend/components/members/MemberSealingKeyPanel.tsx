@@ -31,7 +31,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useChainId } from "wagmi";
-import { useSealingKeySigner } from "@/lib/data/handoff/useCeremonyChannel";
+import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
 import { generateOrderKeypair, signedSealingKey, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
 import type { MemberSealingKey, MemberProfileMetadata } from "@figaro-protocol/sdk";
 import { ProfileUpdatedStepFailedError } from "@/lib/registries/useUpdateMemberProfile";
@@ -137,7 +137,7 @@ export function MemberSealingKeyPanel({
     saving: boolean;
 }) {
     const chainId = useChainId();
-    const sign = useSealingKeySigner();
+    const signer = useHandoffMessageSigner();
     const holder: WitnessHolder | null = address ? { address, chainId } : null;
     const [round, setRound] = useState(0);
     const [kept, setKept] = useState(() => heldSealingKeys(holder));
@@ -177,7 +177,7 @@ export function MemberSealingKeyPanel({
             setNote({ kind: "no-profile" });
             return;
         }
-        if (!sign || !address) {
+        if (!signer || !address) {
             setNote({ kind: "no-signer" });
             return;
         }
@@ -187,7 +187,7 @@ export function MemberSealingKeyPanel({
             // the chain id and its address. It moves no token.
             handoffSealingKey = await signedSealingKey({
                 member: address as `0x${string}`, chainId, publicKeyHex: key.publicKeyHex,
-                sign,
+                sign: signer.sign,
             });
         } catch {
             setNote({ kind: "not-signed", key });
@@ -205,7 +205,7 @@ export function MemberSealingKeyPanel({
                 setNote({ kind: "not-published", key });
             }
         }
-    }, [save, existingProfile, sign, address, chainId]);
+    }, [save, existingProfile, signer, address, chainId]);
 
     const makeKey = useCallback(async () => {
         if (!holder) return;
