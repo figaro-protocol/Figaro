@@ -234,6 +234,30 @@ export function parseBlockBinding(
     return parsePresentation(rawBlock, path, errors, read.hints);
 }
 
+/** A mark that names one thing (a clause, a field or a section) as a non-empty
+ *  string: null where it is absent, undefined where it is malformed. */
+function nameOrNull(value: unknown, path: string, name: string, errors: SpecParseError[]): string | null | undefined {
+    if (value === undefined || value === null) return null;
+    if (typeof value === "string" && value.length > 0) return value;
+    errors.push({ path: `${path}.${name}`, message: `${name} must be a non-empty string or null when present` });
+    return undefined;
+}
+
+/** A mark that names an interface: an object with a non-empty `interface`.
+ *  Null where it is absent, undefined where it is malformed. */
+function interfaceMarkOrNull(value: unknown, path: string, name: string, errors: SpecParseError[]): (Record<string, unknown> & { interface: string }) | null | undefined {
+    if (value === undefined || value === null) return null;
+    if (!isObject(value)) {
+        errors.push({ path: `${path}.${name}`, message: `${name} must be an object or null when present` });
+        return undefined;
+    }
+    if (typeof value.interface !== "string" || value.interface.length === 0) {
+        errors.push({ path: `${path}.${name}.interface`, message: `${name}.interface is required and must be a non-empty string` });
+        return undefined;
+    }
+    return { ...value, interface: value.interface };
+}
+
 function parsePresentation(
     raw: { design: Record<string, unknown>; checkout?: Record<string, unknown>; runtime?: unknown },
     path: string,
@@ -242,25 +266,13 @@ function parsePresentation(
 ): ParsedBlock | null {
     // ── design ──────────────────────────────────────────────────────────
     const rawDesign = raw.design;
-    let nestsUnder: string | null = null;
-    if (rawDesign.nestsUnder !== undefined && rawDesign.nestsUnder !== null) {
-        if (typeof rawDesign.nestsUnder !== "string" || rawDesign.nestsUnder.length === 0) {
-            errors.push({ path: `${path}.design.nestsUnder`, message: "nestsUnder must be a non-empty string or null when present" });
-            return null;
-        }
-        nestsUnder = rawDesign.nestsUnder;
-    }
+    const nestsUnder = nameOrNull(rawDesign.nestsUnder, `${path}.design`, "nestsUnder", errors);
+    if (nestsUnder === undefined) return null;
     let composes: ClauseBlockDesign["composes"] = null;
-    if (rawDesign.composes !== undefined && rawDesign.composes !== null) {
-        if (!isObject(rawDesign.composes)) {
-            errors.push({ path: `${path}.design.composes`, message: "composes must be an object or null when present" });
-            return null;
-        }
-        if (typeof rawDesign.composes.interface !== "string" || rawDesign.composes.interface.length === 0) {
-            errors.push({ path: `${path}.design.composes.interface`, message: "composes.interface is required and must be a non-empty string" });
-            return null;
-        }
-        const rawForumUrl = rawDesign.composes.forumUrl;
+    const rawComposes = interfaceMarkOrNull(rawDesign.composes, `${path}.design`, "composes", errors);
+    if (rawComposes === undefined) return null;
+    if (rawComposes !== null) {
+        const rawForumUrl = rawComposes.forumUrl;
         if (rawForumUrl !== undefined && (typeof rawForumUrl !== "string" || rawForumUrl.length === 0)) {
             errors.push({ path: `${path}.design.composes.forumUrl`, message: "composes.forumUrl must be a non-empty string when present" });
             return null;
@@ -283,7 +295,7 @@ function parsePresentation(
             }
         }
         composes = {
-            interface: rawDesign.composes.interface,
+            interface: rawComposes.interface,
             ...(rawForumUrl !== undefined && { forumUrl: rawForumUrl as string }),
         };
     }
@@ -329,32 +341,16 @@ function parsePresentation(
             errors.push({ path: `${path}.runtime`, message: "runtime section must be an object when present" });
             return null;
         }
-        if (raw.runtime.interaction !== undefined && raw.runtime.interaction !== null) {
-            if (!isObject(raw.runtime.interaction)) {
-                errors.push({ path: `${path}.runtime.interaction`, message: "interaction must be an object or null when present" });
-                return null;
-            }
-            if (typeof raw.runtime.interaction.interface !== "string" || raw.runtime.interaction.interface.length === 0) {
-                errors.push({ path: `${path}.runtime.interaction.interface`, message: "interaction.interface is required and must be a non-empty string" });
-                return null;
-            }
-            interaction = { interface: raw.runtime.interaction.interface };
-        }
-        // Each names a field (modality, ladder) or a section (documentPart) as a
-        // non-empty string; absent or null is none.
-        const nameOrNull = (value: unknown, at: string): string | null | undefined => {
-            if (value === undefined || value === null) return null;
-            if (typeof value === "string" && value.length > 0) return value;
-            errors.push({ path: `${path}.runtime.${at}`, message: `${at} must be a non-empty string or null when present` });
-            return undefined;
-        };
-        const parsedModality = nameOrNull(raw.runtime.modality, "modality");
+        const rawInteraction = interfaceMarkOrNull(raw.runtime.interaction, `${path}.runtime`, "interaction", errors);
+        if (rawInteraction === undefined) return null;
+        if (rawInteraction !== null) interaction = { interface: rawInteraction.interface };
+        const parsedModality = nameOrNull(raw.runtime.modality, `${path}.runtime`, "modality", errors);
         if (parsedModality === undefined) return null;
         modality = parsedModality;
-        const parsedPart = nameOrNull(raw.runtime.documentPart, "documentPart");
+        const parsedPart = nameOrNull(raw.runtime.documentPart, `${path}.runtime`, "documentPart", errors);
         if (parsedPart === undefined) return null;
         documentPart = parsedPart;
-        const parsedLadder = nameOrNull(raw.runtime.ladder, "ladder");
+        const parsedLadder = nameOrNull(raw.runtime.ladder, `${path}.runtime`, "ladder", errors);
         if (parsedLadder === undefined) return null;
         ladder = parsedLadder;
         if (raw.runtime.jurisdiction !== undefined && raw.runtime.jurisdiction !== null) {

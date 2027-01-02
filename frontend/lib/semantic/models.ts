@@ -26,7 +26,7 @@ interface ResolveProcessCapabilityAction {
     processId: string;
 }
 
-interface RegisterSellerCapabilityAction {
+interface RegisterMemberCapabilityAction {
     executionType: "transaction";
     kind: "register-member";
 }
@@ -36,7 +36,7 @@ interface UpdateMemberProfileCapabilityAction {
     kind: "update-member-profile";
 }
 
-interface WithdrawSellerDepositCapabilityAction {
+interface WithdrawMemberDepositCapabilityAction {
     executionType: "transaction";
     kind: "withdraw-member-deposit";
 }
@@ -112,25 +112,21 @@ interface PrototypeCapabilityAction {
 
 export type CapabilityActionDescriptor =
     | ResolveProcessCapabilityAction
-    | RegisterSellerCapabilityAction
+    | RegisterMemberCapabilityAction
     | UpdateMemberProfileCapabilityAction
-    | WithdrawSellerDepositCapabilityAction
+    | WithdrawMemberDepositCapabilityAction
     | SubmitClauseAttestationCapabilityAction
     | AttestProvenanceLeafCapabilityAction
     | ChooseCapabilityAction
     | PrototypeCapabilityAction;
 
-interface RegisterSellerCapabilityInput {
-    kind: "register-member";
+/** The profile a member registers with, or puts in its place. */
+interface MemberProfileCapabilityInput {
+    kind: "register-member" | "update-member-profile";
     metadataURI?: string;
 }
 
-interface UpdateMemberProfileCapabilityInput {
-    kind: "update-member-profile";
-    metadataURI?: string;
-}
-
-interface WithdrawSellerDepositCapabilityInput {
+interface WithdrawMemberDepositCapabilityInput {
     kind: "withdraw-member-deposit";
 }
 
@@ -142,9 +138,8 @@ interface SubmitClauseAttestationCapabilityInput {
 }
 
 export type CapabilityExecutionInput =
-    | RegisterSellerCapabilityInput
-    | UpdateMemberProfileCapabilityInput
-    | WithdrawSellerDepositCapabilityInput
+    | MemberProfileCapabilityInput
+    | WithdrawMemberDepositCapabilityInput
     | SubmitClauseAttestationCapabilityInput;
 
 export interface CapabilityModel {
