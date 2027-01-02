@@ -25,7 +25,8 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Address } from "viem";
-import { Order, OrderState } from "@/lib/core/store";
+import { isOrderOpen } from "@figaro-protocol/sdk";
+import type { Order } from "@/lib/core/store";
 import { hexEqual } from "@/lib/shared/evm";
 import { Card } from "@/components/ui/Card";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
@@ -228,10 +229,10 @@ export function TopologyCanvas({
                     id: `${parentOrderId}-${order.orderHash}`,
                     source: parentOrderId,
                     target: order.orderHash,
-                    animated: order.state === OrderState.Active,
+                    animated: isOrderOpen(order),
                     markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_INK },
                     style: {
-                        stroke: order.state === OrderState.Active ? colorVar.success : EDGE_INK,
+                        stroke: isOrderOpen(order) ? colorVar.success : EDGE_INK,
                         strokeWidth: 2,
                     },
                 });

@@ -114,6 +114,14 @@ describe.each([
         expect(read).toEqual(new Set([CORE, VERIFIER]));
     });
 
+    it("an order whose process is read as resolved reads as completed though its own OrderResolved was not read, and offers no act", async () => {
+        const { committed, closed } = logsAt(emitter);
+        const { pill } = await viewOrder(emitter, { OrderCommitted: [committed], ProcessResolved: [closed] });
+        await waitFor(() => expect(pill.textContent).toBe("Completed"));
+        expect(screen.getByTestId("resolution-payment").textContent).toBe("7 TKN");
+        expect(screen.queryByTestId("capability-resolve-process")).toBeNull();
+    });
+
     it("no wallet, read present: a visitor with no wallet reads the order, its status and its timeline, and no prompt to connect stands in for them", async () => {
         account.address = undefined;
         const { committed, resolved, closed } = logsAt(emitter);

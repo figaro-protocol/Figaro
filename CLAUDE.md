@@ -119,6 +119,15 @@ that owns it; read that document before working on the subject.
   orders. `docs/DESIGN_DECISIONS.md` section 4
 - **Public and Private Data:** the chain shows the parties, token, amounts and fingerprints. The content stays with the
   parties, to seal, disclose in part or sell. `docs/DATA_LAYER.md`
+- **The site and the SDK are event-driven.** The chain's events are the state of a trade, and nothing
+  else is. The site and the SDK keep no state of their own about a trade: what a page shows is
+  derived from the events it read, each time it reads them. Every state the chain reaches has its
+  event, so a page must read that event and show that state: an order of a resolved process has its
+  `OrderResolved` event and is paid. An event that did not arrive is a failed read, which the page
+  says and reads again. It is never a state of the order, and never a reason to show an earlier
+  state or to leave a total out. Never render a list, a count or a status of what is on the chain
+  from a bundled array or a stored copy. `docs/OPEN_WORLD.md`, pattern 4 and the calibration after
+  pattern 9
 - **Law, tax and other contracts** connect through clauses, through the data a trade leaves, and
   through separate contracts at the edges. The Core reads none of it. `docs/OPEN_WORLD.md` section 2
 - **Order fee:** the site and the SDK send it with each commit, a third of the order's gas: 60% to the

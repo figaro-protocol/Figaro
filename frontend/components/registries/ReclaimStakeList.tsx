@@ -5,11 +5,12 @@
  * each a `ReclaimStakeRow`, under the read's own states (`RegistryListState`:
  * loading, failed, empty, list).
  *
- * `/clauses/register` lists the registered clauses with it and the designer's
- * landing the registered agreements. The caller reads its registry and says,
+ * `RegisteredClausesReclaim` lists the registered clauses with it and
+ * `RegisteredAgreementsReclaim` the registered agreements. The caller reads its registry and says,
  * in `describe`, what one of its rows is: the registration's key, the gate's
  * target and the row's labels. A row offers its reclaim only to the wallet
- * that registered it.
+ * that registered it, and none where the caller switches the act off
+ * (`offersReclaim`).
  *
  * Test ids are `${family}s-reclaim-list` and `RegistryListState`'s own under
  * `${family}s-reclaim`.
@@ -32,6 +33,7 @@ export function ReclaimStakeList<Row extends { registeredBy: string; blockNumber
     withdraw,
     refetch,
     describe,
+    offersReclaim = true,
 }: {
     family: RowProps["family"];
     read: NetworkRead<Row[]>;
@@ -43,6 +45,8 @@ export function ReclaimStakeList<Row extends { registeredBy: string; blockNumber
     withdraw: RowProps["withdraw"];
     refetch: RowProps["onReclaimed"];
     describe: (row: Row) => Pick<RowProps, "registrationKey" | "target" | "title" | "meta">;
+    /** False where the list shows each row's stake state and offers no reclaim. */
+    offersReclaim?: boolean;
 }) {
     return (
         <RegistryListState
@@ -65,7 +69,7 @@ export function ReclaimStakeList<Row extends { registeredBy: string; blockNumber
                                 stakeWithdrawn={row.stakeWithdrawn}
                                 withdraw={withdraw}
                                 onReclaimed={refetch}
-                                signerIsRegistrant={hexEqual(row.registeredBy, signer)}
+                                signerIsRegistrant={offersReclaim && hexEqual(row.registeredBy, signer)}
                             />
                         );
                     })}

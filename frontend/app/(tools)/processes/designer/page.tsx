@@ -3,7 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { DraftsList } from "./_components/DraftsList";
 import { PublishedList } from "./_components/PublishedList";
-import { ClausesList } from "./_components/ClausesList";
+import { RegisteredClausesReclaim } from "@/components/registries/RegisteredClausesReclaim";
 import { RegisteredAgreementsReclaim } from "./_components/RegisteredAgreementsReclaim";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { ToolSection } from "@/app/(tools)/_components/ToolSection";
@@ -64,7 +64,7 @@ export default function DesignerLanding() {
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Clauses registered on the on-chain list of keys, under the clause kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address. Clauses are first-write-wins and immutable once registered: each is keyed by the hash of its pinned spec.
                 </p>
-                <ClausesList />
+                <RegisteredClausesReclaim offersReclaim={false} />
             </ToolSection>
 
         </div>

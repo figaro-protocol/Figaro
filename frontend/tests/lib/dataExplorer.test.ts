@@ -536,6 +536,8 @@ describe("wallet record", () => {
         expect(rows[0].resolved).toBe(true);
         expect(rows[1].counterparty).toBe(OTHER);
         expect(rows[1].resolved).toBe(false);
+        // An order of a resolved process is resolved, whether or not its own event was read.
+        expect(walletOrderRows(record({ ordersAsBuyer: [order({ processResolved: true })] }))[0].resolved).toBe(true);
     });
 });
 

@@ -19,12 +19,11 @@
  * DEPLOYMENT_BLOCK (scan start; defaults to the record's).
  */
 
-import * as fs from "node:fs";
-import { createPublicClient, http } from "viem";
 import {
-    addressesFromDeploymentRecord, fetchDiscoveryEvents, isBytes32Hex, reconstructDiscovery,
+    fetchDiscoveryEvents, isBytes32Hex, reconstructDiscovery,
 } from "@figaro-protocol/sdk";
 import { frame } from "./dataChannel.mjs";
+import { openDeployment } from "./deployment.mjs";
 import { requireEnv } from "./env.mjs";
 import { errorText } from "./errorText.mjs";
 import { cidOfUri } from "@figaro-protocol/sdk";
@@ -64,11 +63,11 @@ function printAnchored(source, noun, what, uri, hit) {
 }
 
 async function discovery() {
-    const record = JSON.parse(fs.readFileSync(requireEnv("DEPLOYMENT_RECORD", "figaro-fetch"), "utf-8"));
-    const client = createPublicClient({ transport: http(requireEnv("RPC_URL", "figaro-fetch")) });
-    const fromBlock = BigInt(process.env.DEPLOYMENT_BLOCK ?? record.deploymentBlock ?? 0);
-    const events = await fetchDiscoveryEvents(client, addressesFromDeploymentRecord(record), fromBlock);
-    return reconstructDiscovery(events);
+    const { client, addresses, fromBlock } = openDeployment({
+        deploymentRecord: requireEnv("DEPLOYMENT_RECORD", "figaro-fetch"),
+        rpcUrl: requireEnv("RPC_URL", "figaro-fetch"),
+    });
+    return reconstructDiscovery(await fetchDiscoveryEvents(client, addresses, fromBlock));
 }
 
 async function main() {
@@ -137,7 +136,7 @@ async function main() {
         if (!member) fail(`member ${address} is not live on the registry`);
         const content = await fetchContent(member.metadataURI);
         console.log(frame({
-            source: "members-registry", refKind: "uri", ref: member.metadataURI, content,
+            source: "members-registry", ...provenanceRef(member.metadataURI), content,
         }));
         return;
     }

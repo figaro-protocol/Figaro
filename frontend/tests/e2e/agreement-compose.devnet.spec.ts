@@ -33,6 +33,7 @@ import {
     reconstructOrdersFromProcessDesign,
     processDesignHashOf,
 } from '@figaro-protocol/sdk';
+import { specSource } from '@/lib/shared/clauseSpecSource';
 import { test, expect } from './devnet-multi-test';
 import {
     LOCAL_ANVIL, keyOf, localPublicClient, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
@@ -135,6 +136,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
             token,
             chainId: LOCAL_ANVIL.id,
             core,
+            specs: specSource(),
             nodes: (planned) => ({
                 seller: planned.index === 0 ? seller.address : subSeller.address,
                 payment,

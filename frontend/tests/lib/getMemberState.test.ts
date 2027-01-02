@@ -251,12 +251,12 @@ describe('foldMemberRegistrations', () => {
             registered: [registered(SELLER, 'ipfs://QmSecond', 100, 7), registered(SELLER, 'ipfs://QmFirst', 100, 2)],
             withdrawn: [withdrawn(SELLER, 100, 5)],
         });
-        expect(rows).toEqual([{ address: SELLER, metadataURI: 'ipfs://QmSecond', blockNumber: 100n, stakeWithdrawn: false }]);
+        expect(rows).toEqual([{ address: SELLER, metadataURI: 'ipfs://QmSecond', blockNumber: 100n, transactionHash: null, stakeWithdrawn: false }]);
     });
 
     it('reports a registration with no block number at block 0, where getMemberState reports no block', () => {
         const rows = foldMemberRegistrations({ registered: [registered(SELLER, 'ipfs://QmNull', 0, 0)], withdrawn: [] });
-        expect(rows).toEqual([{ address: SELLER, metadataURI: 'ipfs://QmNull', blockNumber: 0n, stakeWithdrawn: false }]);
+        expect(rows).toEqual([{ address: SELLER, metadataURI: 'ipfs://QmNull', blockNumber: 0n, transactionHash: null, stakeWithdrawn: false }]);
     });
 
     it('keeps a withdrawn member, flagged, with its latest registration, and moves a live pointer on a profile update', () => {
@@ -270,8 +270,8 @@ describe('foldMemberRegistrations', () => {
             withdrawn: [withdrawn(SELLER, 200, 0), withdrawn(SELLER, 500, 0)],
         });
         expect(rows).toEqual([
-            { address: SELLER, metadataURI: 'ipfs://QmSecond', blockNumber: 300n, stakeWithdrawn: true },
-            { address: OTHER, metadataURI: 'ipfs://QmOtherV2', blockNumber: 150n, stakeWithdrawn: false },
+            { address: SELLER, metadataURI: 'ipfs://QmSecond', blockNumber: 300n, transactionHash: null, stakeWithdrawn: true },
+            { address: OTHER, metadataURI: 'ipfs://QmOtherV2', blockNumber: 150n, transactionHash: null, stakeWithdrawn: false },
         ]);
     });
 });

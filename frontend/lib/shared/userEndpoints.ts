@@ -83,15 +83,14 @@ export function hostOf(url: string | null | undefined): string | null {
     }
 }
 
-/** An endpoint is an http(s) base URL — anything else is refused outright
- *  rather than handed to `fetch`. The one sanitizer every endpoint resolver
- *  shares (relay, analyst, and the overrides below). */
+/** An endpoint is an http(s) base URL with a host — anything else is refused
+ *  outright rather than handed to `fetch`. The one sanitizer every endpoint
+ *  resolver shares (relay, analyst, and the overrides below). */
 export function sanitizeEndpointUrl(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
     const trimmed = value.trim();
     if (!trimmed) return undefined;
-    // Endpoints are http(s) base URLs — refuse anything else outright.
-    if (!/^https?:\/\//.test(trimmed)) return undefined;
+    if (!/^https?:\/\//.test(trimmed) || hostOf(trimmed) === null) return undefined;
     return trimmed.replace(/\/$/, "");
 }
 

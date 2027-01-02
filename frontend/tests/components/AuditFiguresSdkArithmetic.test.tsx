@@ -18,7 +18,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { BUYER, PROCESS, TOKEN, SELLER_2 } from "../support/parties";
 import { render, waitFor, within } from "@testing-library/react";
-import { calculateBonds, calculateResolution, OrderState } from "@figaro-protocol/sdk";
+import { calculateBonds, calculateResolution, OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
 
 const m = vi.hoisted(() => ({ orders: [] as unknown[], fees: (async () => ({ byOrder: new Map(), missing: [] })) as () => Promise<unknown> }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
@@ -29,7 +29,7 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
 }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
-import type { Order } from "@/lib/core/store";
+import { orderFromSdk, type Order } from "@/lib/core/store";
 import { madeUpOrder } from "../support/madeUpOrder";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
@@ -82,6 +82,35 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
         const subOrder = m.orders[1] as Order;
         expect(shownLine(consolidated, "resolve-seller-payout", subOrder.orderHash)).toBe(SUB_RESOLUTION.sellerPayout.toString());
         expect(shownLine(consolidated, "resolve-buyer-refund", subOrder.orderHash)).toBe(SUB_RESOLUTION.buyerPayout.toString());
+    });
+
+    it("orders of a resolved process whose own OrderResolved was not read: paid, no bond held, and the missing event named", async () => {
+        m.orders = orders(OrderState.Active).map((o) => orderFromSdk({ ...o, processResolved: true } as SdkOrder));
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
+        const [root, subOrder] = m.orders as Order[];
+        expect(shownEntry(consolidated, "Balance held (Σ2P + Σ2G)")).toBe("0");
+        expect(shownLine(consolidated, "resolve-seller-payout", subOrder.orderHash)).toBe(SUB_RESOLUTION.sellerPayout.toString());
+        expect(shownLine(consolidated, "resolve-buyer-refund", root.orderHash)).toBe(ROOT_RESOLUTION.buyerPayout.toString());
+        expect(consolidated.textContent).toContain(`OrderResolved event of every order of a resolved process (${root.orderHash}, ${subOrder.orderHash})`);
+    });
+
+    it("a process known resolved by its orders' events alone: the statements name its own event, and no order as missing", async () => {
+        m.orders = orders(OrderState.Resolved).map((o) => orderFromSdk({ ...o, processResolved: true, processResolutionUnread: true } as SdkOrder));
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
+        expect(consolidated.textContent).toContain(`the resolution of process ${(m.orders[0] as Order).processId}: its ProcessResolved event is not in the logs read`);
+        expect(consolidated.textContent).not.toContain("the OrderResolved event of every order");
+    });
+
+    it("an observed payout that differs from the Core's arithmetic: the amount the event carries, and the order named", async () => {
+        const observed = SUB_RESOLUTION.sellerPayout - 1n;
+        m.orders = orders(OrderState.Resolved).map((o, i) => orderFromSdk({ ...o, ...(i === 1 && { sellerPayout: observed }) } as SdkOrder));
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
+        const consolidated = await findByTestId("document-financial-statements-process");
+        const subOrder = m.orders[1] as Order;
+        expect(shownLine(consolidated, "resolve-seller-payout", subOrder.orderHash)).toBe(observed.toString());
+        expect(consolidated.textContent).toContain(`other amounts than the Core's arithmetic gives: ${subOrder.orderHash}`);
     });
 
     it("the order fee a seller paid with its commit: an ETH row on that seller's statement, a leg on the process's, and no row for the process", async () => {

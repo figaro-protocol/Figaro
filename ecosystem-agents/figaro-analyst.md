@@ -333,7 +333,7 @@ holds it and the analyst reads the proxy's loopback relay in its place. Its sign
 (contracts, selectors, ceilings) is inert here because this role emits no signature; leave
 it as the owner's file rather than forking a second one. Omit `IPFS_GATEWAY_URL` and the
 service syncs the resolution skeleton alone and says so in `GET /status` — a smaller honest
-answer, not a broken one. `FIGARO_ANALYST_FROM_BLOCK` narrows the scan window: a narrower
+answer, not a broken one. `DEPLOYMENT_BLOCK` narrows the scan window: a narrower
 window is a SMALLER CORPUS, and every answer reports the range it was drawn from.
 
 **`FIGARO_AGREEMENTS_DIR` is where bought and owned substance enters.** Point it at a

@@ -8,6 +8,8 @@
  *   buyer of an active order of the process, and to no one else: not the
  *   seller, not a stranger, not a reader with no wallet, and not the buyer
  *   once every order is resolved.
+ * - An order of a process read as resolved has no act left, whether or not
+ *   its own `OrderResolved` was read: no attestation and no resolve.
  * - `createCapabilityExecutors`'s resolve sends one commitment per active
  *   order of that process, rebuilt from the order, and none of another
  *   process or of a resolved order.
@@ -55,9 +57,18 @@ function order(n: number, over: Partial<Order> = {}): Order {
 
 const summary: ProcessSummary = { processId: PROCESS, orderCount: 2, hasActive: true, createdAt: 0, orders: [] };
 
+/** One committed clause, so each party has its re-assertion to offer. */
+const oneClause = new Map([[`0x${"ef".repeat(32)}`, {
+    version: "a1", buyer: BUYER, seller: SELLER,
+    clauses: [{ clause: `0x${"01".repeat(32)}`, data: { note: "committed" } }],
+}]]) as unknown as Parameters<typeof deriveProcessModelFromRuntime>[2];
+
 const resolveOffered = (orders: Order[], address?: string) =>
     deriveProcessModelFromRuntime(summary, orders, new Map(), address).capabilities
         .some((c) => c.actionKind === "resolve-process");
+
+/** Orders as read where the process's `ProcessResolved` was read and their own events were not. */
+const closed = (orders: Order[]) => orders.map((o) => ({ ...o, processResolved: true }));
 
 describe("the resolve capability is the buyer's alone", () => {
     const open = [order(1), order(2)];
@@ -73,16 +84,19 @@ describe("the resolve capability is the buyer's alone", () => {
     });
 
     it("an order's attestation acts are its two parties' own: none reaches a stranger", () => {
-        // One committed clause, so each party has its re-assertion to offer.
-        const agreements = new Map([[`0x${"ef".repeat(32)}`, {
-            version: "a1", buyer: BUYER, seller: SELLER,
-            clauses: [{ clause: `0x${"01".repeat(32)}`, data: { note: "committed" } }],
-        }]]) as unknown as Parameters<typeof deriveProcessModelFromRuntime>[2];
-        const orderActs = (address: string) => deriveProcessModelFromRuntime(summary, open, agreements, address)
+        const orderActs = (address: string) => deriveProcessModelFromRuntime(summary, open, oneClause, address)
             .orders.flatMap((o) => o.capabilities.map((c) => c.actionKind));
         expect(orderActs(SELLER).length).toBeGreaterThan(0);
         expect(orderActs(BUYER).length).toBeGreaterThan(0);
         expect(orderActs(STRANGER)).toEqual([]);
+    });
+
+    it("once the process is read as resolved, no party is offered an attestation or the resolve, and each order is named Resolved", () => {
+        for (const address of [BUYER, SELLER]) {
+            const model = deriveProcessModelFromRuntime(summary, closed(open), oneClause, address);
+            expect(model.orders.map((o) => [o.state, o.capabilities])).toEqual([["Resolved", []], ["Resolved", []]]);
+            expect(model.capabilities).toEqual([]);
+        }
     });
 
     it("is offered to no one once every order is resolved", () => {
@@ -172,6 +186,7 @@ describe("a resolve names every active order of its process, and only those", ()
         const orders = [stored(signedRoot)];
         expect(() => activeProcessCommitments(orders, ROOT_PROCESS, undefined)).toThrow(/No connected chain/);
         expect(() => activeProcessCommitments(orders, OTHER_PROCESS, 31337)).toThrow(/No active orders/);
+        expect(() => activeProcessCommitments(closed(orders), ROOT_PROCESS, 31337)).toThrow(/No active orders/);
     });
 
     it("marks a process on the batch path, whose resolve goes to a relay and has no gas cost line", () => {

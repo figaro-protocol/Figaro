@@ -27,15 +27,15 @@
  * (`RegistryCountLink`). The list re-reads when the tab regains focus.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { parseMembersRegistryLogs, type MemberProfileMetadata, type MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { foldMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
-import { scheduleContentRetry } from "@/lib/shared/ipfsService";
-import { ABSENT, FAILED, PENDING, mapRead, present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
+import { useDocumentReads } from "@/lib/shared/useDocumentReads";
+import { ABSENT, PENDING, mapRead, present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 
 export interface RegisteredMemberRow extends MemberRegistration {
     /** The pinned profile, once read; null while its first read is in flight,
@@ -65,59 +65,13 @@ const useMembersRegistryScan = createRegistryEventScan<MemberRegistration>({
     }),
 });
 
-type DocumentReads<T> = Readonly<Record<string, NetworkRead<T | null>>>;
-
-/** Read each URI once, lazily, and again on the content-retry schedule while
- *  the read failed (`retryAbsent`: also while the network held no such
- *  document). The reads live as long as the component. */
-function useDocumentReads<T>(
-    uris: readonly string[],
-    fetchDocument: (uri: string) => Promise<T | null>,
-    retryAbsent: boolean,
-): DocumentReads<T> {
-    const [reads, setReads] = useState<DocumentReads<T>>({});
-    const started = useRef(new Set<string>());
-    const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
-    const mounted = useRef(true);
-
-    useEffect(() => {
-        mounted.current = true;
-        const pending = timers.current;
-        return () => {
-            mounted.current = false;
-            for (const timer of pending) clearTimeout(timer);
-            pending.clear();
-        };
-    }, []);
-
-    useEffect(() => {
-        const read = (uri: string, attempt: number) => {
-            void fetchDocument(uri).then(
-                (doc) => {
-                    if (!mounted.current) return;
-                    if (doc === null && retryAbsent) {
-                        setReads((prev) => ({ ...prev, [uri]: present(null) }));
-                        scheduleContentRetry(timers.current, attempt, () => read(uri, attempt + 1));
-                        return;
-                    }
-                    setReads((prev) => ({ ...prev, [uri]: present(doc) }));
-                },
-                () => {
-                    if (!mounted.current) return;
-                    setReads((prev) => ({ ...prev, [uri]: FAILED }));
-                    scheduleContentRetry(timers.current, attempt, () => read(uri, attempt + 1));
-                },
-            );
-        };
-        for (const uri of uris) {
-            if (started.current.has(uri)) continue;
-            started.current.add(uri);
-            read(uri, 0);
-        }
-    }, [uris, fetchDocument, retryAbsent]);
-
-    return reads;
-}
+const sameUri = (uri: string) => uri;
+/** A profile the network does not hold yet is read again: a public gateway
+ *  finds a fresh pin minutes after it is made. */
+const rereadProfile = () => true;
+/** A catalog the network answered without is a member with no items; only a
+ *  catalog no gateway answered with is read again. */
+const rereadCatalog = (outcome: "absent" | "failed") => outcome === "failed";
 
 const NO_URIS: readonly string[] = [];
 
@@ -146,9 +100,7 @@ export function useRegisteredMembers(options: UseRegisteredMembersOptions = {}):
         () => (scan.read.status === "present" ? scan.read.value.map((r) => r.metadataURI).filter(Boolean) : NO_URIS),
         [scan.read],
     );
-    // A profile the network does not hold yet is read again: a public gateway
-    // finds a fresh pin minutes after it is made.
-    const profiles = useDocumentReads(profileUris, fetchMemberProfile, true);
+    const profiles = useDocumentReads(profileUris, sameUri, fetchMemberProfile, rereadProfile);
     const catalogUris = useMemo(() => {
         if (!catalogs) return NO_URIS;
         const out: string[] = [];
@@ -158,9 +110,7 @@ export function useRegisteredMembers(options: UseRegisteredMembersOptions = {}):
         }
         return out;
     }, [catalogs, profiles]);
-    // A catalog the network answered without is a member with no items; only
-    // a catalog no gateway answered with is read again.
-    const catalogReads = useDocumentReads(catalogUris, fetchMemberCatalog, false);
+    const catalogReads = useDocumentReads(catalogUris, sameUri, fetchMemberCatalog, rereadCatalog);
 
     const read = useMemo(
         () => mapRead(scan.read, (rows) => rows.map((r): RegisteredMemberRow => {

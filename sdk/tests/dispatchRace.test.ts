@@ -65,7 +65,7 @@ describe("validateDraft", () => {
 
     it("rejects a payload carrying a buyer signature — that is an offer, not a draft", async () => {
         const offer = await forgeBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
+            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: SPECS,
         });
         const check = await validateDraft(offer, COURIER_A.address, undefined, undefined, null, BOUND);
         expect(check.ok).toBe(false);
@@ -573,7 +573,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
     async function mismatchedDraft(candidate: Address): Promise<CommitmentPayload> {
         const offer = await forgeBuyerOffer(buyerW, {
             processDesign: processDesign, seller: candidate, token: TOKEN, payment: 1000n,
-            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
+            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: SPECS,
             overrides: restatedCommerce(BAD_TOKEN, "1000"),
         });
         const { buyerSig: _stripped, ...draft } = offer;

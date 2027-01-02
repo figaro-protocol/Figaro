@@ -84,7 +84,9 @@ export type { ReadScope, Unread } from "./scope.js";
 // ── One wallet's ledger, and its own holdings checked ───────────────────────
 
 export { walletLedger } from "./ledger.js";
-export type { LedgerSide, LedgerOrder, LedgerTotals, LedgerToken, WalletLedger } from "./ledger.js";
+export { nameUnreadResolution, sidePosition } from "./position.js";
+export type { LedgerSide } from "./position.js";
+export type { LedgerOrder, LedgerTotals, LedgerToken, WalletLedger } from "./ledger.js";
 export { FINANCIAL_STATEMENT_LEGEND, projectFinancialStatements, projectAllFinancialStatements } from "./statements.js";
 export type {
     FinancialStatementLabel,

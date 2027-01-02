@@ -11,15 +11,16 @@
  * only reads.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { activeChain, chainName } from "@/lib/shared/chains";
 import { clauseIsProcessLog } from "@/lib/shared/clauseSpecSource";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { resolveMemberDocumentUri, scheduleContentRetry } from "@/lib/shared/ipfsService";
+import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { useDocumentReads } from "@/lib/shared/useDocumentReads";
 import {
     usePublishedProcessDesigns,
     fetchHydratedProcessDesign, getProcessDesignLoadError } from "@/lib/registries/useProcessDesignRegistry";
-import { mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 /** Process clauses the seller may bind co-seller wallets to when they
@@ -122,6 +123,13 @@ export interface ProcessDesignImage {
     alt: string;
 }
 
+/** The name a list shows for a process design: the designer's own, from the
+ *  pinned document, else the slug derived from its hash (while the document
+ *  loads, or where the designer gave no name). */
+export function processDesignNameOf(doc: { name?: string } | null | undefined, slug: string): string {
+    return doc?.name ?? slug;
+}
+
 /** The image a pinned process design document names, or null when it names
  *  none or names a locator the page would not load (the logo's rule:
  *  `resolveMemberDocumentUri`). Presentation only: no hash covers it. */
@@ -130,6 +138,16 @@ export function processDesignImageOf(doc: { imageURI?: unknown; imageAlt?: unkno
     if (typeof uri !== "string" || !resolveMemberDocumentUri(uri)) return null;
     return { uri, alt: typeof doc?.imageAlt === "string" ? doc.imageAlt : "" };
 }
+
+type PublishedEvent = { processDesignHash: `0x${string}`; contentURI: string };
+const NO_EVENTS: readonly PublishedEvent[] = [];
+const hashOfEvent = (event: PublishedEvent) => event.processDesignHash;
+const hydrateEvent = (event: PublishedEvent) => fetchHydratedProcessDesign(event.contentURI, event.processDesignHash);
+/** A design is read again until it is served (a public gateway finds a fresh
+ *  pin minutes after the anchor), unless what was served is not the document
+ *  its root anchors, or an entry's agreement failed the same way: that never
+ *  resolves. */
+const rereadDesign = (_outcome: "absent" | "failed", event: PublishedEvent) => !getProcessDesignLoadError(event.processDesignHash);
 
 /**
  * Lists every published process design (optionally filtered to one registering wallet)
@@ -151,81 +169,10 @@ export function useProcessDesignChoices(
     // wallet's chain, which is irrelevant for a read against a fixed chain
     // — and undefined on the marketing tier where no provider is mounted.
     const chainId = activeChain.id;
-    const [hydratedState, setHydratedState] = useState<
-        Map<string, { state: ProcessDesignFetchState; hydratedProcessDesign: HydratedProcessDesign | null }>
-    >(new Map());
-    /** Hashes whose fetch has already been kicked off. A ref (not state)
-     *  because we want to guard against double-fetch without retriggering
-     *  the effect every time we add an entry. */
-    const inFlightRef = useRef<Set<string>>(new Set());
-    /** Re-read timers for process designs no gateway has served yet — cleared on
-     *  unmount so a departed surface never sets state. */
-    const retryTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
-
-    useEffect(() => {
-        if (!events || events.length === 0) return;
-        const timers = retryTimersRef.current;
-        /** Fetch one process design; on a miss, re-read on `contentRetryDelayMs`'s
-         *  schedule (a public gateway finds a fresh pin minutes after the
-         *  anchor — the row shows its slug until then, then names itself
-         *  without a reload). `fetchHydratedProcessDesign` is null for a document
-         *  that is not the one its root anchors, and rejects when no gateway
-         *  answered. Either hides the row: one row of a permissionless list
-         *  whose document did not arrive never fails the list, since any
-         *  wallet can register a document no gateway serves. Both are read
-         *  again, unless the mismatch is permanent. */
-        const read = (event: (typeof events)[number], attempt: number) => {
-            fetchHydratedProcessDesign(event.contentURI, event.processDesignHash).then(
-                (hydratedProcessDesign) => {
-                    setHydratedState((prev) => {
-                        const next = new Map(prev);
-                        next.set(
-                            event.processDesignHash,
-                            hydratedProcessDesign
-                                ? { state: "loaded", hydratedProcessDesign }
-                                : { state: "error", hydratedProcessDesign: null },
-                        );
-                        return next;
-                    });
-                    // A served document that is not the one its root anchors —
-                    // or a entry whose agreement failed the same way — never
-                    // resolves: no re-read, the row says so.
-                    if (!hydratedProcessDesign && !getProcessDesignLoadError(event.processDesignHash)) schedule(event, attempt);
-                },
-                () => {
-                    setHydratedState((prev) => {
-                        const next = new Map(prev);
-                        next.set(event.processDesignHash, { state: "error", hydratedProcessDesign: null });
-                        return next;
-                    });
-                    if (!getProcessDesignLoadError(event.processDesignHash)) schedule(event, attempt);
-                },
-            );
-        };
-        const schedule = (event: (typeof events)[number], attempt: number) =>
-            scheduleContentRetry(timers, attempt, () => read(event, attempt + 1));
-        for (const event of events) {
-            if (inFlightRef.current.has(event.processDesignHash)) continue;
-            inFlightRef.current.add(event.processDesignHash);
-            setHydratedState((prev) => {
-                const next = new Map(prev);
-                next.set(event.processDesignHash, { state: "loading", hydratedProcessDesign: null });
-                return next;
-            });
-            read(event, 0);
-        }
-    }, [events]);
-
-    useEffect(() => {
-        const timers = retryTimersRef.current;
-        return () => {
-            for (const timer of timers) clearTimeout(timer);
-            timers.clear();
-        };
-    }, []);
+    const documents = useDocumentReads(events ?? NO_EVENTS, hashOfEvent, hydrateEvent, rereadDesign);
 
     // Memoize the derived array so its reference is stable across renders
-    // when none of its inputs (events, hydratedState, chainId) have changed.
+    // when none of its inputs (events, documents, chainId) have changed.
     // Without this, the .map allocates a fresh array on every render, which
     // breaks every downstream useEffect that depends on `choices` — most
     // notably the OnboardingProcessDesignsForm's autosave effect, which would
@@ -237,11 +184,12 @@ export function useProcessDesignChoices(
         // per-deployment, so its chain IS the network target.
         const networkTarget = chainName(chainId);
         return events.flatMap((event): ProcessDesignChoice[] => {
-            const entry = hydratedState.get(event.processDesignHash);
-            const state = entry?.state ?? "loading";
-            // A row whose document failed to read is not surfaced.
-            if (state === "error") return [];
-            const hydratedProcessDesign = entry?.hydratedProcessDesign ?? null;
+            const document = documents[event.processDesignHash] ?? PENDING;
+            const hydratedProcessDesign = presentValue(document);
+            // A row whose document failed to read, or is not the one its
+            // registration names, is not surfaced: one row of a permissionless
+            // list never fails the list.
+            if (document.status !== "pending" && !hydratedProcessDesign) return [];
             const processDesign = hydratedProcessDesign?.processDesign ?? null;
             return [{
                 slug: event.slug,
@@ -251,10 +199,8 @@ export function useProcessDesignChoices(
                 blockNumber: event.blockNumber,
                 stakeWithdrawn: event.stakeWithdrawn,
                 networkTargets: [networkTarget],
-                state,
-                // The editorial name from the pinned process design once it loads;
-                // the content-derived slug (the identity) while it loads.
-                name: processDesign?.name ?? event.slug,
+                state: hydratedProcessDesign ? "loaded" : "loading",
+                name: processDesignNameOf(processDesign, event.slug),
                 summary: processDesign?.summary ?? processDesign?.description ?? null,
                 image: processDesignImageOf(processDesign),
                 agreementCount: processDesign ? processDesign.agreements.length : null,
@@ -262,6 +208,6 @@ export function useProcessDesignChoices(
                 hydratedProcessDesign,
             }];
         });
-    }), [eventsRead, hydratedState, chainId]);
+    }), [eventsRead, documents, chainId]);
     return { read, refetch };
 }

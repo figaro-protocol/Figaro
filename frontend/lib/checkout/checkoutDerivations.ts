@@ -26,6 +26,7 @@ import {
     getClauseSpec,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 
@@ -441,7 +442,7 @@ export function unfilledRequiredFills(
                     groupKey: group.key,
                     groupLabel: group.label,
                     clauseKey: clause.clauseKey,
-                    clauseTitle: getClauseSpec(clause.clauseKey)?.title ?? clause.clauseKey,
+                    clauseTitle: clauseTitleOrKey(clause.clauseKey),
                     fieldName: field.name,
                     fieldLabel: field.label ?? field.name,
                 });

@@ -25,7 +25,8 @@
 
 import { decodeAbiParameters, encodeAbiParameters, type AbiParameter, type Hex } from "viem";
 import { setOwnField } from "../safeJson.js";
-import { declaredStageFields, ownValue, type FieldSpec, type ClauseSpec } from "./spec.js";
+import { declaredStageFields, type FieldSpec, type ClauseSpec } from "./spec.js";
+import { ownValue } from "./fieldValue.js";
 
 // ── Generic spec-driven encoder ─────────────────────────────────────────────
 

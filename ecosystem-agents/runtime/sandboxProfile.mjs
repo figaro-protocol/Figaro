@@ -132,7 +132,7 @@ export function defaultDenyReads(home) {
 }
 
 /** Is `inner` the path `outer` or under it? Both canonical. */
-function within(outer, inner) {
+export function within(outer, inner) {
     return inner === outer || inner.startsWith(outer.endsWith(path.sep) ? outer : outer + path.sep);
 }
 

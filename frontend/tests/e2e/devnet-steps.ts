@@ -209,7 +209,7 @@ export async function commitDesignOrder(
     const token = config.tokenAddress as Hex;
     const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
     const orders = await reconstructOrdersFromProcessDesign(adopted.hydrated, {
-        buyer: buyer.address, token, chainId: LOCAL_ANVIL.id, core,
+        buyer: buyer.address, token, chainId: LOCAL_ANVIL.id, core, specs: specSource(),
         nodes: () => ({ seller: seller.address, payment, overrides }),
         salt: () => generateSalt(),
         deadline: chainNow + 3600n,

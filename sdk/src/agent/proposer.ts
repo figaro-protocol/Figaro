@@ -14,7 +14,7 @@
 
 import type { Hex, Address, Process, Commitment, ResolutionBreakdown } from "../types.js";
 import type { RegisteredProcessDesign } from "../registries/types.js";
-import { OrderState } from "../types.js";
+import { isOrderOpen } from "../types.js";
 import { calculateBonds, calculateResolution } from "../bonds.js";
 import { orderToCommitment, ZERO_PROCESS_ID } from "../commitments.js";
 import type { ResolutionUniverse } from "../events.js";
@@ -136,13 +136,7 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
     const lc = myAddress.toLowerCase();
     const isBuyer = process.rootBuyer.toLowerCase() === lc;
 
-    const activeOrders = [...process.orders.values()].filter(
-        (o) => o.state === OrderState.Active,
-    );
-
-    const mySellerOrders = [...process.orders.values()].filter(
-        (o) => o.seller.toLowerCase() === lc,
-    );
+    const activeOrders = [...process.orders.values()].filter(isOrderOpen);
 
     // ── Buyer actions ───────────────────────────────────────────────────
 
@@ -196,22 +190,18 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
 
     // ── Seller actions ──────────────────────────────────────────────────
 
-    if (mySellerOrders.length > 0) {
-        const activeSellerOrders = mySellerOrders.filter(
-            (o) => o.state === OrderState.Active,
-        );
+    const activeSellerOrders = activeOrders.filter((o) => o.seller.toLowerCase() === lc);
 
-        if (activeSellerOrders.length > 0) {
-            // Attest as seller
-            actions.push({
-                ...onPath,
-                type: "attest-as-seller",
-                description: `Submit an attestation for ${activeSellerOrders.length} order(s) as the seller.`,
-                processId: process.processId,
-                attester: myAddress,
-                orderHashes: activeSellerOrders.map((o) => o.orderHash),
-            });
-        }
+    if (activeSellerOrders.length > 0) {
+        // Attest as seller
+        actions.push({
+            ...onPath,
+            type: "attest-as-seller",
+            description: `Submit an attestation for ${activeSellerOrders.length} order(s) as the seller.`,
+            processId: process.processId,
+            attester: myAddress,
+            orderHashes: activeSellerOrders.map((o) => o.orderHash),
+        });
     }
 
     return actions;

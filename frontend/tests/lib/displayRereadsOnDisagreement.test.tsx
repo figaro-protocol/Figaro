@@ -17,7 +17,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { dropped, kept, second, state } from "../support/disagreementNet";
 vi.mock("wagmi", () => ({ useChainId: () => state.chain }));
 // The live watcher is `orderEventWatch.test.tsx`'s; here only the history read runs.
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => undefined }));
+vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
 
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";

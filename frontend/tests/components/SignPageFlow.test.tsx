@@ -1261,6 +1261,21 @@ describe("/sign — a race draft in its public form", () => {
         expect(screen.queryByTestId("quote-price-invalid")).toBeNull();
     });
 
+    it("'Start over' forgets the price the seller typed, so the next quote request asks for it again", async () => {
+        const { publicDraft } = drafts({ quote: true });
+        const orderId = commitmentOrderHash(publicDraft.commitment, 31337);
+        m.inbox = { entries: [{ payload: publicDraft, json: serializeCommitmentPayload(publicDraft), orderId, witnessed: false }], status: "listening", error: null, unopenedSealed: [] };
+        await opened("");
+        fireEvent.change(screen.getByTestId("quote-price-input"), { target: { value: "0.0008" } });
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Start over/ })); });
+
+        // The page listens again and reads the channel's order afresh.
+        await flush();
+        await flush();
+        await vi.waitFor(() => expect((screen.getByTestId("quote-price-input") as HTMLInputElement).value).toBe(""));
+        expect(screen.getByTestId("btn-answer-return")).toBeDisabled();
+    });
+
     // Mutations caught: not clearing the answered order (the page stops
     // listening), not skipping the answered public form (it loads again
     // from the inbox), and keying what was answered by the order id alone

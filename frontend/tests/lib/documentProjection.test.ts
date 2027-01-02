@@ -74,6 +74,17 @@ describe("projectDocuments — generic engine over declared process designs", ()
         expect(merchant.lines!.total).toMatchObject({ value: "100" });
     });
 
+    it("commercial-invoice: dates the order of a resolved process, whether or not its own event was read, and no open order", async () => {
+        await primeClauseSpecs(ALL);
+        const agreements = new Map([["0xh", agreement([commerce([{ name: "Part", quantity: 1 }])])]]);
+        const issued = (over: Partial<Order>) => doc(projectDocuments(
+            DOCUMENT_LAYOUTS, [mkOrder({ orderHash: "0xA", seller: "0xS", checkoutHash: "0xh", resolvedAt: 86_400, ...over })], agreements,
+        ), "commercial-invoice")[0].header.find((h) => h.label === "Issue date (BT-2)")?.value;
+        expect(issued({ state: OrderState.Resolved })).toBe("1970-01-02");
+        expect(issued({ processResolved: true })).toBe("1970-01-02");
+        expect(issued({})).toBe("—");
+    });
+
     it("commercial-invoice: names a party's tax number, and has no row for a party that stated none", async () => {
         await primeClauseSpecs(ALL);
         const orders = [mkOrder({ orderHash: "0xA", seller: "0xS", payment: 5n, checkoutHash: "0xh" })];

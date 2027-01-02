@@ -13,6 +13,7 @@ export function emptyTimeline(over: Partial<ProcessTimeline>): ProcessTimeline {
         generatedAt: "2000-01-01T00:00:00.000Z",
         events: [],
         participants: [],
+        missing: [],
         summary: { orderCount: 0, resolvedCount: 0, totalPayment: "0", totalSellerPayout: "0", totalBuyerPayout: "0" },
         ...over,
     } as unknown as ProcessTimeline;

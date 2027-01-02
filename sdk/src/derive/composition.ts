@@ -25,7 +25,7 @@
  */
 
 import type { Hex, Address } from "../types.js";
-import { OrderState } from "../types.js";
+import { isOrderOpen } from "../types.js";
 import type { ResolutionGraph } from "./graphs.js";
 
 // ── The venue parameterization ──────────────────────────────────────────────
@@ -127,7 +127,7 @@ export function projectValueFlow(
         const n = node(chain.token);
         n.processCount += 1;
         for (const order of chain.orders) {
-            if (order.state !== OrderState.Resolved) continue;
+            if (isOrderOpen({ state: order.state, processResolved: chain.resolved })) continue;
             n.settledOrderCount += 1;
             n.settledVolume += order.payment;
             const key = addressKey(chain.token);

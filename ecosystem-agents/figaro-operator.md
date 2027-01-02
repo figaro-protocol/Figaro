@@ -304,7 +304,7 @@ Two of them are not yours to write. The **token** is a field of the
 commitment, and no clause restates it. Where the process design pins a denomination, the
 commitment's token must equal that pin, or the gate refuses.
 And the **provenance** — the agreement's `agreementHash` and the process design's
-`processDesignHash` — is written by the instantiation itself, with or without `specs`:
+`processDesignHash` — is written by the instantiation itself:
 `instantiateRootAgreement` and the process design walk set `agreement.provenance` on every order to
 the registered agreement its agreement holds and `processDesignHashOf(processDesign)` — the
 agreement format's reserved provenance leaf (key `PROVENANCE_LEAF_KEY`,

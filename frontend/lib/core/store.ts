@@ -47,8 +47,9 @@ export type Order = Omit<SdkOrder, SdkOrderLoosened> & {
  * Project the SDK fold's `Order` (what `reconstruct`/`Topology` build from
  * OrderCommitted/OrderResolved) into the UI shape above — the ONE mapping
  * every log-fed hook shares. Bonds are derived by the SDK's FigaroCore math
- * (never read from args that don't exist, never a re-implemented 2× rule);
- * the fold-carried payout fields stay on the SDK order.
+ * (never read from args that don't exist, never a re-implemented 2× rule).
+ * What the fold read of the resolution is carried where it was read: that the
+ * process is resolved, and the payouts of the order's own event.
  */
 export function orderFromSdk(order: SdkOrder): Order {
     // Destructured, NOT spread — calculateBonds also returns totalLocked,
@@ -69,6 +70,10 @@ export function orderFromSdk(order: SdkOrder): Order {
         salt: order.salt,
         commitDeadline: order.commitDeadline,
         blockNumber: order.blockNumber,
+        ...(order.processResolved ? { processResolved: true } : {}),
+        ...(order.processResolutionUnread ? { processResolutionUnread: true } : {}),
+        ...(order.sellerPayout !== undefined ? { sellerPayout: order.sellerPayout } : {}),
+        ...(order.buyerPayout !== undefined ? { buyerPayout: order.buyerPayout } : {}),
         ...(order.path ? { path: order.path } : {}),
     };
 }

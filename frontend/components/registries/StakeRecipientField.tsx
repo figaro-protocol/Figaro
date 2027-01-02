@@ -15,7 +15,7 @@ import { useState } from "react";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { isValidAddress } from "@/lib/shared/evm";
-import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
+import { STAKE_REFUSED } from "@/lib/shared/errors";
 
 /** The state of the field beside one claim, from that claim's failure line. */
 export function useStakeRecipient(error: string | null) {

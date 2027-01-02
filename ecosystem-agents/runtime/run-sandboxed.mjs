@@ -42,7 +42,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveSignerPaths, validatePolicy } from "@figaro-protocol/sdk/signer";
 import { rpcRelayUrl, startEgressProxy } from "./egress-proxy.mjs";
-import { applyAllowReads, canonical, defaultDenyReads, renderProfile, runtimeReadRoots, scrubEnv } from "./sandboxProfile.mjs";
+import { applyAllowReads, canonical, defaultDenyReads, renderProfile, runtimeReadRoots, scrubEnv, within } from "./sandboxProfile.mjs";
 import { commaList } from "./env.mjs";
 import { errorText } from "./errorText.mjs";
 
@@ -133,8 +133,7 @@ try {
 const signerSocket = path.join(signerDir, path.basename(signerSocketArg));
 const tmpDir = canonical(os.tmpdir());
 for (const writable of [workspaceReal, tmpDir, canonical("/tmp")]) {
-    const contains = (outer, inner) => inner === outer || inner.startsWith(outer + path.sep);
-    if (contains(signerDir, writable) || contains(writable, signerDir)) {
+    if (within(signerDir, writable) || within(writable, signerDir)) {
         fail(`the signer's socket is in ${signerDir}, which is inside or contains a directory the sandbox may write (${writable}) — give the signer a directory of its own (default ~/.figaro-signer)`);
     }
 }

@@ -10,6 +10,7 @@ import "../support/onboardingDesignsQuiet";
 import { WALLET, SELLER_2 as COURIER } from "../support/parties";
 import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { shortHash } from "@/lib/shared/formatHex";
 
 const BOUND = `0x${"ab".repeat(32)}` as const;
 const CLAUSE = `0x${"cd".repeat(32)}` as const;
@@ -71,6 +72,11 @@ describe("OnboardingProcessDesignsForm — naming a co-seller's item", () => {
         fireEvent.change(select, { target: { value: "ride-long" } });
         await waitFor(() => expect(lastBinding()?.itemIds).toEqual({ [COURIER]: "ride-long" }));
         expect(lastBinding()?.addresses).toEqual([COURIER]);
+    });
+
+    it("names a co-seller clause whose spec is not loaded by the short form of its key", async () => {
+        render(<OnboardingProcessDesignsForm />);
+        expect(await screen.findByText(shortHash(CLAUSE))).toBeInTheDocument();
     });
 
     it.each([

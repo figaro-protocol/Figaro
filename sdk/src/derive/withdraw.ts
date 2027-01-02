@@ -36,7 +36,7 @@
  */
 
 import type { Hex } from "../types.js";
-import { hexEqual, OrderState } from "../types.js";
+import { hexEqual } from "../types.js";
 import type { CoreEvents } from "../state.js";
 import { Topology } from "../state.js";
 import type { Agreement, AgreementProvenance } from "../agreement.js";
@@ -55,9 +55,9 @@ export interface InFlightOrderRef {
 /**
  * Every in-flight order (committed, its process not yet resolved) from a batch
  * of reconstructed core events. Reuses `Topology`, the one reconstruction path —
- * a process leaves the active set on `ProcessResolved`, and FigaroCore's atomic
- * resolution resolves all of a process's orders together, so an active process's
- * orders are exactly the live commitments.
+ * a process leaves the active set on `ProcessResolved` or on any of its orders'
+ * `OrderResolved`, since one call resolves all of a process's orders together,
+ * so an active process's orders are exactly the live commitments.
  */
 export function deriveInFlightOrders(events: CoreEvents): InFlightOrderRef[] {
     const topology = new Topology();
@@ -66,7 +66,6 @@ export function deriveInFlightOrders(events: CoreEvents): InFlightOrderRef[] {
     const refs: InFlightOrderRef[] = [];
     for (const process of topology.getActiveProcesses()) {
         for (const order of process.orders.values()) {
-            if (order.state !== OrderState.Active) continue;
             refs.push({
                 orderHash: order.orderHash,
                 processId: order.processId,

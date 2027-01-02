@@ -27,6 +27,7 @@ const w = vi.hoisted(() => {
         estimate: undefined as unknown as Mock<(call: unknown) => Promise<bigint>>,
         pinned: [] as unknown[],
         published: [] as unknown[],
+        unpinned: [] as string[],
         state: {} as Record<string, unknown>,
     };
 });
@@ -57,6 +58,12 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
     useOnboardingState: () => ({ state: w.state, clear: vi.fn() }),
 }));
+// The profile the registry names for a registered wallet, which an update replaces.
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
+    getMemberMetadataURI: async () => "ipfs://bafypriorprofile",
+}));
+vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => ({ subjectAddress: w.address, name: "Seller" }) }));
 // The page's read of the wallet's registration: the same chain's answer.
 vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),
@@ -71,6 +78,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
         pinJSON: async (doc: unknown) => { w.pinned.push(doc); return `bafycatalog${w.pinned.length}`; },
         buildURI: (cid: string) => `ipfs://${cid}`,
         publishJSON: async (doc: unknown) => { w.published.push(doc); return { cid: "bafyprofile", uri: "ipfs://bafyprofile" }; },
+        unpin: async (cid: string) => { w.unpinned.push(cid); },
     },
 }));
 
@@ -88,6 +96,7 @@ beforeEach(() => {
     w.estimate = vi.fn(async () => 60_000n);
     w.pinned = [];
     w.published = [];
+    w.unpinned = [];
     w.state = {
         profile: { name: "Seller", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
         // A binding drafted before the wallet connected carries a placeholder subject.
@@ -154,6 +163,7 @@ describe("/members/review — Publish & register sends what the member reviewed"
         expect(w.send).toHaveBeenCalledWith(expect.objectContaining({
             address: MEMBERS_REGISTRY, functionName: "updateProfile", args: ["ipfs://bafyprofile"], value: undefined,
         }));
+        expect(w.unpinned).toEqual(["bafypriorprofile"]);
     });
 });
 

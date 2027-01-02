@@ -181,7 +181,7 @@ export function buildHashAppendix(
             kind: "agreement-topology-leaf",
             label: `Topology leaf — the ${agreement.follows.length} order(s) this order follows`,
             hash: computeTopologyLeaf(agreement.follows),
-            sourceLocation: `Merkle leaf under checkoutHash root. Reader recomputes via computeTopologyLeaf(${JSON.stringify(agreement.follows)}) and verifies inclusion in the checkoutHash tree.`,
+            sourceLocation: `Merkle leaf under checkoutHash root. Reader recomputes via computeTopologyLeaf([${agreement.follows.map((hash) => `"${hash}"`).join(", ")}]) and verifies inclusion in the checkoutHash tree.`,
         });
     }
 

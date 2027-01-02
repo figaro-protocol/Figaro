@@ -4,6 +4,7 @@ import { OrderState, type Order } from "@/lib/core/store";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { leafAgreement } from "../support/leafAgreement";
 import { BUYER, SELLER } from "../support/parties";
+import { shortHash } from "@/lib/shared/formatHex";
 
 // The evidence a forum reads states only what the evidence holds: an order's
 // place in its process comes from the chain (a root order's cumulative value
@@ -24,6 +25,14 @@ function order(payment: bigint, runningTotal: bigint, committed: Agreement): Ord
 /** The contract section of an order committed over `held`, read from `held`. */
 const extract = (payment: bigint, runningTotal: bigint, held: Agreement) => extractContract(order(payment, runningTotal, held), held);
 const agreement = (follows?: string[]) => leafAgreement({ buyer: BUYER, seller: SELLER }, follows);
+
+describe("extractContract — the words shown for a clause", () => {
+    it("names a clause whose spec is not loaded by the short form of its key, and carries the whole key beside it", () => {
+        const clause = `0x${"cd".repeat(32)}` as const;
+        const [row] = extract(100n, 100n, leafAgreement({ buyer: BUYER, seller: SELLER }, undefined, [{ clause, data: {} }])).clauses;
+        expect(row).toMatchObject({ clauseKey: clause, title: shortHash(clause) });
+    });
+});
 
 describe("extractContract — the order's place in its process", () => {
     it("reads a root order from the chain when the agreement carries no topology leaf", () => {

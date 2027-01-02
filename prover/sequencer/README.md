@@ -79,8 +79,8 @@ proof and the chain — never the provenance of a download.
 
 Proving is paid once per batch, never once per order, by whoever runs the
 sequencer; no contract passes it on, and this relay charges no party for it. The
-guest's cost in cycles is in `docs/VERIFICATION_MAP.md` § 14. No proof times
-are published here: proof time, memory, and proof size
+guest's cost in cycles has no recorded run: `docs/VERIFICATION_MAP.md` § 14
+holds it as owed and names the command. No proof times are published here: proof time, memory, and proof size
 depend on your hardware, the batch size, and whether the k256 precompile
 patch is active (pinned in `prover/Cargo.toml`). Measure your own setup with
 the `figaro-prove-test` crate — from `prover/`:
@@ -106,12 +106,10 @@ benchmark above: local SP1 Groth16 proving is commonly reported, in general
 and wall-clock minutes-to-hours per proof on CPU. What this repo *does* say:
 `prove_wrapped` (`prover/sequencer/src/prover.rs`) logs the proof's generation as
 "this can take minutes", the manual exerciser (`prover/script/src/main.rs`)
-calls its own real-proof stage "Slow (~minutes)", and before the pinned k256
-secp256k1-precompile patch (`prover/Cargo.toml`), the ~7 EIP-712 ECDSA
-signatures in the canonical batch alone cost ~19.8M SP1 cycles — the patch
-exists to route that off the general-purpose RISC-V execution and onto the
-SP1 secp256k1 precompile. With it the whole canonical batch executes in under a
-million cycles (`docs/VERIFICATION_MAP.md` § 14). The
+calls its own real-proof stage "Slow (~minutes)". The pinned k256
+secp256k1-precompile patch (`prover/Cargo.toml`) routes each EIP-712 ECDSA
+recovery off the general-purpose RISC-V execution and onto the SP1 secp256k1
+precompile. The
 paid alternative to self-hosting is the **Succinct Prover Network** — a
 decentralized proof marketplace: submit program + inputs, receive a proof —
 covered in `docs/SCALING_STRATEGY.md` § "Proving Infrastructure — Succinct
@@ -225,8 +223,8 @@ All errors are structured JSON: `{ "error": "<reason>" }`.
   or the verifier judges — a resolve's signer (admission checks it against
   the root buyer of a held or queued process, and it stays in the key), its
   signed cumulative value and its order list, an attestation's clauseData hash — so a submission that will be refused never makes the one that
-  will be accepted a duplicate. `400` on signature or witness-gate
-  rejection, on a resolve that lists an order twice (the Core resolves the
+  will be accepted a duplicate. `400` on a body that is not JSON, on
+  signature or witness-gate rejection, on a resolve that lists an order twice (the Core resolves the
   first listing and refuses the second, whatever the state), on an operation
   whose process or order this relay neither holds nor has queued (a resolve,
   a wallet-code resolve, a sub-order, an attestation: submit its commit
@@ -321,8 +319,8 @@ with `BATCH_VERIFIER_ADDRESS` set, the sequencer reads the verifier's
 `programVKey()` and compares: a mismatch is a refusal to start with both
 values printed, because every proof such a binary made would be refused
 after minutes of proving. Deriving the fingerprint is SP1's key setup —
-minutes on a small host — so it is cached in the temp dir under the hash of
-the guest bytes: one setup per guest per machine. The fingerprint is a function of the guest's
+minutes on a small host — so it is cached, where `embedded_vkey`
+(`src/prover.rs`) says. The fingerprint is a function of the guest's
 source, the SP1 library version in `prover/Cargo.lock`, the SP1 toolchain
 (read from the same lock by the release workflow and the prover box), and
 the host — the reproducible build is the prover box's docker recipe.
@@ -431,8 +429,11 @@ one the operator is no party of, the next redemption, whose delegator paid
 **What the relay checks.** Each payment is simulated at the door, at batch
 formation (before proving), and once more after a reverted send. A commit
 whose payment fails is dead-lettered with its reason and is re-submittable; one
-whose payment could not be read is deferred. A recipient that refuses ETH, or
-takes more than 300,000 gas to accept it, has its share sent to the DAO; when the
+whose payment could not be read is deferred. A recipient that refuses ETH
+has its share sent to the DAO, and so has one whose transfer needs more than
+300,000 gas. That figure is the gas limit of the trial transaction, the 21,000
+every transaction costs included, so the recipient's account has about 279,000
+of it; the SDK makes the same trial on the direct path. When the
 DAO refuses, nothing is sent. The DAO is asked for a transfer of zero wei too,
 which the landing sends it in the place of each share of zero wei. Sending a waiting commit again with another
 delegation replaces the first.
@@ -487,9 +488,10 @@ of losing the batch:
   moves; code that answers this relay's `eth_call` otherwise than the
   transaction (branching on `tx.origin`, `gasleft()` or a block field)
   reverts the batch at no cost, and an `eth_call` re-ask may name nobody, so
-  on any refused batch the relay dead-letters the batch's wallet-code
-  resolves alone (re-submittable, each buyer counted in the adversarial
-  signal) and re-queues the rest; a batch with no wallet-code operation is
+  on a refused batch that names nobody the relay dead-letters the batch's
+  wallet-code operations alone, one whose code could not be read again
+  included (re-submittable, each party counted in the adversarial
+  signal), and re-queues the rest; a batch with no wallet-code operation is
   isolated (see Mempool bounds). The gas and the length are this
   relay's plan, never the protocol's: the verifier bounds neither. The
   `settleBatch` send carries `SETTLE_GAS_HEADROOM_PCT` over the node's

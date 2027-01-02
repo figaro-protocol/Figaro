@@ -70,7 +70,7 @@ const BOUND = profileBinding(processDesign);
 
 describe("instantiateRootAgreement", () => {
     it("merges overrides onto the process design's root clause bag", () => {
-        const a = instantiateRootAgreement(processDesign, { buyer: BUYER.address, seller: SELLER.address, overrides });
+        const a = instantiateRootAgreement(processDesign, { buyer: BUYER.address, seller: SELLER.address, overrides }, SPECS);
         const commerce = a.clauses.find((s) => s.clause === keyOf("figaro-commerce"));
         expect(commerce?.data).toEqual({ lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] });
         expect(a.buyer).toBe(BUYER.address);
@@ -84,7 +84,7 @@ describe("instantiateRootAgreement", () => {
                 { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] },
             ],
         });
-        const a = instantiateRootAgreement(multi, { buyer: BUYER.address, seller: SELLER.address });
+        const a = instantiateRootAgreement(multi, { buyer: BUYER.address, seller: SELLER.address }, SPECS);
         expect(a.clauses.some((s) => s.clause === keyOf("figaro-commerce"))).toBe(true);
     });
 
@@ -95,12 +95,12 @@ describe("instantiateRootAgreement", () => {
                 { id: "agreement-1", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["agreement-0"] },
             ],
         });
-        expect(() => instantiateRootAgreement(rootless, { buyer: BUYER.address, seller: SELLER.address }))
+        expect(() => instantiateRootAgreement(rootless, { buyer: BUYER.address, seller: SELLER.address }, SPECS))
             .toThrow(/no root agreement/);
     });
 
     it("refuses a design that lists no agreement, and says so", () => {
-        expect(() => instantiateRootAgreement(hydrateAuthored({ agreements: [] }), { buyer: BUYER.address, seller: SELLER.address }))
+        expect(() => instantiateRootAgreement(hydrateAuthored({ agreements: [] }), { buyer: BUYER.address, seller: SELLER.address }, SPECS))
             .toThrow("process design has no agreements to instantiate");
     });
 
@@ -114,7 +114,7 @@ describe("instantiateRootAgreement", () => {
         const params = { buyer: BUYER.address, seller: SELLER.address };
         for (const clause of ["figaro-commerce", "figaro-modalities"]) {
             const twice = { ...multi, processDesign: { ...multi.processDesign, processDesignClauses: { [keyOf(clause)]: {} } } };
-            expect(() => instantiateRootAgreement(twice, params)).toThrow(/a clause key stands at one level only/);
+            expect(() => instantiateRootAgreement(twice, params, SPECS)).toThrow(/a clause key stands at one level only/);
             expect(() => blindedRootAgreement(twice, params, SPECS)).toThrow(/a clause key stands at one level only/);
         }
     });
@@ -358,7 +358,7 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
     const pinned = pinnedTo(PIN);
 
     it("instantiateRootAgreement folds processDesignClauses into the root agreement", () => {
-        const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
+        const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides }, SPECS);
         const ids = a.clauses.map((s) => s.clause);
         expect(ids).toEqual(expect.arrayContaining([
             keyOf("figaro-utility-token"), keyOf("figaro-commerce"),
@@ -369,7 +369,7 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
     });
 
     it("the instantiated agreement carries the process design's own hash as agreement.provenance", () => {
-        const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
+        const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides }, SPECS);
         expect(a.provenance).toEqual({
             agreementHash: pinned.processDesign.agreements[0].agreementHash,
             processDesignHash: processDesignHashOf(pinned.processDesign),

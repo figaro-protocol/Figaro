@@ -11,7 +11,7 @@ import {
 } from "viem";
 import {
     BLOCKLIST_SIGNATURES, ERC1820_REGISTRY, HOLDER_CALL_PROBE_CODE, HOLDER_CALL_PROBE_TOPIC, UPGRADE_STORAGE_KEYS,
-    codePushes, readTokenReport, type TokenFinding,
+    codePushes, readStorageWord, readTokenReport, type TokenFinding,
 } from "../src/index.js";
 import { SIMULATE_UNSERVED, simulatedCall } from "./ethCallNode.js";
 import { word, addressWord } from "./hex.js";
@@ -208,6 +208,18 @@ describe("readTokenReport — upgrade storage keys", () => {
         expect(by(report.findings, "upgrade")).toEqual([
             expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/eip1967-admin .*header not found/) }),
         ]);
+    });
+
+    it("readStorageWord gives the whole word at the block named, and throws on any answer that is no word", async () => {
+        const at = numberToHex(BLOCK);
+        const key = UPGRADE_STORAGE_KEYS["eip1967-admin"];
+        const reading = (result: unknown) => readStorageWord(stubClient({ raw: (method) => (method === "eth_getStorageAt" ? { result } : undefined) }).client, TOKEN, key, at);
+        // The stub refuses a read at any other block than the one named.
+        expect(await readStorageWord(stubClient({ storage: { [key]: addressWord(HOLDER) } }).client, TOKEN, key, at)).toBe(addressWord(HOLDER));
+        expect(await reading("0x0")).toBe(word(0n));
+        expect(await reading("0x1")).toBe(word(1n));
+        await expect(reading("0x")).rejects.toThrow("eth_getStorageAt answered 0x");
+        await expect(reading(null)).rejects.toThrow("eth_getStorageAt answered null");
     });
 
     it("is not determined when the implementation's code cannot be read", async () => {

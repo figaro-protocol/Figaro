@@ -18,12 +18,13 @@
 
 import type { Order } from "@/lib/core/store";
 import { publicForm, type Agreement } from "@figaro-protocol/sdk";
-import { getAllMemberRegistered, getActiveMembers } from "@/lib/registries/membersRegistryIndexer";
+import { getMemberRegistrations } from "@/lib/registries/membersRegistryIndexer";
 import { getAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { openHistoryView } from "@/lib/core/eventCache";
 import { heldWitnessReader, readHeldAgreement } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
-import { WITHHELD_FROM_PUBLIC_FILE } from "@/lib/data/audit/processLogsExtract";
+import { extractProcessLogs, WITHHELD_FROM_PUBLIC_FILE } from "@/lib/data/audit/processLogsExtract";
+import { orderReadsMissing } from "@/lib/data/audit/orderMissing";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { buildAuditBundle, type AuditBundle } from "@/lib/data/audit/auditBundle";
 import type {
@@ -116,27 +117,17 @@ export async function buildAuditBundleData(
     // party's tax number from the profile in force at the order's commit.
     let profileRows: ProfileRow[] | null = null;
     try {
-        // SDK-decoded rows; project to the audit extractor's shape.
-        // `getActiveMembers` already folds MemberRegistered +
-        // MemberProfileUpdated + MemberWithdrawalRequested (the same
-        // fold `getMemberState` uses for a single address) — a member
-        // absent from it has withdrawn since its most recent
-        // registration. Consuming that fold here (rather than
-        // re-deriving withdrawal from raw events) is what makes the
-        // extractor's `registered:` verdict agree with every other
-        // withdrawal-aware surface.
-        const [rows, active] = await Promise.all([
-            getAllMemberRegistered(chainId, { view: await viewed }),
-            getActiveMembers(chainId, { view: await viewed }),
-        ]);
-        const activeMembers = new Set(active.map((m) => m.address));
+        // One read of the registry. Each member's entry is the registry's
+        // one fold: its live profile, the block and transaction of its
+        // latest registration, and whether it asked to withdraw since.
+        const { rows, members } = await getMemberRegistrations(chainId, { view: await viewed });
         profileRows = rows;
-        memberRegisteredAll = rows.map((row) => ({
-            member: row.member,
-            metadataURI: row.metadataURI,
-            blockNumber: row.blockNumber,
-            transactionHash: row.transactionHash ?? undefined,
-            withdrawn: !activeMembers.has(row.member.toLowerCase()),
+        memberRegisteredAll = members.map((m) => ({
+            member: m.address,
+            metadataURI: m.metadataURI,
+            blockNumber: Number(m.blockNumber),
+            transactionHash: m.transactionHash ?? undefined,
+            withdrawn: m.stakeWithdrawn,
         }));
     } catch {
         // The extractor reports registered=false and the bundle still
@@ -148,41 +139,32 @@ export async function buildAuditBundleData(
     }
 
     for (const order of orders) {
-        const cleartextAgreement = order.checkoutHash
-            ? (agreements.get(order.checkoutHash) ?? null)
-            : null;
-        if (!cleartextAgreement) {
-            missing.push({
-                part: `Agreement and clauses of order ${order.orderHash}`,
-                orderHash: order.orderHash,
-                reason: order.checkoutHash
-                    ? `the agreement under checkoutHash ${order.checkoutHash} was not loaded`
-                    : "the order carries no checkoutHash, so no agreement was looked up",
-            });
-            continue;
-        }
         // The agreement as loaded, or its public form for a public pin.
-        const agreement = cleartextAgreement;
-
+        const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
+        // The attestations are read whether or not the agreement loaded: what
+        // of them the file cannot hold is named either way.
         let attestations: readonly AttestationRecord[] = [];
+        let attestationsFailed = false;
         try {
             attestations = await getAttestationsByOrder(chainId, order.orderHash, { view: await viewed });
         } catch {
-            missing.push({
-                part: `Attestations of order ${order.orderHash}`,
-                orderHash: order.orderHash,
-                reason: "the read of its attestations failed, so the evidence file lists none; the order may have attestations",
-            });
+            attestationsFailed = true;
+        }
+        missing.push(...orderReadsMissing(order, { agreement: !agreement, attestations: attestationsFailed }));
+        // The private attestation content the holder kept, each checked
+        // against its contentRef and decoded from those bytes: the same
+        // reader the audit page passes, so both name the same pieces
+        // missing. A file pinned in public reads none, and names each
+        // withheld by its fingerprint.
+        const heldWitness = options.forPublicPin ? WITHHELD_FROM_PUBLIC_FILE : heldWitnessReader(options.holder);
+        if (!agreement) {
+            missing.push(...extractProcessLogs(order, attestations, heldWitness).missing);
+            continue;
         }
 
         const bundle = buildAuditBundle(order, agreement, attestations, {
             memberRegistrationEvents: memberRegisteredAll,
-            // The private attestation content the holder kept, each
-            // checked against its contentRef and decoded from those bytes:
-            // the same reader the audit page passes, so both name the same
-            // pieces missing. A file pinned in public reads none, and names
-            // each withheld by its fingerprint.
-            heldWitness: options.forPublicPin ? WITHHELD_FROM_PUBLIC_FILE : heldWitnessReader(options.holder),
+            heldWitness,
         });
         perOrderBundles.push(bundle);
         missing.push(...bundle.missing);

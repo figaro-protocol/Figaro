@@ -22,7 +22,7 @@ import { tokenFigure } from "@/lib/shared/utils";
 import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { CORE_ABI, CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
-import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
+import { ATTESTATION_COORDINATOR_ABI, OrderState } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { abiEvent, cachedGetContractEvents, deploymentBlock, getLogsAdaptive, openHistoryView, type HistoryView, type LogScanClient } from "@/lib/core/eventCache";
 import { readProcessDecimals } from "./tokenDecimals";
@@ -30,7 +30,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import { batchLandings, orderFeeDetails, readOrderFeePaid, type TransactionReader } from "./orderFeesPaid";
-import type { Unread } from "@figaro-protocol/sdk/derive";
+import { nameUnreadResolution, sidePosition, type Unread } from "@figaro-protocol/sdk/derive";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -319,6 +319,27 @@ export async function buildProcessTimeline(
                 orderHash: a.orderHash ?? "",
             },
         });
+    }
+
+    // The Core resolves every order of a process together, so once the
+    // process's own event or any of its orders' is read, each order committed
+    // is resolved and paid. One whose own event was not read counts at the
+    // Core's arithmetic. Each event not read is named as an unread part.
+    const closedLogs = await scanBoth(coreAddress, CORE_ABI, "ProcessResolved");
+    const processResolved = closedLogs.length > 0 || resolvedLogs.length > 0;
+    for (const { args } of committedLogs) {
+        const a = args as { orderHash: string; payment: bigint; runningTotal: bigint };
+        const read = resolvedLogs.some((log) => hexEqual(String(log.args?.orderHash), a.orderHash));
+        const order = {
+            orderHash: a.orderHash, payment: a.payment, runningTotal: a.runningTotal,
+            state: read ? OrderState.Resolved : OrderState.Active,
+            processId, processResolved, processResolutionUnread: processResolved && closedLogs.length === 0,
+        };
+        nameUnreadResolution(missing, order);
+        if (read || !processResolved) continue;
+        resolvedCount++;
+        totalSellerPayout += sidePosition(order, "seller").payout ?? 0n;
+        totalBuyerPayout += sidePosition(order, "buyer").payout ?? 0n;
     }
 
     // ── Runtime attestations (every clause) ─────────────────────────

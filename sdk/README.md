@@ -223,11 +223,14 @@ The fee is the same for every order of the same gas, whoever receives it. An
 order that names no process design, one nobody registered, or one whose
 designer withdrew the registration's deposit, has no designer to pay, and the
 designer's share is paid to the DAO: its own transfer, at its own value,
-beside the DAO's own share and never added to it. The bundle is simulated
-first: when the designer's or the founder's transfer fails there (a contract
-that refuses ETH), that share is paid to the DAO in the same way, reported in
-`refused`, so a refusing recipient never blocks the commit. A designer that refuses ETH is
-not paid for its design. When the DAO's transfer fails, nothing is sent. A
+beside the DAO's own share and never added to it. Each recipient
+is first asked for its share alone, a transfer simulated from the sending
+account with a gas limit of 300,000 (`ORDER_FEE_RECIPIENT_GAS`), as the relay
+asks on the batch path; then the bundle is simulated whole. When the
+designer's or the founder's account refuses in either, that share is paid to
+the DAO in the same way, reported in `refused`, so a refusing recipient never
+blocks the commit. A designer whose account refuses its share is not paid for
+its design. When the DAO's refuses, nothing is sent. A
 chain where Multicall3 has no code at its usual address is refused; pass
 another address as the last argument. A chain this release states no founder
 for (`FOUNDER_BY_CHAIN`), or a record that names no DAO, is refused too.
@@ -425,7 +428,7 @@ definition) constant is a **root** export.
 | `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postToEndpoint`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
 | `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. Throws when a clause key of the design's `processDesignClauses` also stands in an agreement it binds, naming the key and the agreement: a clause key stands at one level only. |
-| `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
+| `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement, built against the clause specs as `buildChainOffers` builds it; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
 | `isDecimalAmountString` | root | Is this value an amount in whole token units, digits with an optional fraction (`"180"`, `"0.25"`)? The grammar of a catalog item's `price`; the shape only, never the token's decimals. |
@@ -1372,7 +1375,7 @@ channel.register(courierAddr, makeSellerQuoteHandler(courierWallet, { chainId, c
 // with no priced lines quotes with []. The list is read from the buyer's own
 // root agreement, its fills applied: no clause key and no path is written here.
 const pricedFields = derivePricedFields(
-    instantiateRootAgreement(processDesign, { buyer, seller: candidates[0], overrides }).clauses, specs);
+    instantiateRootAgreement(processDesign, { buyer, seller: candidates[0], overrides }, specs).clauses, specs);
 const drafts = candidates.map((seller) => buildQuoteRequest({
     processDesign, buyer, seller, token, ceiling, chainId, core,
     pricedFields,
@@ -1488,12 +1491,8 @@ const committed = await client.getContractEvents({
 // Every landed batch also logs its whole operation stream (BatchOperations),
 // so the state behind the verifier's root is rebuilt from the chain alone: a
 // relay started with REBUILD_FROM_CHAIN=1 does it (prover/sequencer).
-// Errors are SequencerError with .statusCode: 400 signature/witness-gate
-// rejection (carrying FigaroCore's own reason string) or malformed JSON, 402
-// a commit whose bonds do not fund or that nobody pays for, 413 over the 1 MiB body cap, 415 wrong
-// content type, 422 not a valid operation shape, 429 submission rate limit,
-// 503 mempool at capacity — capacity, never rejection; retry after the next
-// batch. The table under "The relay wire" lists each code.
+// Errors are SequencerError with .statusCode; the relay's manual lists each
+// code ("The relay wire" below links it).
 
 // did:web: an agent resolves a counterparty's DID Document, verifies the on-chain
 // address it binds, and reads the coordination endpoint to route an offer to
@@ -1557,11 +1556,10 @@ wrong:
   wall-clock drift between a signer's machine and the chain expires offers
   that both parties signed in good faith.
 
-#### The relay wire: three routes, a published format
+#### The relay wire: a published format
 
 What `SequencerClient` speaks, so you can read a relay's answer (or a curl of
-it) without guessing, or check a relay of your own. Three routes: one submits,
-two read the relay itself. The format is published as a JSON Schema,
+it) without guessing, or check a relay of your own. The format is published as a JSON Schema,
 `src/agent/relay-wire.schema.json` (shipped in the package under `src/`), at
 version `RELAY_WIRE_FORMAT_VERSION` (1). A relay serves its version on
 `/status`, and `status()` refuses another (`parseSequencerStatus`). Fields are
@@ -1592,20 +1590,10 @@ refuses. A page that submits from a browser also needs its own origin in
 attestation identity): while the operation is pending, a retry, even a re-signed
 one, returns the original `id` and enqueues nothing.
 
-Every failure is `{ "error": "<reason>" }` with one of these codes, and the
-client raises it as a `SequencerError` carrying `.statusCode`:
-
-| Code | When | Note |
-|---|---|---|
-| `400` | admission rejection (EIP-712 recovery failed, or the recovered address is not the party named in the struct; a resolve, wallet-code resolve, sub-order or attestation on a process or order the relay neither holds nor has queued; a resolve not signed by the process's root buyer), a provenance proof that does not open the signed `checkoutHash`, a payment beside another operation than a commit, malformed JSON | the relay's reason string is carried verbatim into the error message; for an unknown process or order, submit its commit first |
-| `402` | a commit whose bonds do not fund (balance and allowance to the verifier, read at admission), or that nobody pays for (no delegation, one to another account, or one that does not cover the order) | the reason names the party and the shortfall, or what the payment lacks; fund the bond, or grant the allowance, and resubmit |
-| `408` | the relay's request timeout passed | retry |
-| `413` | body over the 1 MiB cap | an attestation witness is a hash and its inclusion proof, a few hundred bytes — this is abuse headroom, not a normal limit |
-| `415` | wrong content type | send `application/json` |
-| `422` | valid JSON that is not the operation or claim shape | wrong shape, unknown variant, missing field, or a field the format does not name |
-| `429` | more submissions from one address than the relay's per-minute limit | retry after the window; the relay's operator sets the limit, and zero disables it |
-| `503` | mempool at capacity, a relay not configured to be paid and so taking no commit, or the relay could not read a commit's bonds, its payment or the account code behind a wallet-code resolve or attestation from the chain | never rejection — retry (after the next batch resolves, for capacity) |
-
+Every failure is `{ "error": "<reason>" }`, and the client raises it as a
+`SequencerError` carrying `.statusCode`. The relay's manual owns the codes and
+what each one means:
+[`prover/sequencer/README.md`](https://github.com/figaro-protocol/Figaro/blob/main/prover/sequencer/README.md#http-api).
 
 Full wire shapes, the environment
 table, and the run-your-own recipe are in
@@ -2508,9 +2496,9 @@ const linesOverride = (clauses, lineItems) => {
 // nodes with their clause bags (keyed by clause key) + local parent edges.
 const planned = planProcessOrders(processDesign);
 
-// 2. The full realization. `specs` present ⇒ checkout semantics (spec-default
-//    projection via buildOrderAgreement, process-log clauses stay empty
-//    anchors); omit it for the raw override-merge, which fills no default.
+// 2. The full realization. Each agreement is built against `specs`
+//    (buildOrderAgreement): a spec's default fills a field the inputs leave
+//    out, and a process-log clause stays an empty anchor.
 //    Commits MUST be submitted in the returned order — root first — so the
 //    FigaroCore sees a consistent running cumulative total.
 const orders = await reconstructOrdersFromProcessDesign(processDesign, {
@@ -2558,7 +2546,7 @@ provenance leaf (`PROVENANCE_LEAF_KEY`, the keccak256 of
 `"figaro-agreement-provenance"`; its committed bytes are
 `{"agreementHash":"0x<lowercase hex>","processDesignHash":"0x<lowercase hex>"}`).
 It is a leaf of the agreement, never a clause: no spec declares it,
-and the walk writes it on every order, with or without `specs`. An agreement
+and the walk writes it on every order. An agreement
 already naming a different key or hash is refused before hashing. The leaf is
 what the buyer attests while the process is open
 (`provenanceLeafAttestation`), which attributes the process to its process

@@ -48,6 +48,14 @@ const BUNDLE = orderFeeCalls(CORE, ROOT, SIG, SIG, orderFeeShares(1000n, ALL));
 const simulated3 = (calls: readonly Call3Value[], fails: (to: Address) => boolean) =>
     ({ result: calls.map((c) => ({ success: !fails(c.target), returnData: "0x" as Hex })) });
 
+/** What a node answers the trial of one share, a transfer to `to` under a gas
+ *  limit: the account takes it, or needs `needs[to]` gas and runs out of a
+ *  lower limit. */
+const trialOf = (needs: Partial<Record<Address, bigint>> = {}) => vi.fn(async ({ to, gas }: { account: Address; to: Address; value: bigint; gas: bigint }) => {
+    if (gas < (needs[to] ?? 0n)) throw Object.assign(new Error("The call failed."), { cause: { code: -32000, message: "out of gas" } });
+    return { data: undefined };
+});
+
 describe("the order's gas and the fee", () => {
     it("is a third of commit and resolve, with the closing's fixed part on the order that opens the process", () => {
         // Worked by hand from the measured figures: 383,000 to commit, 30,000
@@ -178,6 +186,7 @@ describe("commitWithOrderFee", () => {
             getBlock: vi.fn(async () => ({ gasLimit: 30_000_000n, baseFeePerGas })),
             getCode: vi.fn(async () => code),
             getChainId: vi.fn(async () => chainId),
+            call: trialOf(),
             readContract: vi.fn(async () => standing),
             simulateContract: vi.fn(async (args: { args: readonly [readonly Call3Value[]]; value: bigint }) => {
                 simulated.push({ calls: args.args[0], value: args.value });
@@ -348,6 +357,7 @@ describe("planOrderFee", () => {
             simulations,
             getCode: vi.fn(async () => "0x6000" as Hex),
             getBlock: vi.fn(async () => ({ baseFeePerGas: GWEI })),
+            call: trialOf(),
             simulateContract: vi.fn(async (args: { account: Address; args: readonly [readonly Call3Value[]] }) => {
                 simulations.push({ account: args.account, calls: args.args[0] });
                 return simulated3(args.args[0], (to) => refusing.includes(to));
@@ -389,6 +399,39 @@ describe("planOrderFee", () => {
         expect(plan.refused).toEqual(["founder", "designer"]);
         expect(plan.shares.map((sh) => sh.to)).toEqual([DAO, DAO, DAO]);
         expect(d.simulateContract).toHaveBeenCalledTimes(3);
+    });
+
+    it("asks each recipient for its own share from the sender, in a trial of 300,000 gas, as the relay does", async () => {
+        const c = client();
+        await planOrderFee(c, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
+        expect(c.call.mock.calls.map(([asked]) => asked)).toEqual(
+            orderFeeShares(162_000n * GWEI, ALL).map(({ to, value }) => ({ account: SENDER, to, value, gas: 300_000n })));
+        // The relay's own figure, read from its source, is the same one.
+        const relay = readFileSync(fileURLToPath(new URL("../../prover/sequencer/src/payment.rs", import.meta.url)), "utf8");
+        expect(/^const RECIPIENT_GAS: u64 = ([\d_]+);$/m.exec(relay)?.[1].replaceAll("_", "")).toBe("300000");
+    });
+
+    it.each([
+        ["designer", DESIGNER, [DAO, DAO, FOUNDER]],
+        ["founder", FOUNDER, [DESIGNER, DAO, DAO]],
+    ] as const)("pays the DAO the share of a %s whose account needs more than the trial's gas, though the whole bundle would pay it", async (role, costly, paid) => {
+        const c = { ...client(), call: trialOf({ [costly]: 300_001n }) };
+        const plan = await planOrderFee(c, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
+        expect(plan.refused).toEqual([role]);
+        expect(plan.shares.map((sh) => sh.to)).toEqual(paid);
+        expect(plan.value).toBe(plan.fee);
+    });
+
+    it("pays a recipient that needs exactly the trial's gas, and plans nothing when the DAO needs more", async () => {
+        const plan = (needs: Partial<Record<Address, bigint>>) =>
+            planOrderFee({ ...client(), call: trialOf(needs) }, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
+        expect((await plan({ [DESIGNER]: 300_000n })).refused).toEqual([]);
+        await expect(plan({ [DAO]: 300_001n })).rejects.toThrow(/DAO's address .* refused its share of the order fee: nothing was sent/);
+    });
+
+    it("throws a trial the node could not make, and never reads it as a refusal", async () => {
+        const c = { ...client(), call: vi.fn(async () => { throw new Error("fetch failed"); }) };
+        await expect(planOrderFee(c, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO })).rejects.toThrow(/fetch failed/);
     });
 
     it("reads a transfer the simulation gives no result for as refused, never as paid", async () => {

@@ -646,7 +646,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         delete env.ANTHROPIC_MODEL;
         delete env.FIGARO_ANALYST_CROSSCHECK_RPC_URLS;
         delete env.FIGARO_AGREEMENTS_DIR;
-        delete env.FIGARO_ANALYST_FROM_BLOCK;
+        delete env.DEPLOYMENT_BLOCK;
         const analyst = spawn(process.execPath, ['figaro-analyst.mjs'], {
             cwd: ANALYST_RUNTIME_DIR, env, stdio: ['ignore', 'ignore', 'pipe'],
         });

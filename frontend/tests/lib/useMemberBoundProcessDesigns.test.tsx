@@ -9,6 +9,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 
 const memberProfile = vi.hoisted(() => ({ uri: "" }));
 const fetchCappedBinaryMock = vi.hoisted(() => vi.fn());
+/** The design's document as its registry entry's address answers it. */
+const hydrated = vi.hoisted(() => ({ processDesign: { name: "Anchored", agreements: [] } as { name?: string; agreements: unknown[] }, agreements: {} }));
 // Stable references: the hook's effect keys on the registry reads' identity.
 const reads = vi.hoisted(() => ({
     published: {
@@ -29,7 +31,7 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({
 vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
     getProcessDesignLoadError: () => undefined,
     useAllPublishedProcessDesigns: () => reads.published,
-    fetchHydratedProcessDesign: async () => ({ processDesign: { name: "Anchored", agreements: [] }, agreements: {} }),
+    fetchHydratedProcessDesign: async () => ({ ...hydrated }),
 }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
@@ -68,5 +70,17 @@ describe("useMemberBoundProcessDesigns", () => {
         expectGatewayRead(fetchCappedBinaryMock, memberProfile.uri);
         const r = result.current;
         expect(r.status === "present" && r.value.map((a) => a.slug)).toEqual(["process-design-0101010101010101"]);
+    });
+
+    it("names each design as its designer named it, and by its slug when the designer gave no name", async () => {
+        memberProfile.uri = uriOfText(PROFILE_TEXT);
+        const names = async () => {
+            const { result } = renderHook(() => useMemberBoundProcessDesigns(SELLER));
+            await waitFor(() => expect(result.current.status).toBe("present"));
+            return result.current.status === "present" && result.current.value.map((a) => a.name);
+        };
+        expect(await names()).toEqual(["Anchored"]);
+        hydrated.processDesign = { agreements: [] };
+        expect(await names()).toEqual(["process-design-0101010101010101"]);
     });
 });

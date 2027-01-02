@@ -98,6 +98,13 @@ describe("proposeActions", () => {
         expect(actions.length).toBe(0);
     });
 
+    it("proposes no act on an order of a resolved process whose own event was not read", () => {
+        const process = mkProcess({ resolved: true });
+        process.orders.set(ORDER_HASH, mkOrder({ processResolved: true }));
+        expect(proposeActions(process, SELLER)).toEqual([]);
+        expect(proposeActions(process, BUYER)).toEqual([]);
+    });
+
     it("handles multiple active orders in resolve", () => {
         const process = mkProcess();
         process.orders.set(OH2, mkOrder({

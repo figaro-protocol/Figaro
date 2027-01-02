@@ -32,6 +32,7 @@ const feePub = {
     readContract: async () => [DESIGNER, 1n, false] as const,
     getBlock: async () => ({ gasLimit: 30_000_000n, baseFeePerGas: 10n ** 9n }),
     getCode: async () => "0x6000" as Hex,
+    call: async () => ({ data: undefined }),
     simulateContract: async (args: { args: readonly [readonly unknown[]] }) => ({ result: args.args[0].map(() => ({ success: true, returnData: "0x" })) }),
 } as unknown as PublicClient;
 const feeAddresses: FigaroAddresses = { core: CORE, keyRegistry: KEYS, daoTreasury: DAO };

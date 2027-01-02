@@ -134,6 +134,13 @@ export function isOrderOpen(order: { state: OrderState; processResolved?: boolea
     return order.state === OrderState.Active && order.processResolved !== true;
 }
 
+/** The state to name an order by: Active while it is open (`isOrderOpen`), and
+ *  Resolved otherwise. `Order.state` alone says only whether the order's own
+ *  `OrderResolved` was read. */
+export function orderStateOf(order: Parameters<typeof isOrderOpen>[0]): OrderState {
+    return isOrderOpen(order) ? OrderState.Active : OrderState.Resolved;
+}
+
 // ── On-chain order (reconstructed from events) ──────────────────────────────
 
 export interface Order {
@@ -156,10 +163,12 @@ export interface Order {
     blockNumber: number;
     /** The commit's log index in that block, when its event carried it. */
     logIndex?: number;
-    /** True once the process's `ProcessResolved` was read. A process resolves
-     *  every order at once, so the order is closed even where its own
+    /** True once the process is known resolved (`Process.resolved`). A process
+     *  resolves every order at once, so the order is closed even where its own
      *  `OrderResolved` was not read and `state` still says Active. */
     processResolved?: boolean;
+    /** `Process.resolutionUnread` of the order's process, where it is true. */
+    processResolutionUnread?: boolean;
     /** Set when resolved. */
     sellerPayout?: bigint;
     /** Set when resolved. */
@@ -187,7 +196,13 @@ export interface Process {
     token: Address;
     runningTotal: bigint;
     orders: Map<Hex, Order>;
+    /** True once the process's `ProcessResolved` or the `OrderResolved` of any
+     *  of its orders was read: both contracts resolve every order of a process
+     *  in one call, so one order's event proves the process resolved. */
     resolved: boolean;
+    /** True where the process is known resolved by an order's event alone:
+     *  its own `ProcessResolved` is missing from the logs read. */
+    resolutionUnread?: boolean;
     /** The path the process runs on, read from the emitter of its first
      *  commit, as for `Order.path`. The two paths share no state, so every
      *  order of one process is on that one path. */
@@ -325,4 +340,17 @@ export interface ResolutionBreakdown {
     buyerPayout: bigint;
     /** Net transfer from buyer to seller. */
     netTransfer: bigint;
+}
+
+/** Does `value` hold a UTF-16 surrogate that is not half of a pair? */
+export function hasLoneSurrogate(value: string): boolean {
+    for (let i = 0; i < value.length; i++) {
+        const code = value.charCodeAt(i);
+        if (code < 0xd800 || code > 0xdfff) continue;
+        if (code >= 0xdc00) return true;
+        const next = value.charCodeAt(i + 1);
+        if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+        i++;
+    }
+    return false;
 }

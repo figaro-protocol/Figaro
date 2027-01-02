@@ -100,9 +100,12 @@ pub const PROCESS_DESIGN_KIND: B256 =
 /// signed by a key is 672, and each further caveat a few hundred.
 pub const MAX_DELEGATION_BYTES: usize = 4_096;
 
-/// The gas a recipient's account may take to accept its share, the state gas
-/// of an account it creates included (EIP-8037). A recipient that needs more
-/// refuses its share, which goes to the DAO.
+/// The gas limit of the trial transfer that asks a recipient whether it takes
+/// its share: the transfer's own 21,000 and the state gas of an account it
+/// creates (EIP-8037) included, so about 279,000 is left for the recipient's
+/// account. A recipient that needs more refuses its share, which goes to the
+/// DAO. The SDK holds the same figure (`ORDER_FEE_RECIPIENT_GAS`,
+/// `sdk/src/orderFee.ts`).
 const RECIPIENT_GAS: u64 = 300_000;
 
 /// What a commit's sender hands the relay beside the operation.

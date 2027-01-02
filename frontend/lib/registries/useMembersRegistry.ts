@@ -11,7 +11,7 @@
  * field. Lifecycle / availability is signal-by-availability off-chain,
  * not registry state.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type { Abi } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
@@ -19,10 +19,9 @@ import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicCl
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sdk";
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
-import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
+import { useStakeWait } from "@/lib/registries/useStakeWait";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import { useAsyncMemberResource } from "@/lib/registries/useAsyncMemberResource";
+import { useCurrentMemberProfile } from "@/lib/registries/useMemberProfileDocument";
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { PENDING, present, queryRead, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
@@ -116,7 +115,8 @@ export function useMemberProfile(address: `0x${string}` | undefined, opts: { own
 // receipt-fetched, which is true even when the transaction reverted.
 
 /** The `MembersRegistry` revert table, by error name — shared by these hooks
- *  and the onboarding publish (`usePublishMemberProfile`). */
+ *  and the onboarding publish (`usePublishMemberProfile`). A name it has no
+ *  words for takes the default table's (`FIGARO_ERROR_MESSAGES`). */
 export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
     switch (errorName) {
         case "AlreadyRegistered":
@@ -127,12 +127,6 @@ export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
             return "Registration stake mismatch — the value sent differs from the registry's `registrationDeposit`. Reload and try again.";
         case "NothingPending":
             return "No withdrawal is pending for this wallet.";
-        case "CooldownActive":
-            return "The stake is still locked: the withdrawal cooldown has not elapsed.";
-        case "ZeroRecipient":
-            return "The stake cannot be paid to the zero address.";
-        case "TransferFailed":
-            return STAKE_REFUSED;
         default:
             return null;
     }
@@ -286,29 +280,11 @@ export function useWithdrawalStatus(address: `0x${string}` | undefined) {
         args: address ? [address] : undefined,
         query: { enabled: Boolean(registry && address) },
     });
-    const releaseAt = useReadContract({
-        address: registry ?? undefined,
-        abi: MEMBERS_REGISTRY_ABI,
-        functionName: "releaseAt",
-        args: address ? [address] : undefined,
-        query: { enabled: Boolean(registry && address) },
-    });
-    // Whether the claim is DUE is the chain's answer, not a clock comparison:
-    // `releaseAt` is a block timestamp, and comparing it against `Date.now()`
-    // breaks whenever block time and wall time drift — which disabled a
-    // legitimate claim outright.
-    const withdrawable = useReadContract({
-        address: registry ?? undefined,
-        abi: MEMBERS_REGISTRY_ABI,
-        functionName: "withdrawable",
-        args: address ? [address] : undefined,
-        query: { enabled: Boolean(registry && address), refetchInterval: 5_000 },
-    });
+    const { refetch: refetchWait, ...wait } = useStakeWait(registry, MEMBERS_REGISTRY_ABI as Abi, address ? [address] : undefined);
     return {
         pending: queryRead<bigint>(pending),
-        releaseAt: queryRead<bigint>(releaseAt),
-        withdrawable: queryRead<boolean>(withdrawable),
-        refetch: () => { void pending.refetch(); void releaseAt.refetch(); void withdrawable.refetch(); },
+        ...wait,
+        refetch: () => { void pending.refetch(); refetchWait(); },
     };
 }
 
@@ -342,30 +318,18 @@ export function useRegistrationDeposit(): NetworkRead<bigint> {
 /** The absence value: a human-operated participant (no services key). */
 const NO_AGENT_SERVICES: AgentServiceInfo = { services: {}, capabilities: [], reachable: false };
 
-/** The agent services a member profile declares. Module scope, so the
- *  fetcher `useAsyncMemberResource` keys its reset on is the same function
- *  on every render: an inline fetcher changed on each one, and the reset it
- *  keyed re-rendered without end (React error 301). */
-async function fetchAgentServices(metadataURI: string): Promise<AgentServiceInfo> {
-    // The ONE cached profile read (IPFS-only, size-capped, parsed):
-    // a document that fails to read or parse as a member profile
-    // surfaces nothing.
-    const profile = await fetchMemberProfile(metadataURI);
-    return profile ? projectAgentServices(profile) : NO_AGENT_SERVICES;
-}
-
 /**
- * Fetches a member's metadataURI and parses ERC-8004-compatible
- * agent service endpoints if present. Returns { reachable: false } for
- * human-operated participants (no services key in metadata). Absence
- * semantics all the way down: a missing/unfetchable/unparsable document is
- * a human participant, never an error. Built on the ONE member-resource
- * fetcher (`useAsyncMemberResource`).
+ * The ERC-8004-compatible agent services the member's profile declares, read
+ * through the one profile reader (`useCurrentMemberProfile`). A wallet with no
+ * profile, or a profile with no services, is a human-operated participant:
+ * `{ reachable: false }`, never an error. Undefined while the profile is read
+ * and when the read failed.
  */
 export function useAgentServices(address: `0x${string}` | undefined) {
-    const { data, isLoading } = useAsyncMemberResource<AgentServiceInfo>(address, {
-        fetcher: fetchAgentServices,
-        failureMessage: "Agent services unavailable",
-    });
-    return { data: data ?? undefined, isLoading };
+    const profile = useCurrentMemberProfile(address);
+    const data = useMemo(() => {
+        if (profile.status === "absent") return NO_AGENT_SERVICES;
+        return profile.status === "present" ? projectAgentServices(profile.value) : undefined;
+    }, [profile]);
+    return { data, isLoading: address !== undefined && profile.status === "pending" };
 }

@@ -27,7 +27,7 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     cachedGetLogs: (...a: unknown[]) => cachedGetLogsMock(...a),
     cachedGetContractEvents: (...a: unknown[]) => cachedGetLogsMock(...a),
 }));
-vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
+vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getMemberRegistrations: async () => ({ rows: [], members: [] }) }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { OrderState, type Order } from "@/lib/core/store";

@@ -10,13 +10,13 @@ import { buildCommitment, buildDomain, ZERO_PROCESS_ID } from "../src/commitment
  *  seller's gate is then the one under test. */
 export async function forgeBuyerOffer(
     wallet: WalletClient,
-    params: Omit<BuildOfferParams, "specs" | "buyer"> & { specs?: unknown },
+    params: Omit<BuildOfferParams, "buyer">,
 ): Promise<CommitmentPayload> {
     const account = wallet.account;
     if (!account) throw new Error("forgeBuyerOffer: wallet has no account");
     const agreement = instantiateRootAgreement(params.processDesign, {
         buyer: account.address, seller: params.seller, overrides: params.overrides,
-    });
+    }, params.specs);
     const checkoutHash = computeCheckoutHash(agreement);
     const { commitment, typedData } = buildCommitment({
         processId: ZERO_PROCESS_ID, buyer: account.address, seller: params.seller, token: params.token,

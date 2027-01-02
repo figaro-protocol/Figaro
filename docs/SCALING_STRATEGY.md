@@ -18,7 +18,8 @@ what this document does not repeat:
   `docs-site/site/protocol/scaling.mdx`;
 - what the two paths' equality rests on and what its tests do not reach: `docs/VERIFICATION_MAP.md`
   § "E-13 — the two paths, operation by observable";
-- the last recorded run of each bench, the proof program's cycle count among them:
+- the last recorded run of each bench, or that one is owed, the proof program's cycle count among
+  them:
   `docs/VERIFICATION_MAP.md` § 14;
 - which networks carry a deployment: the deployment records in `deployments/`.
 

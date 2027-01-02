@@ -39,3 +39,18 @@ export function nothingPendingMock<M extends object>(actual: M, inbox: () => unk
         useCommitmentPayloadInbox: () => ({ entries: inbox(), status: "listening", error: null, unopenedSealed: [] }),
     };
 }
+
+/** `nothingPendingMock` with the one order `ready` answers, when it answers one, pending this wallet's submission while the chain read says it is not committed. */
+export function readyPendingMock<M extends typeof import("@/lib/checkout/orderPendingSellerSignature")>(actual: M, ready: () => unknown) {
+    const quiet = nothingPendingMock(actual);
+    return {
+        ...quiet,
+        usePendingSellerSignature: (awaits: unknown) => {
+            const { isUncommitted } = actual.useIsUncommitted();
+            const order = ready() as Parameters<typeof isUncommitted>[0] | null;
+            return awaits === actual.awaitsMyBroadcast && order && isUncommitted(order)
+                ? { pending: [order], dismiss: () => undefined }
+                : quiet.usePendingSellerSignature();
+        },
+    };
+}

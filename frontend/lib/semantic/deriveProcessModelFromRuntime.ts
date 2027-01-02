@@ -1,10 +1,11 @@
 import { Order, OrderState } from "@/lib/core/store";
 import type { Agreement } from "@figaro-protocol/sdk";
-import { calculateResolution, hashClauseData, isProcessRoot, provenanceContentRef } from "@figaro-protocol/sdk";
+import { calculateResolution, hashClauseData, isOrderOpen, isProcessRoot, orderStateOf, provenanceContentRef } from "@figaro-protocol/sdk";
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { attestationContentFields, clauseIsProcessLog, clauseLadderField, clauseWitnessStages, committedModality, getClauseSpec, labelEnumValue } from "@/lib/shared/clauseSpecSource";
+import { attestationContentFields, clauseIsProcessLog, clauseLadderField, clauseWitnessStages, committedModality, labelEnumValue } from "@/lib/shared/clauseSpecSource";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { PROVENANCE_LEAF_KEY } from "@figaro-protocol/sdk";
 import { ZERO_BYTES32, hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -88,7 +89,7 @@ function roleCapabilities(
     _address?: string,
 ): CapabilityModel[] {
     const order = _order;
-    if (order.state !== OrderState.Active || !order.token) return [];
+    if (!isOrderOpen(order) || !order.token) return [];
     // Every capability here is an attestation, the same act on either path:
     // the coordinator takes it on the direct path, a relay on the batch path
     // (`useAttestationCoordinatorActions`). Whether a page can send it is the
@@ -200,7 +201,7 @@ function roleCapabilities(
             const ladderLength = clauseIsProcessLog(clauseKey) ? (clauseLadderField(clauseKey)?.values.length ?? 0) : 0;
             for (const witness of clauseWitnessStages(clauseKey)) {
                 if (witness.stage < ladderLength) continue;
-                const title = getClauseSpec(clauseKey)?.title ?? clauseKey;
+                const title = clauseTitleOrKey(clauseKey);
                 for (const { party, precondition, rank } of sides) {
                     const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-stage-${witness.stage}`;
                     out.push({
@@ -264,7 +265,7 @@ function roleCapabilities(
                         && hexEqual(a.attester, wallet),
                 );
                 if (already) continue;
-                const title = getClauseSpec(clauseKey)?.title ?? clauseKey;
+                const title = clauseTitleOrKey(clauseKey);
                 const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-reassert`;
                 choices.push({
                     id: capId,
@@ -362,7 +363,7 @@ function deriveProcessCapabilities(
     const normalized = address?.toLowerCase();
     const capabilities: CapabilityModel[] = [];
     const canResolve = orders.some(
-        (order) => order.state === OrderState.Active && hexEqual(order.buyer, normalized),
+        (order) => isOrderOpen(order) && hexEqual(order.buyer, normalized),
     );
 
     if (canResolve) {
@@ -496,7 +497,7 @@ function deriveOrderNodeModelFromOrder(
         seller: order.seller as `0x${string}`,
         token: order.token as `0x${string}` | undefined,
         payment: order.payment,
-        state: OrderState[order.state],
+        state: OrderState[orderStateOf(order)],
         follows,
         checkoutHash: (order.checkoutHash ?? ZERO_BYTES32) as `0x${string}`,
         ...(order.path ? { path: order.path } : {}),

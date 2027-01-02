@@ -21,6 +21,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: ADDR.core, batchVerifier: ADDR.verifier }, batchVerifier: () => ADDR.verifier }));
 
 import { checkRelay, signedPath } from "@/lib/core/relayTransport";
+import { NOT_ENDPOINTS } from "../support/notEndpoints";
 import { batchShared, offeredPaths } from "@/lib/checkout/pathChoice";
 import { relayInUse } from "@/lib/registries/useCheckedRelay";
 import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
@@ -59,9 +60,9 @@ describe("checkRelay — a relay is offered only when it proves for the chain's 
         expect(unlisted.verdict === "fails" && unlisted.reason).toMatch(/does not let a page at http:\/\/other\.test submit from a browser/);
     });
 
-    it("fails a URL that is not http or https, without asking it", async () => {
+    it.each(NOT_ENDPOINTS)("fails a URL every other endpoint setting refuses, without asking it: %s", async (url) => {
         const fetchSpy = vi.fn(answering(IDENTITY));
-        const check = await checkRelay("javascript:alert(1)", EXPECTED, fetchSpy);
+        const check = await checkRelay(url, EXPECTED, fetchSpy);
         expect(check.verdict).toBe("fails");
         expect(fetchSpy).not.toHaveBeenCalled();
     });

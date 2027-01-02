@@ -29,32 +29,17 @@ import { decodeFunctionData, encodeAbiParameters, toHex } from "viem";
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
 import { BUYER, CLAUSE_KEY, SELLER_A, TOKEN } from "./analystFixture.mjs";
-import { eventBytes, listenLoopback } from "./helpers.mjs";
+import { listenLoopback, raw, word } from "./helpers.mjs";
 
 const CORE = "0x000000000000000000000000000000000000c0de";
 const COORDINATOR = "0x000000000000000000000000000000000000a77e";
 const VERIFIER = "0x000000000000000000000000000000000000ba7c";
-const word = (n) => `0x${n.toString(16).padStart(64, "0")}`;
 
 const DIRECT_PROCESS = word(0xd1);
 const DIRECT_ORDER = word(0xd2);
 const BATCH_PROCESS = word(0xb1);
 const BATCH_ORDER = word(0xb2);
 const LATEST = 40n;
-
-/** One raw log of `eventName`, as a node returns it. */
-function raw(address, abi, eventName, args, blockNumber, logIndex, txIndex) {
-    return {
-        address,
-        ...eventBytes(abi, eventName, args),
-        blockNumber: toHex(blockNumber),
-        logIndex: toHex(logIndex),
-        transactionHash: word(0xf000 + txIndex),
-        transactionIndex: "0x0",
-        blockHash: word(blockNumber),
-        removed: false,
-    };
-}
 
 /** One trade on a path: its commit, an attestation by the seller, and the
  *  buyer's resolution, each from that path's emitters. */
@@ -236,6 +221,17 @@ test("a record with no batch verifier reads the direct path alone: the batched t
     const corpus = await sync(directOnly);
     assert.equal(corpusStatus(corpus).orderCommitted, 1);
     assert.equal(tradeStory(corpus, BATCH_PROCESS).found, false);
+});
+
+test("DEPLOYMENT_BLOCK sets where the scan starts: a trade before it is outside the corpus", async () => {
+    process.env.DEPLOYMENT_BLOCK = "20";
+    try {
+        const corpus = await sync();
+        assert.equal(corpus.fromBlock, 20n);
+        assert.deepEqual(corpus.core.orderCommitted.map((o) => o.orderHash), [BATCH_ORDER]);
+    } finally {
+        delete process.env.DEPLOYMENT_BLOCK;
+    }
 });
 
 test("the corroboration of endpoints covers the batch verifier when the record names it", async () => {

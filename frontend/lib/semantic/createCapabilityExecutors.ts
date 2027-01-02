@@ -16,12 +16,13 @@
 import { type Hex } from "viem";
 import {
     PROVENANCE_LEAF_KEY,
+    isOrderOpen,
     provenanceLeafBytes,
     type Agreement,
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
-import { OrderState, committedRow, type Order } from "@/lib/core/store";
+import { committedRow, type Order } from "@/lib/core/store";
 import { committedRowCommitment, restoreSignedProcessId, rowContract } from "@/lib/core/signedCommitment";
 import { attestationCall, attestationContentRef, attestationReceipt } from "@/lib/core/useAttestationCoordinatorActions";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
@@ -92,7 +93,7 @@ function unreadOrder(order: Order): never {
  */
 export function activeProcessCommitments(processOrders: readonly Order[], targetProcessId: string, chainId: number | undefined) {
     const activeOrders = processOrders.filter(
-        (order) => order.processId === targetProcessId && order.state === OrderState.Active,
+        (order) => order.processId === targetProcessId && isOrderOpen(order),
     );
     if (activeOrders.length === 0) throw new Error("No active orders are available to resolve.");
     if (chainId === undefined) throw new Error("No connected chain: connect a wallet to the order's chain to resolve.");

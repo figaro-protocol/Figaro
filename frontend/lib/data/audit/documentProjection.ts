@@ -18,11 +18,10 @@
  * regardless: no layout carries clause-specific knowledge.
  */
 
-import { readPricedLines } from "@figaro-protocol/sdk";
+import { isOrderOpen, readPricedLines } from "@figaro-protocol/sdk";
 import type { FinancialStatements, StatementScope } from "@figaro-protocol/sdk/derive";
 import type { Agreement } from "@figaro-protocol/sdk";
 import type { Order } from "@/lib/core/store";
-import { OrderState } from "@/lib/core/store";
 import { clauseDocumentPart, clauseEndpoints, specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import { committedFollows } from "@/lib/semantic/processTopology";
@@ -151,7 +150,7 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
     if ("payment" in ref) return order.payment.toString();
     if ("token" in ref) return order.token ?? "";
     if ("resolvedDate" in ref) {
-        return order.state === OrderState.Resolved && order.resolvedAt !== undefined
+        return !isOrderOpen(order) && order.resolvedAt !== undefined
             ? isoBlockTimestamp(order.resolvedAt).slice(0, 10)
             : "—";
     }
@@ -274,6 +273,18 @@ function statementSubject(scope: StatementScope): { label: string; value: string
     return { label: "Wallet", value: scope.wallet };
 }
 
+/** What the note adds for the resolution events missing from the read, an
+ *  order's own or its process's, and for the orders whose event carries
+ *  other amounts than the Core's arithmetic; empty for none. */
+function payoutNotes({ unread, payoutMismatches }: FinancialStatements): string {
+    const orders = unread.filter((u) => u.orderHash !== undefined);
+    const processes = unread.filter((u) => u.orderHash === undefined);
+    const unreadProcesses = processes.length === 0 ? "" : ` This read was incomplete: ${processes.map((u) => `${u.part}: ${u.reason}`).join("; ")}. The OrderResolved event of one order proves every order of its process resolved.`;
+    const missing = orders.length === 0 ? "" : ` This read was incomplete: the logs read do not hold the OrderResolved event of every order of a resolved process (${orders.map((u) => u.orderHash).join(", ")}). The Core resolves every order of a process together, so each counts as paid, by the Core's arithmetic.`;
+    const other = payoutMismatches.length === 0 ? "" : ` The events of these orders carry other amounts than the Core's arithmetic gives: ${payoutMismatches.join(", ")}. The figures are the amounts the events carry.`;
+    return missing + unreadProcesses + other;
+}
+
 /** The statements of one scope as one "Financial statements" document. Pure. */
 export function statementsDocument(statements: FinancialStatements): RenderedDocument {
     const kind = statements.scope.kind;
@@ -298,6 +309,6 @@ export function statementsDocument(statements: FinancialStatements): RenderedDoc
         ...(rows.length > 0 && { lines: { columns: ["kind", "order", "party", "amount"], rows } }),
         leafParts,
         ...(statements.legend.length > 0 && { legend: statements.legend }),
-        note: STATEMENT_NOTE[kind],
+        note: STATEMENT_NOTE[kind] + payoutNotes(statements),
     };
 }

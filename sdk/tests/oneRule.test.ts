@@ -5,7 +5,8 @@
  * the order of one block's commits.
  */
 import { describe, expect, it } from "vitest";
-import { agreementFromClauses, isNewProcessId, ZERO_PROCESS_ID } from "../src/index.js";
+import { isNewProcessId, ZERO_PROCESS_ID } from "../src/index.js";
+import { mergeOverrides } from "../src/reconstructOrders.js";
 import { DiscoveryGraph } from "../src/discovery.js";
 import { Topology } from "../src/state.js";
 import { coreEvents, madeUpCommitted, noDiscoveryEvents } from "./coreLogs.js";
@@ -16,8 +17,8 @@ import { BUYER, SELLER } from "./parties.js";
 
 describe("one rule, one answer", () => {
     it("keeps an override for a clause the bag does not hold", () => {
-        const { clauses } = agreementFromClauses({ [word(1)]: { a: 1 } }, BUYER, SELLER, { [word(1)]: { b: 2 }, [word(2)]: { c: 3 } });
-        expect(clauses).toEqual([{ clause: word(1), data: { a: 1, b: 2 } }, { clause: word(2), data: { c: 3 } }]);
+        expect(mergeOverrides({ [word(1)]: { a: 1 } }, { [word(1)]: { b: 2 }, [word(2)]: { c: 3 } }))
+            .toEqual({ [word(1)]: { a: 1, b: 2 }, [word(2)]: { c: 3 } });
     });
 
     it("reads only the 32-byte zero as the id that opens a process", () => {

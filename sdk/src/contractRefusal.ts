@@ -17,13 +17,21 @@
  *    contract without the function does;
  *  - `invalid-instruction`: the execution ended on the INVALID instruction, as
  *    a contract compiled before Solidity 0.8 does on a failed assertion or a
- *    read past the end of a list. */
-export type ContractRefusal = "revert" | "no-data" | "invalid-instruction";
+ *    read past the end of a list;
+ *  - `out-of-gas`: the execution spent the gas it was given. It refuses the
+ *    call only to a caller that set that limit itself (`planOrderFee`): under
+ *    a node's own cap it says nothing of what the contract would answer. */
+export type ContractRefusal = "revert" | "no-data" | "invalid-instruction" | "out-of-gas";
 
 /** What a node says when a call ends on the INVALID instruction:
  *  "invalid opcode: INVALID" (Geth, Nethermind, Nitro) or
- *  "EVM error: InvalidFEOpcode" (Reth). */
-const INVALID_INSTRUCTION = /invalid opcode|InvalidFEOpcode/i;
+ *  "EVM error: InvalidFEOpcode" (Reth). An instruction that does not exist
+ *  ends a call the same way: "invalid opcode: opcode 0x… not defined" (Geth)
+ *  or "EVM error: OpcodeNotFound" (Reth). */
+const INVALID_INSTRUCTION = /invalid opcode|InvalidFEOpcode|OpcodeNotFound/i;
+/** What a node says when a call spent its gas: "out of gas" (Geth) or
+ *  "EVM error: OutOfGas" (Reth). */
+const OUT_OF_GAS = /out of gas|OutOfGas/i;
 /** What a node says when the execution reverted, under JSON-RPC code 3 or,
  *  from some nodes, another code. */
 const EXECUTION_REVERTED = /execution reverted/i;
@@ -34,20 +42,22 @@ const EXECUTION_REVERTED = /execution reverted/i;
  *  Read along the error's cause chain with no class of viem's, so an error
  *  thrown by another copy of viem than this package's is read the same: by
  *  the error's name, by JSON-RPC code 3, and by the node's own words. When
- *  one chain carries several, no data is named before a revert, and a revert
- *  before the INVALID instruction: viem names some nodes' INVALID answer a
+ *  one chain carries several, no data is named before a revert, a revert
+ *  before the INVALID instruction, and that before a spent gas limit: viem names some nodes' INVALID answer a
  *  revert, and that naming stands. */
 export function contractRefusal(err: unknown): ContractRefusal | null {
     let reverted = false;
     let noData = false;
     let invalid = false;
+    let spent = false;
     for (let e: unknown = err, depth = 0; e && typeof e === "object" && depth < 16; depth++) {
         const { name, code, message, details, cause } = e as { name?: unknown; code?: unknown; message?: unknown; details?: unknown; cause?: unknown };
         const said = [message, details].filter((s): s is string => typeof s === "string");
         if (name === "ContractFunctionZeroDataError") noData = true;
         if (name === "ContractFunctionRevertedError" || code === 3 || said.some((s) => EXECUTION_REVERTED.test(s))) reverted = true;
         if (said.some((s) => INVALID_INSTRUCTION.test(s))) invalid = true;
+        if (said.some((s) => OUT_OF_GAS.test(s))) spent = true;
         e = cause;
     }
-    return noData ? "no-data" : reverted ? "revert" : invalid ? "invalid-instruction" : null;
+    return noData ? "no-data" : reverted ? "revert" : invalid ? "invalid-instruction" : spent ? "out-of-gas" : null;
 }

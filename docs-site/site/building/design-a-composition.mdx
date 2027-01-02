@@ -247,7 +247,7 @@ Seven `agreement … success` lines, one `process design … success` line and `
 
 ## 6. Bind sellers and run it
 
-The run is the previous tutorial's, with the composition swapped. In its project, keep **figaro.mjs**, **register.mjs**, **open.mjs** and **resolve.mjs** unchanged, and replace **sellers.mjs** and **particulars.mjs** with these. The aircraft wallet sells the root order and designates the nine other providers by the clause every sub-order carries whose spec marks a time window (`block.checkout.timeWindow`): the schedule, and in this design no other (`DESIGNATE_BY`, a predicate on the spec). Each credentialed provider declares on its profile the register of the institution that issued its credential, the credential's name and its identifier there, and the caterer lists its cold-chain window on its catalog item.
+The run is the previous tutorial's, with the composition swapped. In its project, keep **figaro.mjs**, **register.mjs**, **open.mjs**, **filing.mjs** and **resolve.mjs** unchanged, and replace **sellers.mjs** and **particulars.mjs** with these. The aircraft wallet sells the root order and designates the nine other providers by the clause every sub-order carries whose spec marks a time window (`block.checkout.timeWindow`): the schedule, and in this design no other (`DESIGNATE_BY`, a predicate on the spec). Each credentialed provider declares on its profile the register of the institution that issued its credential, the credential's name and its identifier there, and the caterer lists its cold-chain window on its catalog item.
 
 ```js title="sellers.mjs"
 // sellers.mjs (the journey) — ten providers, one per agreement, in commit order.
@@ -295,34 +295,14 @@ export const PARTICULARS = {
 };
 ```
 
-The aircraft wallet then files the flight's operating events on its own order, the ladder of the clause you published. The script finds the ladder by the mark the clause's registered document carries under `block.runtime.ladder`, which **figaro.mjs** keeps on each spec it read, and stops unless its order composes exactly one clause whose mark names a declared enum field:
+The aircraft wallet then files the flight's operating events on its own order, the ladder of the clause you published. **filing.mjs** finds the ladder by the mark the clause's registered document carries under `block.runtime.ladder`, and the script stops if the order composes no ladder:
 
 ```js title="attest-journey.mjs"
 // attest-journey.mjs — the aircraft wallet files the flight's operating events.
-import { readFileSync } from "node:fs";
-import { buildSignedClauseInclusionProof, hashClauseData } from "@figaro-protocol/sdk";
-import { attestAsSeller, prepareAttestationContent, deserializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { addresses, pub, walletOf, specs } from "./figaro.mjs";
+import { walkLadders } from "./filing.mjs";
 import { SELLERS } from "./sellers.mjs";
 
-const aircraft = SELLERS[0].key;
-const { commitment, agreement } = deserializeCommitmentPayload(readFileSync(`orders/${aircraft.address}.json`, "utf8"));
-// `block.runtime.ladder` is the mark the published clause format carries for a frontend: the enum field
-// whose values are the events in order, each value's index its stage. A clause with no such mark, or a mark
-// that names no declared enum field, declares no ladder.
-const marked = agreement.clauses.map(({ clause }) => [clause, specs.get(clause)])
-    .filter(([, spec]) => spec?.fields.some((f) => f.name === spec.ladder && f.type === "enum"));
-if (marked.length !== 1) { console.error(`The aircraft's order composes ${marked.length} clauses that mark a ladder; this script files exactly one.`); process.exit(1); }
-const [[clauseKey, spec]] = marked;
-const mark = spec.ladder;
-const { proof } = buildSignedClauseInclusionProof(agreement, clauseKey);
-const clauseDataHash = hashClauseData(agreement.clauses.find((c) => c.clause === clauseKey));
-for (const [stage, event] of spec.fields.find((f) => f.name === mark).values.entries()) {
-    const { contentRef } = prepareAttestationContent(spec, { [mark]: event });
-    const { hash } = await attestAsSeller(walletOf(aircraft), addresses.attestationCoordinator, commitment,
-        clauseKey, stage, clauseDataHash, proof, contentRef);
-    console.log(`${(await pub.waitForTransactionReceipt({ hash })).status}  ${spec.clauseId} stage ${stage} ${event}`);
-}
+if (!(await walkLadders(SELLERS[0].key))) throw new Error("The aircraft's order composes no clause that marks a ladder.");
 ```
 
 Fund the passenger (Anvil index 30) and the ten providers (20 to 29), then run the four steps:

@@ -362,6 +362,17 @@ function SignPageContent() {
         }
     };
 
+    // Takes the order off the screen, with what was typed for it; the page
+    // then listens again.
+    const clearReceived = () => {
+        setRawInput("");
+        setParsed(null);
+        setQuotePrice("");
+        setLoadedFromChannel(false);
+        setOthersWaiting(0);
+        reset();
+    };
+
     // A public form (a private clause withheld): answer unsigned that this
     // wallet is available, at the drafted price or, on a quote request, at
     // its own figure. Then listen again, skipping this public form, for the
@@ -379,22 +390,13 @@ function SignPageContent() {
         setAnsweredKeys((keys) => new Set(keys).add(answeredKey));
         const fromLink = rawInput.trim() === (searchParams.get("payload") ?? "").trim() && !loadedFromChannel;
         setAnswered((a) => ({ count: a.count + 1, linkAnswered: a.linkAnswered || fromLink }));
-        setRawInput("");
-        setParsed(null);
-        setQuotePrice("");
-        setLoadedFromChannel(false);
-        setOthersWaiting(0);
-        reset();
+        clearReceived();
     };
 
     const handleReset = () => {
-        setRawInput("");
-        setParsed(null);
+        clearReceived();
         setParseError(null);
-        setLoadedFromChannel(false);
-        setOthersWaiting(0);
         setReceivedKeys(new Set());
-        reset();
     };
 
     const commitment = parsed?.commitment;

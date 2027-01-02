@@ -360,7 +360,7 @@ test("the analyst starts under the wrapper with keyed RPC endpoints, syncs throu
         ...process.env, RPC_URL: stub.keyedUrl, FIGARO_ANALYST_CROSSCHECK_RPC_URLS: stub.keyedUrl,
         DEPLOYMENT_RECORD: record, FIGARO_ANALYST_PORT: String(analystPort),
     };
-    for (const name of ["IPFS_GATEWAY_URL", "FIGARO_AGREEMENTS_DIR", "FIGARO_ANALYST_FROM_BLOCK", "FIGARO_ANALYST_BEARER_FILE"]) delete env[name];
+    for (const name of ["IPFS_GATEWAY_URL", "FIGARO_AGREEMENTS_DIR", "DEPLOYMENT_BLOCK", "FIGARO_ANALYST_BEARER_FILE"]) delete env[name];
     // Detached: the launcher and the sandboxed analyst share one process
     // group, ended together below.
     const launcher = spawn("node", [
@@ -517,8 +517,8 @@ test("the signer's directory is never writable; its socket stays connectable", a
 
 test("the launcher refuses a signer socket in a directory the sandbox may write", () => {
     const { workspace, policyFile } = workspaceWithPolicy();
-    const launch = (socket) => spawnSync("node", [
-        ...launcherArgs({ policyFile, workspace, signerSocket: socket }),
+    const launch = (socket, writable = workspace) => spawnSync("node", [
+        ...launcherArgs({ policyFile, workspace: writable, signerSocket: socket }),
         "--", "/bin/sh", "-c", "true",
     ], { encoding: "utf-8" });
     try {
@@ -550,6 +550,10 @@ test("the launcher refuses a signer socket in a directory the sandbox may write"
         try {
             const ok = launch(path.join(own, "signer.sock"));
             assert.equal(ok.status, 0, ok.stderr);
+            // A workspace of `/` contains every directory, this one too.
+            const wholeDisk = launch(path.join(own, "signer.sock"), "/");
+            assert.notEqual(wholeDisk.status, 0, "launched with the whole disk as the workspace");
+            assert.match(wholeDisk.stderr, /directory of its own/);
         } finally {
             fs.rmSync(own, { recursive: true, force: true });
         }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { projectResolutionGraph } from "../src/derive/graphs.js";
+import { commitOrder, projectProcessGraph, projectResolutionGraph } from "../src/derive/index.js";
 import { walletLedger } from "../src/derive/ledger.js";
+import { projectFinancialStatements } from "../src/derive/statements.js";
 import type { ReadScope } from "../src/derive/scope.js";
 import { calculateBonds, calculateResolution } from "../src/bonds.js";
 import type { CoreEvents } from "../src/state.js";
@@ -101,15 +102,25 @@ describe("walletLedger", () => {
         expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller.received).toBe(140n);
     });
 
-    it("lists the payout of a resolved process's order whose OrderResolved was not read, and invents none", () => {
+    it("counts an order of a resolved process as paid by the Core's arithmetic where its OrderResolved was not read, and says the event is missing", () => {
         const partial = events();
         partial.orderResolved = partial.orderResolved.slice(0, 1);
         const ledger = walletLedger(projectResolutionGraph(partial), SELLER2, SCOPE);
         expect(ledger.unread).toEqual([expect.objectContaining({ orderHash: O2 })]);
-        const t = ledger.byToken.get(TOKEN.toLowerCase())!.seller;
-        expect(t.received).toBe(0n);
-        expect(t.refunded).toBe(0n);
-        expect(t.stillLocked).toBe(0n);
+        expect(ledger.payoutMismatches).toEqual([]);
+        // No payout was observed, and the totals are those of the whole read.
+        expect(ledger.orders.map((o) => o.observedPayout)).toEqual([null]);
+        expect(ledger.byToken).toEqual(walletLedger(projectResolutionGraph(events()), SELLER2, SCOPE).byToken);
+        expect(ledger.byToken.get(TOKEN.toLowerCase())!.seller).toEqual({ locked: 500n, paid: 0n, received: 150n, refunded: 500n, stillLocked: 0n });
+    });
+
+    it("counts a process as resolved and paid where only an order's event was read, and names the process's own event missing once", () => {
+        const proved = { ...events(), processResolved: [] };
+        const ledger = walletLedger(projectResolutionGraph(proved), BUYER, SCOPE);
+        expect(ledger.unread).toEqual([
+            { part: `the resolution of process ${PID}`, reason: "its ProcessResolved event is not in the logs read" },
+        ]);
+        expect(ledger.byToken).toEqual(walletLedger(projectResolutionGraph(events()), BUYER, SCOPE).byToken);
     });
 
     it("gives a wallet on both sides of one order a row for each side", () => {
@@ -124,6 +135,43 @@ describe("walletLedger", () => {
         const ledger = walletLedger(projectResolutionGraph(events()), "0x9999999999999999999999999999999999999999" as Address, SCOPE);
         expect(ledger.orders).toEqual([]);
         expect(ledger.byToken.size).toBe(0);
+    });
+});
+
+describe("walletLedger and the wallet's financial statements, over the same events", () => {
+    const read = events();
+    const [first, second] = read.orderResolved;
+    const cases: [string, CoreEvents][] = [
+        ["every event read", read],
+        ["an order's OrderResolved not read in a resolved process", { ...read, orderResolved: [first] }],
+        ["one order's event read and neither the other's nor the process's", { ...read, orderResolved: [first], processResolved: [] }],
+        ["payouts that differ from the Core's arithmetic", { ...read, orderResolved: [first, { ...second, sellerPayout: 640n, buyerPayout: 140n }] }],
+        ["a payout below the bond", { ...read, orderResolved: [first, { ...second, sellerPayout: 480n }] }],
+    ];
+    it.each(cases)("state the same figures: %s", (_name, log) => {
+        const orders = [...projectProcessGraph(log).processes.values()].flatMap((p) => commitOrder(p));
+        for (const wallet of [BUYER, SELLER, SELLER2]) {
+            const ledger = walletLedger(projectResolutionGraph(log), wallet, SCOPE);
+            const statements = projectFinancialStatements(orders, { kind: "wallet", wallet });
+            expect(statements.byToken.map((t) => t.token).sort()).toEqual([...ledger.byToken.keys()].sort());
+            for (const t of statements.byToken) {
+                const rows = Object.fromEntries([...t.balanceSheet, ...t.incomeStatement].map((r) => [r.key, r.value]));
+                const { buyer, seller } = ledger.byToken.get(t.token)!;
+                expect(rows).toEqual({
+                    "Own bonds held by the Core (Σ2G)": seller.stillLocked,
+                    "Own bonds as buyer held by the Core (Σ2P)": buyer.stillLocked,
+                    "Payments received (ΣP resolved)": seller.received,
+                    "Payments paid (ΣP resolved)": buyer.paid,
+                });
+            }
+            // What came back to the wallet is the payout the event carries, or the Core's where the event was not read.
+            const back = (kind: string) => statements.cashFlow.filter((c) => c.kind === kind).map((c) => [c.orderHash, c.amount]);
+            const observed = (side: string) => ledger.orders.filter((o) => o.side === side && !o.open).map((o) => [o.orderHash, o.observedPayout ?? o.corePayout]);
+            expect(back("resolve-buyer-refund")).toEqual(observed("buyer"));
+            expect(back("resolve-seller-payout")).toEqual(observed("seller"));
+            expect(statements.unread).toEqual(ledger.unread);
+            expect(statements.payoutMismatches).toEqual(ledger.payoutMismatches);
+        }
     });
 });
 

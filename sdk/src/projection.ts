@@ -60,7 +60,7 @@ import {
 } from "./process.js";
 import { fieldCarriesPrivate, fieldSetRuleErrors, formatValidationErrors, validateSignedContent, type ClauseSpec, type FieldSpec, type SpecParseError } from "./clauses/index.js";
 import { generateSalt, isNewProcessId } from "./commitments.js";
-import { ownValue } from "./clauses/spec.js";
+import { ownValue } from "./clauses/fieldValue.js";
 import { setOwnField } from "./safeJson.js";
 import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 

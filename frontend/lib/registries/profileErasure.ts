@@ -36,9 +36,12 @@ export async function unpinSupersededProfileArtifacts(params: {
     priorProfile: MemberProfileMetadata | null | undefined;
     /** The successor document; pass null for withdraw — nothing survives. */
     nextProfile: MemberProfileMetadata | null;
+    /** The address the successor is pinned at. The same document pins to the
+     *  same address, so it can be the prior one's: it is never unpinned. */
+    nextProfileUri?: string;
 }): Promise<void> {
     const surviving = new Set(
-        referencedUris(params.nextProfile)
+        [params.nextProfileUri ?? "", ...referencedUris(params.nextProfile)]
             .map(extractIpfsCid)
             .filter((c): c is string => Boolean(c)),
     );

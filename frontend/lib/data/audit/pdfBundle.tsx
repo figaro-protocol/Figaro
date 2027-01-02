@@ -124,6 +124,11 @@ const styles = StyleSheet.create({
         paddingTop: 3,
         paddingBottom: 3,
     },
+    entry: {
+        borderBottom: "0.5pt solid #e5e5e5",
+        paddingTop: 3,
+        paddingBottom: 3,
+    },
     tableHeader: {
         backgroundColor: "#fafafa",
         fontWeight: 700,
@@ -238,6 +243,12 @@ function AuditPage({ label, title, footer, children }: {
 
 /** One key/value metadata row. `mono` sets the value in the hash face;
  *  `extraStyle` layers a verdict style (badgeOk / badgeBad) on the value. */
+/** No word of a value is hyphenated: a hyphen inside a hash or a call would
+ *  be copied with it. A word longer than any line (a private attestation's
+ *  content bytes) is broken into pieces, with no hyphen between them. */
+const unhyphenated = (word: string | null): string[] =>
+    word && word.length > 100 ? word.match(/.{1,8}/g)!.flatMap((piece) => [piece, ""]) : [word ?? ""];
+
 function MetaRow({ k, v, mono = false, extraStyle }: {
     k: string;
     v: ReactNode;
@@ -247,7 +258,10 @@ function MetaRow({ k, v, mono = false, extraStyle }: {
     return (
         <View style={styles.metadataRow}>
             <Text style={styles.metadataKey}>{k}</Text>
-            <Text style={[styles.metadataValue, ...(mono ? [styles.mono] : []), ...(extraStyle ? [extraStyle] : [])]}>
+            <Text
+                style={[styles.metadataValue, ...(mono ? [styles.mono] : []), ...(extraStyle ? [extraStyle] : [])]}
+                hyphenationCallback={unhyphenated}
+            >
                 {v}
             </Text>
         </View>
@@ -383,16 +397,11 @@ function ContractPage({ contract, decimals }: { contract: AuditBundle["contract"
             {/* Clauses table */}
             <Text style={styles.h2}>Clauses ({contract.clauses.length})</Text>
             <View style={styles.table}>
-                <View style={[styles.tableRow, styles.tableHeader]}>
-                    <Text style={[styles.tCell, { flex: 2 }]}>Clause</Text>
-                    <Text style={[styles.tCell, { flex: 3 }]}>Title</Text>
-                    <Text style={[styles.tCellMono, { flex: 4 }]}>Leaf hash</Text>
-                </View>
                 {contract.clauses.map((clause) => (
-                    <View key={clause.clauseKey} style={styles.tableRow}>
-                        <Text style={[styles.tCellMono, { flex: 2 }]}>{clause.clauseKey}</Text>
-                        <Text style={[styles.tCell, { flex: 3 }]}>{clause.title}</Text>
-                        <Text style={[styles.tCellMono, { flex: 4 }]}>{shortHex(clause.leafHash, 14, 10)}</Text>
+                    <View key={clause.clauseKey} style={styles.entry} wrap={false}>
+                        <MetaRow k="title" v={clause.title} />
+                        <MetaRow k="clause" v={clause.clauseKey} mono />
+                        <MetaRow k="leaf hash" v={clause.leafHash} mono />
                     </View>
                 ))}
             </View>
@@ -470,10 +479,9 @@ function ClauseDataPage({ doc }: { doc: AuditBundle["clauseData"] }) {
                     </Text>
                     <View style={styles.table}>
                         {doc.blindingValues.map((b) => (
-                            <View key={`${b.clauseKey}-${b.field}`} style={styles.tableRow}>
-                                <Text style={[styles.tCellMono, { flex: 3 }]}>{b.clauseKey}</Text>
-                                <Text style={[styles.tCell, { flex: 1 }]}>{b.field}</Text>
-                                <Text style={[styles.tCellMono, { flex: 4 }]}>{b.value}</Text>
+                            <View key={`${b.clauseKey}-${b.field}`} style={styles.entry} wrap={false}>
+                                <MetaRow k="clause" v={b.clauseKey} mono />
+                                <MetaRow k={b.field} v={b.value} mono />
                             </View>
                         ))}
                     </View>
@@ -730,19 +738,16 @@ function HashAppendixPage({ appendix }: { appendix: AuditBundle["hashAppendix"] 
                 only this hash, and the content is held off chain by the
                 parties.
             </Text>
+            {/* Each value on a row of its own, as wide as a hash: a reader
+                copies it into the audit page's look-up, which matches the
+                whole hash. */}
             <View style={styles.table}>
-                <View style={[styles.tableRow, styles.tableHeader]}>
-                    <Text style={[styles.tCell, { flex: 1.5 }]}>Kind</Text>
-                    <Text style={[styles.tCell, { flex: 3 }]}>Label</Text>
-                    <Text style={[styles.tCellMono, { flex: 3 }]}>Hash</Text>
-                    <Text style={[styles.tCell, { flex: 4 }]}>Source</Text>
-                </View>
                 {appendix.anchors.map((anchor, idx) => (
-                    <View key={idx} style={styles.tableRow}>
-                        <Text style={[styles.tCellMono, { flex: 1.5 }]}>{anchor.kind}</Text>
-                        <Text style={[styles.tCell, { flex: 3 }]}>{anchor.label}</Text>
-                        <Text style={[styles.tCellMono, { flex: 3 }]}>{shortHex(anchor.hash, 12, 8)}</Text>
-                        <Text style={[styles.tCell, { flex: 4 }]}>{anchor.sourceLocation}</Text>
+                    <View key={idx} style={styles.entry} wrap={false}>
+                        <MetaRow k="kind" v={anchor.kind} mono />
+                        <MetaRow k="label" v={anchor.label} />
+                        <MetaRow k="source" v={anchor.sourceLocation} />
+                        <MetaRow k="hash" v={anchor.hash} mono />
                     </View>
                 ))}
             </View>
@@ -796,20 +801,34 @@ function DocumentPage({ document }: { document: RenderedDocument }) {
             {document.lines && (
                 <>
                     <Text style={styles.h2}>Lines</Text>
-                    <View style={styles.table}>
-                        <View style={[styles.tableRow, styles.tableHeader]}>
-                            {document.lines.columns.map((c, i) => (
-                                <Text key={c} style={i === document.lines!.columns.length - 1 ? styles.tCellRight : styles.tCell}>{c}</Text>
+                    {/* An address or a hash is wider than a column: lines
+                        that hold one are drawn one value to a row. */}
+                    {document.lines.rows.some((row) => row.some((cell) => /0x[0-9a-fA-F]{40}/.test(cell))) ? (
+                        <View style={styles.table}>
+                            {document.lines.rows.map((row, ri) => (
+                                <View key={ri} style={styles.entry} wrap={false}>
+                                    {row.map((cell, ci) => (
+                                        <MetaRow key={ci} k={document.lines!.columns[ci]} v={cell || "—"} mono />
+                                    ))}
+                                </View>
                             ))}
                         </View>
-                        {document.lines.rows.map((row, ri) => (
-                            <View key={ri} style={styles.tableRow}>
-                                {row.map((cell, ci) => (
-                                    <Text key={ci} style={ci === row.length - 1 ? styles.tCellRight : (ci === 0 ? styles.tCellMono : styles.tCell)}>{cell || "—"}</Text>
+                    ) : (
+                        <View style={styles.table}>
+                            <View style={[styles.tableRow, styles.tableHeader]}>
+                                {document.lines.columns.map((c, i) => (
+                                    <Text key={c} style={i === document.lines!.columns.length - 1 ? styles.tCellRight : styles.tCell}>{c}</Text>
                                 ))}
                             </View>
-                        ))}
-                    </View>
+                            {document.lines.rows.map((row, ri) => (
+                                <View key={ri} style={styles.tableRow}>
+                                    {row.map((cell, ci) => (
+                                        <Text key={ci} style={ci === row.length - 1 ? styles.tCellRight : (ci === 0 ? styles.tCellMono : styles.tCell)}>{cell || "—"}</Text>
+                                    ))}
+                                </View>
+                            ))}
+                        </View>
+                    )}
                     {document.lines.total && (
                         <MetaRow k={document.lines.total.label} v={document.lines.total.value} />
                     )}

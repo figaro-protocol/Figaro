@@ -150,6 +150,9 @@ const inMinutes = (secs: number) => `${Math.ceil(secs / 60)} minutes`;
 function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost }) {
     const fee = <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(feeWei)}</span>;
     const gasShare = <span className="font-mono text-xs" data-testid="preview-order-gas-share">{feeInEther(batch.gasShareWei)}</span>;
+    // What is drawn, and when it is worked out, are the same whoever pays.
+    const measure = <>a third of the gas this order&apos;s commit and resolve would take on the direct path, about {fee} at the current base fee.</>;
+    const bound = <>at most {gasShare} at that base fee. Both are worked out again when the batch lands.</>;
     return (
         <div className="text-sm text-ink-body mb-2 space-y-2" data-testid="preview-order-fee-batch">
             {batch.allowanceWei === null ? (
@@ -157,18 +160,13 @@ function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost 
                     The relay&apos;s operator{" "}
                     <span className="font-mono text-xs text-ink-primary break-all">{batch.operator}</span>{" "}
                     is a party of this order, so it pays this fee from its own account in the transaction
-                    that lands the order, and no allowance is asked of a wallet: a third of the gas this
-                    order&apos;s commit and resolve would take on the direct path, about {fee} at the current
-                    base fee. The order&apos;s share of the batch&apos;s gas is the operator&apos;s too, at most{" "}
-                    {gasShare} at that base fee. Both are worked out again when the batch lands.
+                    that lands the order, and no allowance is asked of a wallet: {measure}{" "}
+                    The order&apos;s share of the batch&apos;s gas is the operator&apos;s too, {bound}
                 </p>
             ) : (
                 <p>
                     The relay&apos;s operator draws this fee from your wallet in the transaction that lands
-                    your order: a third of the gas this order&apos;s commit and resolve would take on the
-                    direct path, about {fee} at the current base fee. It also draws the order&apos;s share of
-                    the batch&apos;s gas, at most {gasShare} at that base fee. Both are worked out again when
-                    the batch lands.
+                    your order: {measure} It also draws the order&apos;s share of the batch&apos;s gas, {bound}
                 </p>
             )}
             {batch.allowanceWei !== null && (

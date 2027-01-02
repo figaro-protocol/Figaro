@@ -40,6 +40,29 @@ describe("AuditBundlePdf — the hash appendix page", () => {
         expect(text).not.toMatch(/calldata/i);
     });
 
+    it("prints every hash whole, so that one copied from the page can be looked up on the audit page", () => {
+        const bundle = buildAuditBundle(ORDER, AGREEMENT, []);
+        const { container } = render(
+            <AuditBundlePdf data={{
+                processId: ORDER.processId, buyer: BUYER, missing: [], generatedAt: new Date(0),
+                perOrderBundles: [bundle], documents: [],
+            }} />,
+        );
+        const printed = Array.from(container.querySelectorAll("div"), (node) => node.textContent);
+        expect(bundle.hashAppendix.anchors.length).toBeGreaterThan(3);
+        for (const anchor of bundle.hashAppendix.anchors) expect(printed).toContain(anchor.hash);
+    });
+
+    // A line of the page holds no more than about a hundred characters, and a
+    // word is never hyphenated, so a longer word would run past the margin.
+    it("writes the orders a topology leaf follows as words a line can hold", () => {
+        const follows: `0x${string}`[] = [`0x${"1b".repeat(32)}`, `0x${"2c".repeat(32)}`];
+        const { anchors } = buildAuditBundle(ORDER, { ...AGREEMENT, follows }, []).hashAppendix;
+        const words = anchors.flatMap((anchor) => anchor.sourceLocation.split(" "));
+        expect(words.filter((word) => word.length > 100)).toEqual([]);
+        expect(words.join(" ")).toContain(follows[1]);
+    });
+
     it("draws the page \"What this evidence file does not contain\" with each missing part and its reason", () => {
         const { container } = render(
             <AuditBundlePdf data={{

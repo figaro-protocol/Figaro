@@ -41,6 +41,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { pageRpcUrl } from "@/lib/shared/publicClient";
 import { hexEqual } from "@/lib/shared/evm";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { UnreadParts } from "@/app/(app)/audit/_components/UnreadParts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -358,6 +359,7 @@ function EvidenceDisplayContent() {
 
                 {/* Summary */}
                 <SummaryBar timeline={timeline} />
+                <UnreadParts missing={timeline.missing} heading="What this read lacks" testId="evidence-unread" />
 
                 {/* Timeline */}
                 <div className="relative">

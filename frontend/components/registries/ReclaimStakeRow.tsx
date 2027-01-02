@@ -5,8 +5,8 @@
  * stake-reclaim affordance (the two steps of `ReclaimStake`).
  *
  * The one row shape for every staked-intent family a designer of record lists
- * by wallet: `/clauses/register` (`RegisteredClausesReclaim`) and the designer
- * landing's registered agreements (`RegisteredAgreementsReclaim`). The reclaim
+ * by wallet: the registered clauses (`RegisteredClausesReclaim`) and the
+ * designer landing's registered agreements (`RegisteredAgreementsReclaim`). The reclaim
  * itself, with its gate, its caveat and its failure line, is `ReclaimStake`,
  * which the process design's view uses too. The caller supplies the family's
  * withdraw hook's `withdraw`, so each registry's own revert copy surfaces.

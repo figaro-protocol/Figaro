@@ -49,6 +49,12 @@ function resolvedChainEvents(): CoreEvents {
     });
 }
 
+/** The same process, the second order's own resolution event not read. */
+function oneResolutionUnread(): CoreEvents {
+    const events = resolvedChainEvents();
+    return { ...events, orderResolved: events.orderResolved.slice(0, 1) };
+}
+
 // ── Base graphs ─────────────────────────────────────────────────────────────
 
 describe("projectProcessGraph", () => {
@@ -198,15 +204,24 @@ describe("projectValueFlow", () => {
         ]);
     });
 
-    it("sums every resolved order of a token into its one edge, and passes over an order still active", () => {
+    it("sums every resolved order of a token into its one edge, and passes over the orders of an open process", () => {
         const whole = projectValueFlow(projectResolutionGraph(resolvedChainEvents()), [], []);
         expect(whole.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 2, settledVolume: 250n }]);
         expect(whole.nodes).toEqual([{ token: TOKEN, processCount: 1, settledOrderCount: 2, settledVolume: 250n, pinned: false }]);
 
-        // The first order in commit order is still active; the one after it counts.
         const events = resolvedChainEvents();
-        const mixed = projectValueFlow(projectResolutionGraph({ ...events, orderResolved: [events.orderResolved[1]], processResolved: [] }), [], []);
-        expect(mixed.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 1, settledVolume: 150n }]);
+        const open = projectValueFlow(projectResolutionGraph(coreEvents({ orderCommitted: events.orderCommitted })), [], []);
+        expect(open.edges).toEqual([]);
+
+        // One order's event proves the whole process resolved, its own event unread.
+        const proved = projectValueFlow(projectResolutionGraph({ ...events, orderResolved: [events.orderResolved[1]], processResolved: [] }), [], []);
+        expect(proved.edges).toEqual(whole.edges);
+    });
+
+    it("counts every order of a resolved process as paid, where one order's own event was not read", () => {
+        const graph = projectValueFlow(projectResolutionGraph(oneResolutionUnread()), [], []);
+        expect(graph.edges).toEqual([{ basis: "protocol-enforced", token: TOKEN, settledOrderCount: 2, settledVolume: 250n }]);
+        expect(graph.nodes[0]).toMatchObject({ settledOrderCount: 2, settledVolume: 250n });
     });
 
     it("no venue logs supplied means no venue edges — absence, never a bundled venue", () => {
@@ -246,6 +261,11 @@ describe("marketShape", () => {
         // edge, so the process takes no shape.
         expect(group.shapes).toEqual([]);
         expect(group.unshapedProcessCount).toBe(1);
+    });
+
+    it("settles the payment of every order of a resolved process, where one order's own event was not read", () => {
+        const group = marketShape(projectProcessGraph(oneResolutionUnread()), () => "design").groups.get("design")!;
+        expect(group.volumeByDenomination.get(TOKEN.toLowerCase())).toEqual({ committed: 250n, settled: 250n });
     });
 
     it("derives chain shapes from caller-supplied parent edges via topological order", () => {

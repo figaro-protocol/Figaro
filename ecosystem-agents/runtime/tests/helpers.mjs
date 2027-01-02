@@ -1,6 +1,6 @@
 /** Process and server setup, and encoded events, shared by the runtime's tests. */
 
-import { encodeAbiParameters, encodeEventTopics } from "viem";
+import { encodeAbiParameters, encodeEventTopics, toHex } from "viem";
 
 /** A spawned child's exit status and everything it wrote, once it closes. */
 export function collect(child) {
@@ -29,5 +29,22 @@ export function eventBytes(abi, eventName, args) {
     return {
         topics: encodeEventTopics({ abi: [item], eventName, args }),
         data: encodeAbiParameters(unindexed, unindexed.map((i) => args[i.name])),
+    };
+}
+
+/** `n` as a 32-byte word. */
+export const word = (n) => `0x${n.toString(16).padStart(64, "0")}`;
+
+/** One raw log of `eventName`, as a node returns it. */
+export function raw(address, abi, eventName, args, blockNumber, logIndex, txIndex) {
+    return {
+        address,
+        ...eventBytes(abi, eventName, args),
+        blockNumber: toHex(blockNumber),
+        logIndex: toHex(logIndex),
+        transactionHash: word(0xf000 + txIndex),
+        transactionIndex: "0x0",
+        blockHash: word(blockNumber),
+        removed: false,
     };
 }

@@ -18,7 +18,7 @@
 import { parseUnits } from "viem";
 import { geohashCentroidDistanceKm } from "./derive/geo.js";
 import { GEOHASH_FORMAT } from "./clauses/index.js";
-import { ownValue } from "./clauses/spec.js";
+import { ownValue } from "./clauses/fieldValue.js";
 import {
     specCatalogFills,
     specCatalogueMeasures,

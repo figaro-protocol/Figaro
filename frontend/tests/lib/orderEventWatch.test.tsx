@@ -78,7 +78,7 @@ vi.mock("@/lib/shared/e2e", async (importOriginal) => ({
 import { connectorFirstTransport } from "@/lib/shared/connectors";
 import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
 import { useIsUncommitted } from "@/lib/checkout/orderPendingSellerSignature";
-import { useProcessOrders } from "@/hooks/useProcessOrders";
+import { useProcessOrders, useWalletOrders } from "@/hooks/useProcessOrders";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { mapRead, present } from "@/lib/shared/networkRead";
@@ -104,6 +104,7 @@ function renderConsumers() {
         rows: useWalletProcessRows("buyer").read,
         pending: useIsUncommitted(),
         orders: useProcessOrders(PROCESS),
+        walletOrders: useWalletOrders(),
         summaries: useWalletProcessIds(BUYER),
     }));
 }
@@ -112,6 +113,7 @@ function renderConsumers() {
 const readsAnswerEmpty = (result: ReturnType<typeof renderConsumers>["result"]) => waitFor(() => {
     expect(result.current.rows).toEqual(present([]));
     expect(result.current.orders).toEqual(present([]));
+    expect(result.current.walletOrders).toEqual(present([]));
     expect(result.current.pending.known).toBe(true);
 });
 
@@ -153,6 +155,7 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
                 expect(mapRead(result.current.rows, (rows) => rows.map((r) => r.processId))).toEqual(present([PROCESS]));
                 expect(mapRead(result.current.orders, (orders) => orders.map((o) => o.path))).toEqual(present([path]));
                 expect(result.current.pending.isUncommitted(PAYLOAD)).toBe(false);
+                expect(mapRead(result.current.walletOrders, (orders) => orders.map((o) => o.processId))).toEqual(present([PROCESS]));
                 expect(mapRead(result.current.summaries, (summaries) => summaries.map((s) => s.processId))).toEqual(present([PROCESS]));
             });
 
@@ -187,6 +190,8 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
         await waitFor(() => {
             expect(result.current.rows).toEqual({ status: "failed" });
             expect(result.current.orders).toEqual({ status: "failed" });
+            expect(result.current.walletOrders).toEqual({ status: "failed" });
+            expect(result.current.summaries).toEqual({ status: "failed" });
             expect(result.current.pending.known).toBe(false);
         });
         expect(result.current.pending.isUncommitted(PAYLOAD)).toBe(false);
@@ -196,6 +201,7 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
         await waitFor(() => {
             expect(mapRead(result.current.rows, (rows) => rows.map((r) => r.processId))).toEqual(present([PROCESS]));
             expect(mapRead(result.current.orders, (orders) => orders.length)).toEqual(present(1));
+            expect(mapRead(result.current.walletOrders, (orders) => orders.length)).toEqual(present(1));
             expect(result.current.pending.known).toBe(true);
             expect(result.current.pending.isUncommitted(PAYLOAD)).toBe(false);
         });

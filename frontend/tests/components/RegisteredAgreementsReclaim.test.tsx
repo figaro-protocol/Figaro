@@ -66,7 +66,7 @@ vi.mock("@/lib/registries/withdrawGate", async () => {
 });
 
 import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
-import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
+import { STAKE_REFUSED } from "@/lib/shared/errors";
 
 function row(agreementHash: `0x${string}`, registeredBy: `0x${string}`, stakeWithdrawn = false): Row {
     return {

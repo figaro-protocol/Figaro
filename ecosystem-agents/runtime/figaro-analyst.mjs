@@ -35,7 +35,7 @@
  *                                        endpoint stays outside (egress-proxy.mjs)
  *   IPFS_GATEWAY_URL (+ _FALLBACK_)      substance recovery; absent = skeleton only
  *   FIGARO_AGREEMENTS_DIR                agreement bodies this operator HOLDS or BOUGHT
- *   FIGARO_ANALYST_FROM_BLOCK            scan start; defaults to the record's
+ *   DEPLOYMENT_BLOCK                     scan start; defaults to the record's
  *                                        deploymentBlock. A narrower window is a
  *                                        SMALLER corpus, and /status says so.
  *   FIGARO_ANALYST_PORT                  default 8620
@@ -457,9 +457,6 @@ async function main() {
         agreementsDir: process.env.FIGARO_AGREEMENTS_DIR,
         recoverSubstance: gateways.length > 0,
         crosscheckRpcUrls: crosscheckRpcUrls(),
-        ...(process.env.FIGARO_ANALYST_FROM_BLOCK
-            ? { fromBlock: BigInt(process.env.FIGARO_ANALYST_FROM_BLOCK) }
-            : {}),
     };
 
     console.error("figaro-analyst: syncing…");

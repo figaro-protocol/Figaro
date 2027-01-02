@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fieldCarriesPrivate, fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
+import { fieldCarriesPrivate, fieldSetRuleErrors, parseClauseSpec, parseFieldSpec, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
+import { resolveInputFormat } from "../../src/clauses/fieldValue.js";
+import { hasLoneSurrogate } from "../../src/types.js";
+import { validateContent } from "../../src/clauses/validate.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
 import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith, OPEN_FIELD } from "../specFixtures.js";
 import { word } from "../hex.js";
@@ -223,6 +226,28 @@ describe("parseClauseSpec — meta-clause validation", () => {
             for (const d of within) expect(pathsOf(d), JSON.stringify(d)).toEqual([]);
             for (const d of past) expect(pathsOf(d), JSON.stringify(d)).toEqual(["$.fields[0].default"]);
         }
+    });
+
+    // A default fills the content the parties sign, so a default the sign gate
+    // refuses as content makes an order nobody can sign.
+    const STANDARD = { name: "std", type: "enum", values: ["geohash", "plus-code"], required: false };
+    it.each([
+        ["a format the value is not written in", [{ type: "string", format: "bytes32-hex" }], "abc", word(1)],
+        ["a public geohash finer than six characters", [{ type: "string", format: "geohash" }], "dr5regw", "dr5reg"],
+        ["a geohash finer than six characters in a public list", [{ type: "array", items: { type: "string", format: "geohash" } }], ["dr5regw"], ["dr5reg"]],
+        ["a geohash finer than its standard, which a sibling's default names", [{ type: "string", formatFromField: "std" }, { ...STANDARD, default: "geohash" }], "dr5regw", "dr5reg"],
+        ["a value its pattern does not run on", [{ type: "string", pattern: "^.+$" }], "\u00e9", "e"],
+    ])("holds a default to the rules of the content it fills: %s", (_name, [field, ...siblings], refused, taken) => {
+        const withDefault = (d: unknown) => rawSpecWith([{ name: "v", required: false, ...field, default: d }, ...siblings]);
+        const result = parseClauseSpec(withDefault(refused));
+        expect(!result.ok && result.errors.map((e) => e.path)).toEqual(["$.fields[0].default"]);
+        const parsed = parseClauseSpec(withDefault(taken));
+        expect(parsed.ok && validateContent({ v: taken }, parsed.spec)).toEqual({ ok: true });
+    });
+
+    it("leaves a fine location default alone where the sibling's default names a standard with no cap, whatever the field's own format", () => {
+        const fields = [{ name: "v", type: "string", format: "geohash", formatFromField: "std", required: false, default: "dr5regw" }, { ...STANDARD, default: "plus-code" }];
+        expect(parseClauseSpec(rawSpecWith(fields)).ok).toBe(true);
     });
 
     it("rejects a signed bigint default, which no bigint value may be", () => {
@@ -470,10 +495,10 @@ describe("parseFieldSpec, called on one field", () => {
     it("returns a field whole, with every attribute its type reads", () => {
         expect(parse({
             name: "s", type: "string", required: false, description: "d", label: "L", disposition: "public",
-            format: "geohash", formatFromField: "std", minLength: 1, maxLength: 9, pattern: "^[a-z]+$", default: "abc",
+            format: "geohash", formatFromField: "std", minLength: 1, maxLength: 9, pattern: "^[a-z]+$", default: "dr",
         }).field).toEqual({
             name: "s", type: "string", required: false, description: "d", label: "L", disposition: "public",
-            format: "geohash", formatFromField: "std", minLength: 1, maxLength: 9, pattern: "^[a-z]+$", default: "abc",
+            format: "geohash", formatFromField: "std", minLength: 1, maxLength: 9, pattern: "^[a-z]+$", default: "dr",
         });
         expect(parse({ name: "n", type: "integer", required: true, label: "N", min: -1, max: 5, default: 0 }).field)
             .toEqual({ name: "n", type: "integer", required: true, label: "N", min: -1, max: 5, default: 0 });

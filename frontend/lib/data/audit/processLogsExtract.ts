@@ -104,7 +104,7 @@ export function extractProcessLogs(
             missing.push({
                 part: `Attestation of clause ${clauseKey}, stage ${att.stage}, contentRef ${att.contentRef}${att.transactionHash ? `, transaction ${att.transactionHash}` : ""}`,
                 orderHash: order.orderHash,
-                reason: "the spec of this clause was not loaded, so the attestation is not placed in a clause's timeline (the hash appendix lists its contentRef)",
+                reason: "the spec of this clause was not loaded, so the attestation is not placed in a clause's timeline",
             });
             continue;
         }

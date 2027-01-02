@@ -2516,6 +2516,20 @@ mod tests {
         (mempool, commit.id, attestation.id)
     }
 
+    /// The canonical order's commit and the seller's attestation on it in the
+    /// wallet-code form, in a mempool: the two ids.
+    async fn commit_and_wallet_code_attestation() -> (crate::mempool::Mempool, u64, u64) {
+        let mempool = queued([]).await;
+        let commit = figaro_prove_test::canonical_commit();
+        let attestation = figaro_prove_test::wallet_code_attestation_of(
+            figaro_kernel::types::AttesterRole::Seller,
+            b"approval",
+        );
+        let commit = mempool.submit(commit).await.unwrap();
+        let attestation = mempool.submit(attestation).await.unwrap();
+        (mempool, commit.id, attestation.id)
+    }
+
     /// One tick of `relay`, with nothing carried in from an earlier one.
     async fn one_tick(relay: &crate::batch_loop::Relay) {
         let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
@@ -2547,6 +2561,28 @@ mod tests {
             Some(amount) => Ok(crate::rpc_double::hex_value(&amount.abi_encode())),
             None => crate::rpc_double::reverted(),
         })
+    }
+
+    /// The answer to a read of a party's wallet code: code that validates
+    /// whatever it is asked, or a failed read of it where `readable` is false.
+    fn code_read(
+        method: &str,
+        params: &serde_json::Value,
+        readable: bool,
+    ) -> Option<crate::rpc_double::Answer> {
+        use alloy::sol_types::SolCall;
+        if method == "eth_getCode" {
+            return Some(if readable {
+                Ok(serde_json::json!("0x6001600055"))
+            } else {
+                Err((-32000, "connection reset by peer".to_string()))
+            });
+        }
+        let asked = method == "eth_call"
+            && crate::rpc_double::call_of(params)
+                .1
+                .starts_with(&IERC1271WalletCode::isValidSignatureCall::SELECTOR);
+        asked.then(|| crate::rpc_double::bytes4_answer(ERC1271_MAGIC_VALUE))
     }
 
     /// The failure log's entry for operation `id`.
@@ -2584,7 +2620,10 @@ mod tests {
             }
             one_tick(&relay).await;
             let why = reason_of(&relay, commit).await;
-            assert!(why.contains(said), "{dropped_as}: {why}");
+            assert!(
+                why.starts_with("dropped at batch formation: ") && why.contains(said),
+                "{dropped_as}: {why}"
+            );
             let why = reason_of(&relay, attestation).await;
             assert!(
                 why.starts_with("built on an operation dropped at batch formation"),
@@ -2592,6 +2631,28 @@ mod tests {
             );
             assert_eq!(mempool.len().await, 0, "{dropped_as}");
         }
+    }
+
+    // A wallet-code attestation whose party's code cannot be read at formation
+    // is dropped alone, its reason worded as every drop at formation is, and
+    // the commit beside it lands.
+    #[tokio::test]
+    async fn a_wallet_code_operation_dropped_at_formation_says_so_and_the_commit_lands() {
+        let double = tick_double_with(tick_chain(1_000, vec![], 0), |method, params| {
+            code_read(method, params, false)
+                .or_else(|| funding_read(method, params, |_| Some(U256::MAX)))
+        })
+        .await;
+        let (mempool, _, attestation) = commit_and_wallet_code_attestation().await;
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.funding = Some(gate(double.url.clone()));
+        one_tick(&relay).await;
+        let why = reason_of(&relay, attestation).await;
+        let said = format!("dropped at batch formation: {WALLET_CODE_UNREAD}");
+        assert!(why.starts_with(&said), "{why}");
+        assert_eq!(relay.failures.snapshot().await.0, 1);
+        assert_eq!(double.calls_to("eth_sendRawTransaction").len(), 1);
+        assert_eq!(mempool.len().await, 0);
     }
 
     // A funding read that fails is the only thing set aside in the tick: the
@@ -2621,7 +2682,11 @@ mod tests {
         let mut relay = relay_on(&mempool, double.url.clone()).await;
         relay.config.settle_gas_cap = 100_000;
         one_tick(&relay).await;
-        assert!(reason_of(&relay, commit).await.contains("would grow"));
+        let why = reason_of(&relay, commit).await;
+        assert!(
+            why.starts_with("dropped at batch formation: would grow"),
+            "{why}"
+        );
         let why = reason_of(&relay, attestation).await;
         assert!(
             why.starts_with("built on a commit that would grow"),
@@ -2778,19 +2843,10 @@ mod tests {
     #[tokio::test]
     async fn after_a_refusal_that_names_one_operation_the_other_is_queued_again_and_lands() {
         let double = tick_double(tick_chain(1_000, vec![], 1)).await;
-        let mempool = queued([]).await;
-        let ops = figaro_prove_test::build_canonical_batch_input().operations;
-        mempool.submit(ops[0].clone()).await.unwrap();
-        let named = mempool
-            .submit(figaro_prove_test::wallet_code_attestation_of(
-                figaro_kernel::types::AttesterRole::Seller,
-                b"approval",
-            ))
-            .await
-            .unwrap();
+        let (mempool, _, named) = commit_and_wallet_code_attestation().await;
         let relay = relay_on(&mempool, double.url.clone()).await;
         one_tick(&relay).await;
-        assert!(reason_of(&relay, named.id).await.contains("wallet-code"));
+        assert!(reason_of(&relay, named).await.contains("wallet-code"));
         assert_eq!(mempool.len().await, 1, "the commit is queued again");
         one_tick(&relay).await;
         assert_eq!(double.calls_to("eth_sendRawTransaction").len(), 1);
@@ -2851,6 +2907,16 @@ mod tests {
             }
             crate::batch_loop::tick(&relay, &mut memory).await.unwrap();
             let logs = sink.text();
+            let named: Vec<&str> = logs
+                .lines()
+                .filter(|line| line.contains("Named by the refused batch"))
+                .collect();
+            assert!(!named.is_empty(), "{logs}");
+            let wallet = format!("{:?}", payer());
+            assert!(
+                named.iter().all(|line| line.contains(&wallet)),
+                "each names the wallet: {named:?}"
+            );
             assert_eq!(
                 logs.matches("ADVERSARIAL SIGNAL").count(),
                 signals,
@@ -2894,6 +2960,47 @@ mod tests {
         assert!(why.starts_with("revoked after the funding check"), "{why}");
         assert_eq!(relay.failures.snapshot().await.0, 1);
         assert_eq!(mempool.len().await, 1, "the unread wallet's waits");
+    }
+
+    // The re-read after a refusal cannot read the code behind a wallet-code
+    // attestation. Where the refusal names nobody, the attestation is
+    // dead-lettered, as one whose code answers yes is, and the commit beside it
+    // is queued again. Where it names a wallet that revoked, the attestation is
+    // queued again with the rest.
+    #[tokio::test]
+    async fn an_unread_wallet_code_operation_is_dropped_only_by_a_refusal_that_names_nobody() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        for revokes in [false, true] {
+            let refused = AtomicBool::new(false);
+            let double = tick_double_with(tick_chain(1_000, vec![], 0), move |method, params| {
+                if method == "eth_estimateGas" && !refused.swap(true, SeqCst) {
+                    return Some(crate::rpc_double::reverted());
+                }
+                let after = refused.load(SeqCst);
+                let held = if revokes && after {
+                    U256::ZERO
+                } else {
+                    U256::MAX
+                };
+                code_read(method, params, !after)
+                    .or_else(|| funding_read(method, params, |_| Some(held)))
+            })
+            .await;
+            let (mempool, commit, attestation) = commit_and_wallet_code_attestation().await;
+            let mut relay = relay_on(&mempool, double.url.clone()).await;
+            relay.funding = Some(gate(double.url.clone()));
+            one_tick(&relay).await;
+            let (dropped, said, waits) = if revokes {
+                (commit, "revoked after the funding check", attestation)
+            } else {
+                (attestation, "nobody was named", commit)
+            };
+            let why = reason_of(&relay, dropped).await;
+            assert!(why.contains(said), "{why}");
+            assert_eq!(relay.failures.snapshot().await.0, 1, "one is dropped");
+            let queued = mempool.drain().await;
+            assert_eq!(crate::test_support::ids_of(&queued), vec![waits]);
+        }
     }
 
     // A verdict is named when it dead-letters anyone or queues anyone again,
