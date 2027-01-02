@@ -330,13 +330,19 @@ fn apply_on(
 }
 
 /// The batch loop's own steps on what was drained: `pending` filtered on
-/// `prev`, which drops nothing, then [`apply_on`].
+/// `prev`, which drops nothing and keeps every one, then [`apply_on`].
 fn form_and_apply(
     prev: KernelStateSnapshot,
     pending: Vec<PendingOp>,
 ) -> (PublicValues, Vec<NetPosition>, BatchEvents, KernelState) {
+    let drained = pending.len();
     let (valid, poison) = assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &prev, pending);
     assert!(poison.is_empty(), "{poison:?}");
+    assert_eq!(
+        valid.len(),
+        drained,
+        "every drained operation rides the batch"
+    );
     apply_on(prev, valid.into_iter().map(|p| p.op).collect())
 }
 
@@ -2817,8 +2823,8 @@ async fn mempool_refuses_a_resolve_listing_an_order_twice() {
 // ── The read routes answer a page on another origin ────────────────────
 //
 // A browser page (the site's `/audit`) reads the relay cross-origin. The
-// read routes, `/health` and `/status` (the only two the relay mounts beside
-// the submissions, `api::router`), carry `Access-Control-Allow-Origin: *` for
+// read routes, `/health`, `/status` and `/quote` (every route the relay mounts
+// beside the submissions, `api::router`), carry `Access-Control-Allow-Origin: *` for
 // GET and answer a preflight. The submission
 // routes carry none: a JSON submission from a page needs a preflight, so
 // without it no page can have its visitors' browsers submit for it, each
