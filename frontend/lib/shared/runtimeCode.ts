@@ -2,36 +2,12 @@
  * lib/shared/runtimeCode.ts
  *
  * Pure reading of a contract's runtime code, as `eth_getCode` returns it, for
- * comparing it with the code a release builds: hash it with the immutables
- * zeroed, with and without the metadata tail (the SDK's `maskImmutables` and
- * `splitMetadata`), and read each immutable's word back out of the code.
+ * comparing it with the code a release builds: read each immutable's word back
+ * out of the code. The hashes of the code are the SDK's `codeDigests`.
  */
 
-import { maskImmutables, splitMetadata, type CodeRange } from "@figaro-protocol/sdk";
-import { bytesToHex, keccak256, type Hex } from "viem";
-
-/** The two hashes a release states for one contract, and the code's length. */
-export interface CodeDigests {
-    /** Bytes of code. */
-    length: number;
-    /** keccak256 of the code with the immutables zeroed, metadata tail included. */
-    maskedKeccak: Hex;
-    /** keccak256 of the same without the metadata tail and its length bytes;
-     *  null when the code carries no tail `splitMetadata` accepts. */
-    executableKeccak: Hex | null;
-}
-
-/** The digests of runtime code, with the immutables of one contract entry of
- *  the release's code file zeroed. */
-export function codeDigests(code: Hex, entry: { immutables: readonly { ranges: readonly CodeRange[] }[] }): CodeDigests {
-    const zeroed = maskImmutables(code, entry.immutables.flatMap((i) => i.ranges));
-    const split = splitMetadata(zeroed);
-    return {
-        length: (code.length - 2) / 2,
-        maskedKeccak: keccak256(zeroed),
-        executableKeccak: split ? keccak256(split.body) : null,
-    };
-}
+import type { CodeRange } from "@figaro-protocol/sdk";
+import { bytesToHex, type Hex } from "viem";
 
 /** The bytes at each range of the code, in the order given: one word for each
  *  copy of an immutable. The copies of one immutable are equal in code the

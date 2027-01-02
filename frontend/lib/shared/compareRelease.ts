@@ -21,11 +21,11 @@
  *      it does not, they are read from the contract's public getters.
  */
 
-import { DEPLOYMENT_LINKS, STATED_CONSTANTS, isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
+import { STATED_CONSTANTS, codeDigests, isAddressHex, isBytes32Hex, isPlainRecord, linkExpectation, statedValue, type CodeDigests } from "@figaro-protocol/sdk";
 import { domainSeparator, getAddress, keccak256, numberToHex, stringToHex, type Address, type Hex } from "viem";
 import type { NetworkRead } from "./networkRead";
 import { SHA, type ReleaseCodeFile, type ReleaseContract } from "./releaseCodeFile";
-import { codeDigests, immutableWords, shortString, type CodeDigests } from "./runtimeCode";
+import { immutableWords, shortString } from "./runtimeCode";
 import type { Eip712DomainRead, ProxyLocations } from "./readDeployedCode";
 
 // ── The inputs ─────────────────────────────────────────────────────────────
@@ -168,7 +168,7 @@ export function compareCode(code: NetworkRead<Hex>, entries: readonly ReleaseEnt
     const against: Difference[] = entries.map((e) => ({
         ...e,
         length,
-        digests: length === e.entry.runtimeLength ? codeDigests(code.value, e.entry) : null,
+        digests: length === e.entry.runtimeLength ? codeDigests(code.value, e.entry.immutables.flatMap((i) => i.ranges)) : null,
     }));
     const full = against.find((d) => d.digests && d.digests.maskedKeccak === e(d.entry.maskedKeccak));
     if (full?.digests) return { state: "match", candidate: full.candidate, entry: full.entry, digests: full.digests };
@@ -286,17 +286,13 @@ function compare(word: NetworkRead<Hex>, against: string, value: NetworkRead<str
     return { against, value: kind === "address" ? getAddress(v) : v, result: asWord(v, kind) === word.value.toLowerCase() ? "same" : "differs" };
 }
 
-/** An expected-values field as an address or a literal, following
- *  `{ "record": key }` into the deployment and `{ "wallet": name }` into the
- *  file's `wallets`. Undefined when the file states no literal for it: null,
- *  absent, `{ "guest": … }` (a key that depends on the binary built) and
- *  `{ "code": … }` (compared by code) are not literals. */
-function literalOf(spec: unknown, deployment: DeploymentInput, expected: ExpectedValues, depth = 0): string | undefined {
-    if (typeof spec === "string" && kindOf(spec)) return spec;
-    if (!isPlainRecord(spec) || depth > 4) return undefined;
-    if (typeof spec.record === "string") return deployment.addresses[spec.record];
-    if (typeof spec.wallet === "string") return literalOf(at(expected.raw, ["wallets", spec.wallet]), deployment, expected, depth + 1);
-    return undefined;
+/** The value an expected-values field stands for (`statedValue`), when this
+ *  comparison can hold a word to it. Undefined when the file states no such
+ *  value: null, absent, a name that leads to none, `{ "guest": … }` (a key
+ *  that depends on the binary built) and `{ "code": … }` (compared by code). */
+function literalOf(spec: unknown, deployment: DeploymentInput, expected: ExpectedValues): string | undefined {
+    const stated = statedValue(spec, deployment.addresses, expected.raw);
+    return stated.kind === "value" && kindOf(stated.value) ? stated.value : undefined;
 }
 
 /** The comparisons of one constant. */
@@ -331,18 +327,18 @@ function comparisonsOf(
         return out;
     }
 
-    const link = DEPLOYMENT_LINKS.find(([from, getter]) => from === key && getter === name);
-    if (link) {
-        const override: unknown = expected ? at(expected.raw, ["links", `${key}.${name}`]) : undefined;
-        if (override === "absent") {
-            const result = word.status === "absent" ? "same" : word.status === "present" ? "differs" : "not read";
-            out.push({ against: "the expected-values file, which states that this contract has no such getter", value: null, result });
-        } else if (isAddressHex(override)) {
-            out.push(compare(word, "the address the expected-values file states for this link", override));
-        } else {
-            const target = deployment.addresses[link[2]];
-            if (target) out.push(compare(word, `the deployment record's ${link[2]}`, target));
-        }
+    const link = linkExpectation(key, name, expected?.raw);
+    if (link?.kind === "absent") {
+        const result = word.status === "absent" ? "same" : word.status === "present" ? "differs" : "not read";
+        out.push({ against: "the expected-values file, which states that this contract has no such getter", value: null, result });
+    } else if (link?.kind === "stated") {
+        const against = "the address the expected-values file states for this link";
+        out.push(isAddressHex(link.value)
+            ? compare(word, against, link.value)
+            : { against, value: JSON.stringify(link.value), result: word.status === "present" || word.status === "absent" ? "differs" : "not read" });
+    } else if (link) {
+        const target = deployment.addresses[link.key];
+        if (target) out.push(compare(word, `the deployment record's ${link.key}`, target));
     }
 
     if (key === "batchVerifier" && name === "programVKey" && deployment.programVKey) {

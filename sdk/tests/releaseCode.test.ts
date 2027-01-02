@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Hex } from "viem";
-import { maskImmutables, splitMetadata } from "../src/index.js";
+import { codeDigests, linkExpectation, maskImmutables, splitMetadata, statedValue } from "../src/index.js";
 import fixture from "../../test/fixtures/release-code-artifact.json" with { type: "json" };
 import { upperHex } from "./hex.js";
 
@@ -58,5 +58,92 @@ describe("splitMetadata", () => {
 
     it("reads uppercase hex as the same code", () => {
         expect(splitMetadata(upperHex(code))).toEqual(splitMetadata(code));
+    });
+});
+
+describe("codeDigests", () => {
+    const ranges = Object.values(fixture.deployedBytecode.immutableReferences).flat();
+    const tailAt = (code.length - 2) / 2 - 2 - 51;
+
+    // Fails if maskedKeccak and executableKeccak are swapped, or one hash is computed for both.
+    it("a changed metadata byte moves maskedKeccak and leaves executableKeccak", () => {
+        const base = codeDigests(code, ranges);
+        const otherSource = codeDigests(withByte(code, tailAt + 10, byteAt(code, tailAt + 10) === "00" ? "01" : "00"), ranges);
+        expect(otherSource.executableKeccak).toBe(base.executableKeccak);
+        expect(otherSource.maskedKeccak).not.toBe(base.maskedKeccak);
+        expect(base.length).toBe((code.length - 2) / 2);
+    });
+
+    it("a changed instruction moves both", () => {
+        const base = codeDigests(code, ranges);
+        const other = codeDigests(withByte(code, 0, "61"), ranges);
+        expect(other.executableKeccak).not.toBe(base.executableKeccak);
+        expect(other.maskedKeccak).not.toBe(base.maskedKeccak);
+    });
+
+    // Fails if the immutables are not zeroed before hashing.
+    it("an immutable's value moves neither", () => {
+        const filled = ranges.reduce<Hex>((c, r) => `0x${c.slice(2, 2 + r.start * 2)}${"ab".repeat(r.length)}${c.slice(2 + (r.start + r.length) * 2)}`, code);
+        expect(filled).not.toBe(code);
+        expect(codeDigests(filled, ranges)).toEqual(codeDigests(code, ranges));
+    });
+
+    it("hashes uppercase hex as the same code, and gives no hash without the tail where there is none", () => {
+        expect(codeDigests(upperHex(code), ranges)).toEqual(codeDigests(code, ranges));
+        expect(codeDigests("0x6080", [])).toMatchObject({ length: 2, executableKeccak: null, metadata: null });
+    });
+});
+
+describe("linkExpectation", () => {
+    const link = (expected: unknown) => linkExpectation("attestationCoordinator", "core", expected);
+
+    it("is the record's address where the file states nothing for the link", () => {
+        for (const expected of [undefined, null, {}, { links: {} }, { links: { "attestationCoordinator.other": "0x" } }]) {
+            expect(link(expected)).toEqual({ kind: "record", key: "figaroCore" });
+        }
+    });
+
+    // Fails if a stated value of another form falls back to the record.
+    it("is whatever the file states in its place, an address or not, and absent only for that word", () => {
+        for (const value of ["0xabc", "Absent", "", null, 7]) {
+            expect(link({ links: { "attestationCoordinator.core": value } })).toEqual({ kind: "stated", value });
+        }
+        expect(link({ links: { "attestationCoordinator.core": "absent" } })).toEqual({ kind: "absent" });
+    });
+
+    it("is null for a getter the deploy wires to nothing", () => {
+        expect(linkExpectation("attestationCoordinator", "owner", {})).toBeNull();
+    });
+});
+
+describe("statedValue", () => {
+    const record = { figaroCore: "0xc0", daoTreasury: "" };
+    const expected = { wallets: {
+        founder: "0xf0", dao: null, vault: { code: "Vault" }, core: { record: "figaroCore" }, lost: { record: "nowhere" },
+        itself: { wallet: "itself" }, other: { wallet: "founder" }, odd: { key: 1 },
+    } };
+    const wallet = (name: string) => statedValue({ wallet: name }, record, expected);
+
+    it("reads each form of a value, and follows a name into the record and the wallets", () => {
+        expect(statedValue("7", record, expected)).toEqual({ kind: "value", value: "7" });
+        expect(statedValue({ record: "figaroCore" }, record, expected)).toEqual({ kind: "value", value: "0xc0" });
+        expect(statedValue({ code: "Vault" }, record, expected)).toEqual({ kind: "code", contract: "Vault" });
+        expect(wallet("founder")).toEqual({ kind: "value", value: "0xf0" });
+        expect(wallet("core")).toEqual({ kind: "value", value: "0xc0" });
+        expect(wallet("vault")).toEqual({ kind: "code", contract: "Vault" });
+    });
+
+    it("says that a value is not decided apart from one that cannot be read", () => {
+        for (const spec of [null, undefined, { wallet: "dao" }]) expect(statedValue(spec, record, expected)).toEqual({ kind: "undecided" });
+        for (const spec of [{ record: "nowhere" }, { record: "daoTreasury" }, { wallet: "nobody" }, { wallet: "lost" }, { wallet: "odd" }, { key: 1 }, 7]) {
+            expect(statedValue(spec, record, expected).kind).toBe("error");
+        }
+        expect(wallet("lost")).toEqual({ kind: "error", why: 'wallet "lost": the record has no "nowhere"' });
+    });
+
+    // Fails by never returning if a wallet naming itself is followed.
+    it("refuses a wallet that names a wallet, itself included", () => {
+        expect(wallet("itself").kind).toBe("error");
+        expect(wallet("other").kind).toBe("error");
     });
 });

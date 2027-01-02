@@ -43,7 +43,7 @@ import { fileURLToPath } from "node:url";
 import { keccak256 } from "viem";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
-import { maskImmutables, splitMetadata } from "../sdk/src/releaseCode.ts";
+import { codeDigests } from "../sdk/src/releaseCode.ts";
 import { artifactFiles, CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { isLowerBytes32Hex } from "./same-hex.mjs";
@@ -90,8 +90,8 @@ function buildOf(artifact) {
 export function contractEntry(artifact, declarations) {
     const code = artifact.deployedBytecode.object;
     const refs = artifact.deployedBytecode.immutableReferences ?? {};
-    const zeroed = maskImmutables(code.toLowerCase(), Object.values(refs).flat());
-    const split = splitMetadata(zeroed);
+    const digests = codeDigests(code, Object.values(refs).flat());
+    const split = digests.metadata;
     if (!split) return { problem: "its runtime code does not end in the metadata tail of an ipfs/solc build" };
     const unnamed = [];
     const immutables = Object.entries(refs)
@@ -111,9 +111,9 @@ export function contractEntry(artifact, declarations) {
         entry: {
             name: target?.[1] ?? null,
             source: target?.[0] ?? null,
-            runtimeLength: (code.length - 2) / 2,
-            maskedKeccak: keccak256(zeroed),
-            executableKeccak: keccak256(split.body),
+            runtimeLength: digests.length,
+            maskedKeccak: digests.maskedKeccak,
+            executableKeccak: digests.executableKeccak,
             metadata: { cborLength: (split.cbor.length - 2) / 2, ipfs: split.ipfs, solc: split.solc },
             immutables,
             functions: Object.fromEntries(Object.entries(artifact.methodIdentifiers ?? {}).map(([sig, sel]) => [sig, `0x${sel}`])),

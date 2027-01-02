@@ -37,8 +37,8 @@ export { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, SWAP_FUNDING_TUPLE } from "./c
 export { ERC20_ABI, PROOF_GATEWAY_ABI } from "./outside/abis.js";
 
 // A deployed contract's code against a release's build
-export { maskImmutables, splitMetadata, DEPLOYMENT_LINKS, STATED_CONSTANTS } from "./releaseCode.js";
-export type { CodeRange, MetadataSplit } from "./releaseCode.js";
+export { codeDigests, linkExpectation, maskImmutables, splitMetadata, statedValue, DEPLOYMENT_LINKS, STATED_CONSTANTS } from "./releaseCode.js";
+export type { CodeDigests, CodeRange, LinkExpectation, MetadataSplit, StatedValue } from "./releaseCode.js";
 
 // Swap-funded bond legs (WitnessSwapAndCommitCoordinator's off-chain half)
 export {

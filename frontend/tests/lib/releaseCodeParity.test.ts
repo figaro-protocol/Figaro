@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Hex } from "viem";
-import { codeDigests } from "@/lib/shared/runtimeCode";
+import { codeDigests } from "@figaro-protocol/sdk";
 import { parseReleaseCodeFile } from "@/lib/shared/releaseCodeFile";
 import { contractEntry } from "../../../scripts/emit-release-code.mjs";
 import fixture from "../../../test/fixtures/release-code-artifact.json";
@@ -28,7 +28,7 @@ describe("the page reads the code the script wrote the file from", () => {
             methodIdentifiers: {},
         };
         const entry = entryOf(artifact, new Map());
-        const digests = codeDigests(code, entry);
+        const digests = codeDigests(code, entry.immutables.flatMap((i) => i.ranges));
         expect(digests.maskedKeccak).toBe(entry.maskedKeccak);
         expect(digests.executableKeccak).toBe(entry.executableKeccak);
         expect(digests.length).toBe(entry.runtimeLength);

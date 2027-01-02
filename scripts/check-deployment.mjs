@@ -94,7 +94,7 @@ import { wrongChain } from "./chain-of.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { noCode } from "./no-code.mjs";
 import { rpcUrlFromEnv } from "./devnet-rpc.mjs";
-import { DEPLOYMENT_LINKS, STATED_CONSTANTS, maskImmutables } from "../sdk/src/releaseCode.ts";
+import { DEPLOYMENT_LINKS, STATED_CONSTANTS, linkExpectation, maskImmutables, statedValue } from "../sdk/src/releaseCode.ts";
 import { CONTRACTS } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
@@ -164,27 +164,9 @@ async function holdsCode(address, name) {
 
 // ── Expected values ────────────────────────────────────────────────────────
 
-/** Resolve an expected address value. */
-function resolveAddress(spec, label) {
-    if (spec === null || spec === undefined) return { undecided: true };
-    if (typeof spec === "string") return { address: spec };
-    if (spec.record) {
-        const a = record[spec.record];
-        if (!a) return { error: `the record has no "${spec.record}"` };
-        return { address: a };
-    }
-    if (spec.code) return { code: spec.code };
-    if (spec.wallet) {
-        // A wallet written null is not decided, and one written { code } is
-        // held to that code; every other form is read as the seeding plan
-        // reads it (scripts/seed/plan.mjs).
-        const named = expected.wallets?.[spec.wallet];
-        if (named === null) return { undecided: true };
-        if (named?.code) return { code: named.code };
-        return walletAddress(expected, record, spec.wallet);
-    }
-    return { error: `unreadable expectation ${JSON.stringify(spec)}` };
-}
+/** What an expected value stands for (`statedValue`, which the site's release
+ *  comparison reads too). */
+const stated = (spec) => statedValue(spec, record, expected);
 
 /** Check one value the chain reads against its expectation. */
 /** The guest fingerprint of the sequencer this tree built, or null when no
@@ -212,14 +194,14 @@ async function expectValue(label, spec, got) {
         return same(got, want) ? ok(`${label} is ${which} ${want}`) : bad(label, `reads ${got}, expected ${which} ${want}`);
     }
     if (typeof spec === "object" && (spec.record || spec.code || spec.wallet)) {
-        const r = resolveAddress(spec, label);
-        if (r.undecided) return bad(label, `not decided — wallet "${spec.wallet}" has no address in the expectations file`);
-        if (r.error) return bad(label, r.error);
-        if (r.code) {
-            const why = await holdsCode(got, r.code);
-            return why ? bad(label, `${got}: ${why}`) : ok(`${label} holds ${r.code}'s code`);
+        const r = stated(spec);
+        if (r.kind === "undecided") return bad(label, `not decided — wallet "${spec.wallet}" has no address in the expectations file`);
+        if (r.kind === "error") return bad(label, r.why);
+        if (r.kind === "code") {
+            const why = await holdsCode(got, r.contract);
+            return why ? bad(label, `${got}: ${why}`) : ok(`${label} holds ${r.contract}'s code`);
         }
-        return same(got, r.address) ? ok(label) : bad(label, `reads ${got}, expected ${r.address}`);
+        return same(got, r.value) ? ok(label) : bad(label, `reads ${got}, expected ${r.value}`);
     }
     return same(got, spec) ? ok(label) : bad(label, `reads ${got}, expected ${spec}`);
 }
@@ -286,21 +268,19 @@ async function main() {
     else if (fingerprintFailures.length === 0) ok("every field the fingerprint hashes that the record holds is an address");
 
     console.log("\nThe links the deploy wires");
-    const links = DEPLOYMENT_LINKS;
-    // A link the expectations file lists under "links" must read as that
-    // literal instead of the record's address — a stated divergence.
-    const linkOverrides = expected.links ?? {};
-    for (const [from, getter, to] of links) {
+    for (const [from, getter] of DEPLOYMENT_LINKS) {
         if (statedAbsent(record, expected, from)) {
             console.log(`  · ${from}.${getter}(): not read — the record holds no ${from}, as the expectations state (fingerprintAbsent)`);
             continue;
         }
-        const override = linkOverrides[`${from}.${getter}`];
-        if (override !== undefined) {
+        // A link the expectations file lists under "links" must read as that
+        // literal instead of the record's address — a stated divergence.
+        const link = linkExpectation(from, getter, expected);
+        if (link.kind !== "record") {
             if (!record[from]) { bad(`${from}.${getter}()`, `the record lacks ${from}`); continue; }
             // "absent": the deployed contract predates the getter (a stated
             // divergence until its redeploy), so the read must fail, not answer.
-            if (override === "absent") {
+            if (link.kind === "absent") {
                 // The contract must refuse the call, by a revert or by no data (no
                 // such function); an RPC failure is a failure of the check, never the
                 // divergence.
@@ -316,10 +296,11 @@ async function main() {
                 continue;
             }
             const got = await read(from, getter);
-            if (same(got, override)) ok(`${from}.${getter}() is the stated divergence ${override}`);
-            else bad(`${from}.${getter}()`, `reads ${got}, the stated divergence is ${override}`);
+            if (same(got, link.value)) ok(`${from}.${getter}() is the stated divergence ${link.value}`);
+            else bad(`${from}.${getter}()`, `reads ${got}, the stated divergence is ${JSON.stringify(link.value)}`);
             continue;
         }
+        const to = link.key;
         if (!record[from] || !record[to]) { bad(`${from}.${getter}()`, `the record lacks ${record[from] ? to : from}`); continue; }
         const got = await read(from, getter);
         if (same(got, record[to])) ok(`${from}.${getter}() is ${to}`);
@@ -408,7 +389,7 @@ async function main() {
         await checkRegistrars({
             planned: plannedRegistrations(plan, record),
             readBinding: (family, key) => read("keyRegistry", "bindings", [family === "agreement" ? AGREEMENT_KIND : PROCESS_DESIGN_KIND, key]),
-            walletAddress: (name) => resolveAddress({ wallet: name }, name),
+            walletAddress: (name) => walletAddress(expected, record, name),
             ok,
             bad,
         });
@@ -429,7 +410,7 @@ async function main() {
             getAbiItem({ abi: ABI_OF.membersRegistry, name: "MemberRegistered" }),
             getAbiItem({ abi: ABI_OF.membersRegistry, name: "MemberProfileUpdated" }),
         ];
-        const vault = resolveAddress({ wallet: "daoVault" }, "daoVault");
+        const vault = walletAddress(expected, record, "daoVault");
         let memberLogs;
         await checkMembers({
             planned: plannedMembers(plan),
@@ -445,7 +426,7 @@ async function main() {
                 if (!res) return gateway ? { name: "(not a content address this check reads)" } : null;
                 return res.ok ? res.json() : { name: `(its address answered ${res.status})` };
             },
-            walletAddress: (name) => resolveAddress({ wallet: name }, name),
+            walletAddress: (name) => walletAddress(expected, record, name),
             vaultAddress: vault.address,
             ok,
             bad,
