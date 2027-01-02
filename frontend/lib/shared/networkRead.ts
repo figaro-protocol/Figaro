@@ -117,3 +117,17 @@ export function loadOncePerKey<K, V>(cache: Map<K, Promise<V | null>>, key: K, l
     }
     return pending;
 }
+
+/** One load in flight per key, shared by every caller that asks while it
+ *  runs, and forgotten when it ends, however it ends: the next call loads
+ *  again. */
+export function shareInFlight<K, V>(inFlight: Map<K, Promise<V>>, key: K, load: () => Promise<V>): Promise<V> {
+    let running = inFlight.get(key);
+    if (!running) {
+        running = load();
+        inFlight.set(key, running);
+        const ended = () => inFlight.delete(key);
+        running.then(ended, ended);
+    }
+    return running;
+}

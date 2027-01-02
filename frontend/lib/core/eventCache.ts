@@ -65,6 +65,7 @@ import { hexEqual, logPlace } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
 import { hostOf } from "@/lib/shared/userEndpoints";
 import { publicClient } from "@/lib/shared/publicClient";
+import { shareInFlight } from "@/lib/shared/networkRead";
 
 /** The page's standalone client on the page's endpoints, never a wallet's: the
  *  client of every head the watchers follow, and of every point read that
@@ -430,14 +431,7 @@ export async function cachedGetLogs(
     const key = cacheKey(chainId, service, params.address, params.eventName);
 
     // Coalesce concurrent requests for the same key
-    let promise = inflight.get(key);
-    if (!promise) {
-        promise = _fetchAndCache(client, chainId, key, params);
-        inflight.set(key, promise);
-        const settled = () => inflight.delete(key);
-        promise.then(settled, settled);
-    }
-    const rows = await promise;
+    const rows = await shareInFlight(inflight, key, () => _fetchAndCache(client, chainId, key, params));
     const reader = secondReader;
     if (reader === null) return rows;
     const compared = compareWithSecondReader(reader, chainId, client, key, params, rows, mem.get(key)?.cursor ?? null);
@@ -730,64 +724,57 @@ async function compareWithSecondReader(
     const compareKey = comparisonKey(key, r.id);
     const known = disagreements.get(compareKey);
     if (known) throw new HistoryDisagreementError(known);
-    let running = comparisons.get(compareKey);
-    if (!running) {
-        running = (async () => {
-            if (cursor === null) return;
-            // The wallet may move to another chain at any time; a reading
-            // made while it served another chain is no reading of this one.
-            if (!(await servesChain(r.client, chainId))) return;
-            const stored = comparedTo.get(compareKey) ?? (await idbReadComparedTo(compareKey));
-            // A mark above the entry's cursor belongs to a chain before a reset.
-            const done = stored !== null && stored <= cursor ? stored : null;
-            const fromBlock = done === null ? deploymentBlock() : done + 1n;
-            const [scanFinal, secondFinal] = await Promise.all([finalizedBlock(scan), finalizedBlock(r.client)]);
-            if (scanFinal === null || secondFinal === null) return;
-            const toBlock = [cursor, scanFinal, secondFinal].reduce((a, b) => (a < b ? a : b));
-            if (fromBlock > toBlock) return;
-            let secondRows: CachedLog[];
-            try {
-                secondRows = await getLogsAdaptive(r.client, {
-                    address: params.address,
-                    event: params.event as PublicGetLogsParams["event"],
-                    fromBlock,
-                    toBlock,
-                });
-            } catch {
-                return;
-            }
-            if (!(await servesChain(r.client, chainId))) return;
-            const scanRows = rows.filter((l) => {
-                if (l.blockNumber === null || l.blockNumber === undefined) return false;
-                const b = BigInt(l.blockNumber);
-                return b >= fromBlock && b <= toBlock;
+    await shareInFlight(comparisons, compareKey, async () => {
+        if (cursor === null) return;
+        // The wallet may move to another chain at any time; a reading
+        // made while it served another chain is no reading of this one.
+        if (!(await servesChain(r.client, chainId))) return;
+        const stored = comparedTo.get(compareKey) ?? (await idbReadComparedTo(compareKey));
+        // A mark above the entry's cursor belongs to a chain before a reset.
+        const done = stored !== null && stored <= cursor ? stored : null;
+        const fromBlock = done === null ? deploymentBlock() : done + 1n;
+        const [scanFinal, secondFinal] = await Promise.all([finalizedBlock(scan), finalizedBlock(r.client)]);
+        if (scanFinal === null || secondFinal === null) return;
+        const toBlock = [cursor, scanFinal, secondFinal].reduce((a, b) => (a < b ? a : b));
+        if (fromBlock > toBlock) return;
+        let secondRows: CachedLog[];
+        try {
+            secondRows = await getLogsAdaptive(r.client, {
+                address: params.address,
+                event: params.event as PublicGetLogsParams["event"],
+                fromBlock,
+                toBlock,
             });
-            const report = checkEndpointLogAgreement(
-                { fromBlock, toBlock },
-                [
-                    { endpoint: "page", events: scanRows },
-                    { endpoint: "second", events: secondRows },
-                ],
-                logKey,
-            );
-            // A reader replaced or dropped while this ran (another chain,
-            // another wallet, the page left): its answer is not this one's.
-            if (secondReader !== r) return;
-            if (report.verdict === "diverge") {
-                disagreements.set(compareKey, { contract: params.address, eventName: params.eventName, report });
-                unpersisted.add(key);
-                idbDelete(key).catch(() => { });
-                disagreementsChanged();
-                return;
-            }
-            comparedTo.set(compareKey, toBlock);
-            idbWriteComparedTo(compareKey, toBlock).catch(() => { });
-        })();
-        comparisons.set(compareKey, running);
-        const settled = () => comparisons.delete(compareKey);
-        running.then(settled, settled);
-    }
-    await running;
+        } catch {
+            return;
+        }
+        if (!(await servesChain(r.client, chainId))) return;
+        const scanRows = rows.filter((l) => {
+            if (l.blockNumber === null || l.blockNumber === undefined) return false;
+            const b = BigInt(l.blockNumber);
+            return b >= fromBlock && b <= toBlock;
+        });
+        const report = checkEndpointLogAgreement(
+            { fromBlock, toBlock },
+            [
+                { endpoint: "page", events: scanRows },
+                { endpoint: "second", events: secondRows },
+            ],
+            logKey,
+        );
+        // A reader replaced or dropped while this ran (another chain,
+        // another wallet, the page left): its answer is not this one's.
+        if (secondReader !== r) return;
+        if (report.verdict === "diverge") {
+            disagreements.set(compareKey, { contract: params.address, eventName: params.eventName, report });
+            unpersisted.add(key);
+            idbDelete(key).catch(() => { });
+            disagreementsChanged();
+            return;
+        }
+        comparedTo.set(compareKey, toBlock);
+        idbWriteComparedTo(compareKey, toBlock).catch(() => { });
+    });
     const found = disagreements.get(compareKey);
     if (found) throw new HistoryDisagreementError(found);
 }
@@ -840,27 +827,21 @@ export async function cachedGetReceiptLogs(
 
     const held = receiptMem.get(key);
     if (fresh(held)) return held.logs;
-    const existing = receiptInflight.get(key);
-    if (existing) return (await existing).logs;
-
-    const promise = (async (): Promise<ReceiptEntry> => {
+    const entry = await shareInFlight(receiptInflight, key, async (): Promise<ReceiptEntry> => {
         const stored = await idbReadReceipt(key);
-        if (fresh(stored)) return stored;
+        if (fresh(stored)) {
+            receiptMem.set(key, stored);
+            return stored;
+        }
         const receipt = await read.view.client.getTransactionReceipt({ hash: params.transactionHash });
         // The receipt answers for the block the caller's log names, or for none.
         if (params.blockHash !== null && !hexEqual(receipt.blockHash, params.blockHash)) {
             throw new Error(`The receipt of ${params.transactionHash} is in block ${receipt.blockHash}, not in ${params.blockHash}.`);
         }
         const entry: ReceiptEntry = { blockHash: receipt.blockHash, logs: receipt.logs as unknown as CachedLog[] };
+        receiptMem.set(key, entry);
         idbWriteReceipt(key, entry).catch(() => { });
         return entry;
-    })();
-    receiptInflight.set(key, promise);
-    try {
-        const entry = await promise;
-        receiptMem.set(key, entry);
-        return entry.logs;
-    } finally {
-        receiptInflight.delete(key);
-    }
+    });
+    return entry.logs;
 }

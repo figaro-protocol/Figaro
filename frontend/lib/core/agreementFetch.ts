@@ -32,7 +32,7 @@ import { anchorAgreement, type Agreement, type Anchored } from "@figaro-protocol
 import { DEFAULT_IPFS_SERVICE, extractIpfsCid, fetchCappedContent, type IpfsService } from "@/lib/shared/ipfsService";
 import { safeJsonFromResponse } from "@/lib/shared/safeJson";
 import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
-import { ABSENT, FAILED, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, present, shareInFlight, type NetworkRead } from "@/lib/shared/networkRead";
 import { holderPrefix, usableHolder, type WitnessHolder } from "@/lib/shared/holderStorage";
 
 /** The store name every witnessed-URI pointer's key starts with. */
@@ -101,10 +101,7 @@ export async function fetchAgreement(
 
     const owner = usableHolder(options.holder);
     const cacheKey = `${checkoutHash}:${fetchUrl}:${owner ? holderPrefix(URI_STORE, owner) : ""}`;
-    const pending = inflight.get(cacheKey);
-    if (pending) return pending;
-
-    const run = (async (): Promise<NetworkRead<Anchored<Agreement>>> => {
+    return shareInFlight(inflight, cacheKey, async (): Promise<NetworkRead<Anchored<Agreement>>> => {
         try {
             // Size-capped: an attacker-pinned multi-GB body aborts mid-stream
             // (throws → the catch below → failed) before the hash check buffers it.
@@ -117,12 +114,8 @@ export async function fetchAgreement(
         } catch (err) {
             console.warn("[fetchAgreement] network read failed:", err);
             return FAILED;
-        } finally {
-            inflight.delete(cacheKey);
         }
-    })();
-    inflight.set(cacheKey, run);
-    return run;
+    });
 }
 
 export interface PinnedAgreement {

@@ -19,6 +19,7 @@
  */
 
 import { createVersionStore } from "@/lib/shared/versionStore";
+import { shareInFlight } from "@/lib/shared/networkRead";
 import {
     agreementHashOf,
     anchorRegisteredAgreement,
@@ -36,19 +37,14 @@ import { AGREEMENT_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registri
 import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createKeyRegistryScan, useDesurfaced } from "@/lib/registries/registryEventScan";
+import { createKeyRegistryScan, useDesurfaced, type KeyRegistryRow } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding, type RegistryBinding } from "@/lib/registries/registryDocument";
 
 
 /** One registered agreement, reconstructed from the list of keys under the agreement kind's
  *  `Registered` event; `stakeWithdrawn` folds the registry's `WithdrawalRequested` events. */
-export interface PublishedAgreement {
+export interface PublishedAgreement extends Omit<KeyRegistryRow, "key"> {
     agreementHash: `0x${string}`;
-    registeredBy: `0x${string}`;
-    contentURI: string;
-    blockNumber: bigint;
-    transactionHash: `0x${string}`;
-    stakeWithdrawn: boolean;
 }
 
 /** The list of keys' `register` revert table, by error name. */
@@ -173,24 +169,16 @@ export async function fetchRegisteredAgreement(
     const known = verified.get(key);
     if (known) return known;
     if (loadErrors.has(key)) return null;
-    const pending = inflight.get(key);
-    if (pending) return pending;
-    const run = (async () => {
-        try {
-            const uri = contentURI ?? (await readAgreementBinding(agreementHash))?.contentURI;
-            if (!uri) return null;
-            const doc = await fetchAgreementDocument(uri, agreementHash);
-            if (doc) {
-                verified.set(key, doc);
-                noteVerified();
-            }
-            return doc;
-        } finally {
-            inflight.delete(key);
+    return shareInFlight(inflight, key, async () => {
+        const uri = contentURI ?? (await readAgreementBinding(agreementHash))?.contentURI;
+        if (!uri) return null;
+        const doc = await fetchAgreementDocument(uri, agreementHash);
+        if (doc) {
+            verified.set(key, doc);
+            noteVerified();
         }
-    })();
-    inflight.set(key, run);
-    return run;
+        return doc;
+    });
 }
 
 /** Read one registered agreement into this tab's cache, for a surface that
