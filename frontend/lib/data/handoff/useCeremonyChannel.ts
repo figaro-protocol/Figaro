@@ -50,7 +50,7 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import { getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import {
     attestationAnchorMatches,
-    type AnchorPlace,
+    type AnchorExpectation,
     type AnchorVerificationState,
 } from "@/lib/data/handoff/handoffAnchorState";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
@@ -111,7 +111,7 @@ export interface UseCeremonyChannelOptions<T> {
      * carried it. Null or an empty list skips anchor verification (e.g. the
      * declaring clause's spec isn't loaded). Memoize.
      */
-    expectedAnchor: (decrypted: T, blobB64: string, sender: string) => AnchorPlace | readonly AnchorPlace[] | null;
+    expectedAnchor: (decrypted: T, blobB64: string, sender: string) => AnchorExpectation | readonly AnchorExpectation[] | null;
 }
 
 export interface UseCeremonyChannelResult<T> {
@@ -249,8 +249,8 @@ export function useCeremonyChannel<T>(
             setReceived({ key, value: decrypted });
             if (!decrypted) return;
             const expected = expectedAnchor(decrypted, blob, counterparty);
-            const expectations: readonly AnchorPlace[] =
-                expected === null ? [] : Array.isArray(expected) ? expected : [expected as AnchorPlace];
+            const expectations: readonly AnchorExpectation[] =
+                expected === null ? [] : Array.isArray(expected) ? expected : [expected as AnchorExpectation];
             if (expectations.length === 0) return;
             const checkAnchor = async () => {
                 if (canceled) return;

@@ -43,10 +43,9 @@ import {
     keepReceivedWitnessContent,
     readHeldWitness,
     readKeptWitnessContent,
-    type WitnessPlace,
 } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
-import type { AnchorPlace } from "./handoffAnchorState";
+import type { AnchorExpectation } from "./handoffAnchorState";
 import {
     CEREMONY_MAX_BYTES,
     openCeremonyBlob,
@@ -99,7 +98,11 @@ export interface ReceivedPrivateFilings {
 }
 
 /** An attestation as the order page and the indexer carry it. */
-interface FiledAttestation extends WitnessPlace {
+interface FiledAttestation {
+    orderHash: string;
+    clauseId: string;
+    stage: number;
+    contentRef: string;
     attester: string;
 }
 
@@ -261,7 +264,7 @@ export async function decryptPrivateFilings(params: {
 
 /** What the chain must hold for each received entry, in order: an
  *  Attestation by the sender at that order, clause, stage and reference. */
-export function privateFilingAnchors(received: ReceivedPrivateFilings, sender: string): AnchorPlace[] {
+export function privateFilingAnchors(received: ReceivedPrivateFilings, sender: string): AnchorExpectation[] {
     return received.filings.map((f) => ({ contentRef: f.contentRef, clauseId: f.clauseId, stage: f.stage, attester: sender }));
 }
 

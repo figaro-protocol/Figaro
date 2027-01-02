@@ -11,12 +11,8 @@ import { hexEqual } from "@/lib/shared/evm";
  *  attestation anchor yet. */
 export type AnchorVerificationState = "unknown" | "verified" | "missing";
 
-/** What a ceremony expects on the chain for a decrypted payload, the whole
- *  place an attestation must hold: its content reference, the clause and
- *  stage it was filed under, and the wallet that filed it. A content
- *  reference alone would match an attestation anyone on the order filed,
- *  under any clause or stage, so a payload the sender never anchored could
- *  read as anchored. */
+/** The whole place an attestation must hold: its content reference, the
+ *  clause and stage it was filed under, and the wallet that filed it. */
 export interface AnchorPlace {
     contentRef: `0x${string}`;
     clauseId: string;
@@ -24,13 +20,19 @@ export interface AnchorPlace {
     attester: string;
 }
 
+/** What a ceremony expects on the chain for a decrypted payload: the whole
+ *  place (`AnchorPlace`). A content reference alone would match an
+ *  attestation anyone on the order filed, under any clause or stage, so a
+ *  payload the sender never anchored could read as anchored. */
+export type AnchorExpectation = AnchorPlace;
+
 /** True iff some attestation on `orderHash` holds the place `expected`
  *  names — the on-chain anchor check every handoff ceremony panel polls
  *  with, each against its own ceremony's expectation. */
 export async function attestationAnchorMatches(
     chainId: number,
     orderHash: string,
-    expected: AnchorPlace,
+    expected: AnchorExpectation,
 ): Promise<boolean> {
     // Either path: the signer and the content reference are bound the same way
     // on the coordinator's and on the batch verifier's `Attestation`.

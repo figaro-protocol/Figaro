@@ -175,7 +175,8 @@ export async function publishWitnessContent(params: PublishWitnessContentParams)
         console.warn(`[witnessContent] no spec for ${clauseId} — content withheld (fail-closed)`);
         return;
     }
-    if (encodedSetPrivacy(params.clauseId, stage)) return; // by design, silently
+    const fields = attestationContentFields(params.clauseId, stage) ?? [];
+    if (fields.some((f) => f.disposition === "private")) return; // by design, silently
     await pinContent(content, params.ipfs, clauseId, stage);
 }
 
@@ -943,4 +944,9 @@ export function forgetHeldWitnessContent(holder: WitnessHolder | null | undefine
  *  `heldWitnessReader` builds one for a holder; the evidence file and the
  *  audit page take any reader of this shape. */
 // lint-allow-duplicate-symbol: the type of the reader heldWitnessReader builds, beside that function
-export type HeldWitnessReader = (place: WitnessPlace) => { content: `0x${string}`; values: Record<string, unknown> | null; received?: boolean } | null;
+export type HeldWitnessReader = (place: {
+    orderHash: string;
+    clauseId: string;
+    stage: number;
+    contentRef: string;
+}) => { content: `0x${string}`; values: Record<string, unknown> | null; received?: boolean } | null;

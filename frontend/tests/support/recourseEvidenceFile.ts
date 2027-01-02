@@ -65,8 +65,7 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({
     }),
 }));
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getMemberRegistrations: async () => ({ rows: [], members: [] }), latestRows: () => new Map() }));
-vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
-    encodedSetPrivacy: (await importOriginal<typeof import("@/lib/core/witnessContent")>()).encodedSetPrivacy,
+vi.mock("@/lib/core/witnessContent", () => ({
     heldWitnessReader: () => (place: { contentRef: string }) => evidence.byRef.get(place.contentRef.toLowerCase()) ?? null,
 }));
 // The renderer writes the data the page would print as the blob.
