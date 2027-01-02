@@ -153,7 +153,7 @@ import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey, canonicalize,
     processDesignHashOf, deriveProcessDesignSlug, parseProjectionHints,
     processDesignComposedClauseKeys, resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign,
-    agreementHashOf, fillDeployTimeToken, deployTimeTokenOf,
+    agreementHashOf, fillDeployTimeToken, deployTimeTokenOf, pinnedAgreement,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
@@ -767,9 +767,7 @@ export async function registerAgreement({ publicClient, walletClient, registry, 
 }
 
 /** Register a built process design's agreements (each DISTINCT key once, in order
- *  entry order; the document pinned is the written agreement's own — its name
- *  and summary beside its clauses — and a document written without a name
- *  is named after the process design and the first agreement binding it), then
+ *  entry order; the document pinned is the SDK's `pinnedAgreement`), then
  *  anchor its process design. */
 export async function anchorBuiltProcessDesign({ built, agreementRegistry, ...args }) {
     const { processDesign, agreements } = built;
@@ -780,9 +778,7 @@ export async function anchorBuiltProcessDesign({ built, agreementRegistry, ...ar
             ...args,
             registry: agreementRegistry,
             agreementHash: entry.agreementHash,
-            document: doc.name
-                ? doc
-                : { ...(processDesign.name ? { name: `${processDesign.name} · ${entry.id}` } : {}), clauses: doc.clauses },
+            document: pinnedAgreement(processDesign, entry.agreementHash, doc),
         });
     }
     return anchorProcessDesign({ ...args, processDesign });

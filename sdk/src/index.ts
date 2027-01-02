@@ -433,6 +433,7 @@ export {
     composeOrderAgreement,
     buildOrderAgreement,
     parseProjectionHints,
+    pinnedAgreement,
     readBlockHints,
     readProjectionHints,
     isKnownCombine,

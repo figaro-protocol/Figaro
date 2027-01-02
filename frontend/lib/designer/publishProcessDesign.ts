@@ -48,6 +48,7 @@ import {
     type SpecSource,
     deriveProcessDesignSlug,
     maxOrdersResolvablePerProcess,
+    pinnedAgreement,
 } from "@figaro-protocol/sdk";
 import { snapshotToProcessDesign } from "@/lib/designer/draftToProcessDesign";
 import { specSource } from "@/lib/shared/clauseSpecSource";
@@ -286,11 +287,7 @@ export function usePublishProcessDesign() {
         // registration.
         const toRegister: PreparedAgreement[] = [];
         for (const agreementHash of Object.keys(built.agreements) as `0x${string}`[]) {
-            const index = processDesign.agreements.findIndex((s) => hexEqual(s.agreementHash, agreementHash));
-            const doc: RegisteredAgreement = {
-                ...(processDesign.name ? { name: `${processDesign.name} · order ${index + 1}` } : {}),
-                clauses: built.agreements[agreementHash].clauses,
-            };
+            const doc = pinnedAgreement(processDesign, agreementHash, built.agreements[agreementHash]);
             const prepared = await prepareAgreement({ readStake: async () => stake, client: client as never, address, doc, agreementHash, specs });
             if (!prepared) continue;
             await simulateWrite(client, prepared.call);

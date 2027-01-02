@@ -1936,6 +1936,17 @@ function agreementLabel(i: number): string {
     return `agreement-${i}`;
 }
 
+/** The document pinned for an agreement that a design's publish registers: the
+ *  agreement with its own words, and, where it has no name, one that says which
+ *  order of the design it was composed for: `<design> · order 1` for the first
+ *  entry. An agreement two entries bind is named after the first. The key the
+ *  agreement is registered under is over its clauses, so no name changes it. */
+export function pinnedAgreement(processDesign: ProcessDesign, agreementHash: Hex, agreement: RegisteredAgreement): RegisteredAgreement {
+    if (agreement.name || !processDesign.name) return agreement;
+    const place = processDesign.agreements.findIndex((entry) => hexEqual(entry.agreementHash, agreementHash));
+    return { ...agreement, name: `${processDesign.name} · order ${place + 1}` };
+}
+
 /** The entry that binds a registered agreement as it is, which is recorded in
  *  `into` under its hash. Throws when the hash is a reserved key. */
 function bindRegisteredAgreement(
