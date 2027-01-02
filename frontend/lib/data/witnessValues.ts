@@ -14,12 +14,13 @@ import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { ABSENT, present, readNetworkDocument, type NetworkRead } from "@/lib/shared/networkRead";
 
-/** The place a decode is kept under: the clause, the stage and the
+/** The place a decode is kept under: the order, the clause, the stage and the
  *  fingerprint, never the fingerprint alone. The same bytes decode
- *  differently under different field sets, and two clauses can fingerprint
- *  identical bytes. */
-export const witnessValuesKey = (place: Pick<WitnessPlace, "clauseId" | "stage" | "contentRef">): string =>
-    `${place.clauseId}:${place.stage}:${place.contentRef}`.toLowerCase();
+ *  differently under different field sets, two clauses can fingerprint
+ *  identical bytes, and the holder keeps its copy by order, so one order's
+ *  read is no answer for another's. */
+export const witnessValuesKey = (place: WitnessPlace): string =>
+    `${place.orderHash}:${place.clauseId}:${place.stage}:${place.contentRef}`.toLowerCase();
 
 /** The read of one attestation's values: absent where the content does not
  *  resolve (another party's private filing, withheld or erased) or its bytes

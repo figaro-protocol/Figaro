@@ -435,7 +435,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                                     <h3 className="text-sm font-semibold text-ink-heading">{group.title}</h3>
                                     <ul className="space-y-1 text-sm">
                                         {group.events.map((event, i) => {
-                                            const read = witnessReads.get(witnessValuesKey({ clauseId: group.clauseKey, stage: event.stage, contentRef: event.contentRef }));
+                                            const read = witnessReads.get(witnessValuesKey({ orderHash: order.orderHash, clauseId: group.clauseKey, stage: event.stage, contentRef: event.contentRef }));
                                             const decoded = read && presentValue(read);
                                             const witness = decoded ? describeWitness(group.clauseKey, event.stage, decoded) : null;
                                             return (

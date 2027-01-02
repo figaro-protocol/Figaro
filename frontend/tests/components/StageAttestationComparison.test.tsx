@@ -267,4 +267,16 @@ describe("StageAttestationComparison — a private stage, read by the party that
         expect(other.textContent).not.toContain("5C");
         expect(other.querySelector("dl")).toBeNull();
     });
+
+    it.each([["first", [ORDER_A, ORDER_B]], ["last", [ORDER_B, ORDER_A]]])(
+        "one filing on two orders with the same content, the kept copy's order listed %s: the copy answers for its own order alone", async (_place, orders) => {
+            const mine = encodeContentFromSpec(getClauseSpec(PRIVATE_READING)!, { reading: "6C", blinding: `0x${"e3".repeat(32)}` }, { stage: 1 });
+            held.set(`${ORDER_A}:${keccak256(mine)}`, mine);
+            render(<StageAttestationComparison attestations={orders.map((orderHash): RuntimeAttestation => ({
+                clauseId: PRIVATE_READING, orderHash, stage: 1, attester: BUYER, contentRef: keccak256(mine), blockNumber: ++block, universe: "direct",
+            }))} />);
+            expect((await verdict(PRIVATE_READING)).textContent).toBe("one party only");
+            expect(screen.getByTestId(`stage-filing-${BUYER}-${ORDER_A}`).textContent).toContain("6C");
+            expect(screen.getByTestId(`stage-filing-${BUYER}-${ORDER_B}`).textContent).not.toContain("6C");
+        });
 });
