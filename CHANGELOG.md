@@ -49,8 +49,8 @@ part of the proof program changed.
   differs from the pinned channel. The workflows start on a change to the script files they use.
 - **The guards.** The listing of state-changing functions without an event no longer misses the
   functions that follow two slashes inside a block comment. Documents and papers are refused the
-  same phrases, those that tell the protocol as having one equilibrium. The Vitest rules that refuse a test which cannot fail
-  stand once for the SDK and the site.
+  same phrases, those that tell the protocol as having one equilibrium. The Vitest rules that refuse
+  a test which cannot fail stand once for the SDK and the site.
 - **The SDK's new exports.** The SDK exports `errorMessage`, `safeJsonParse`,
   `safeJsonFromResponse`, `MAX_IPFS_DOCUMENT_BYTES`, and `DELEGATION_TYPES` with `ROOT_AUTHORITY`,
   by which the DAO's delegation script signs. It also exports the content publishers, which were the
