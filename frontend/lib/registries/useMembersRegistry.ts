@@ -13,7 +13,7 @@
  */
 import { useState, useEffect, useMemo } from "react";
 import type { Abi } from "viem";
-import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
+import { requirePresent, simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicClient, useChainId, useReadContract } from "wagmi";
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
@@ -177,15 +177,15 @@ function useMembersRegistryWrite() {
     const [sending, setSending] = useState<ContractCall | null>(null);
 
     async function run(config: MembersRegistryWriteConfig): Promise<`0x${string}`> {
-        if (!registry) throw new Error("MembersRegistry address not configured");
-        if (!client) throw new Error("No public client available");
-        if (!account) throw new Error("Wallet not connected");
+        const members = requirePresent(registry, "MembersRegistry address not configured");
+        const reader = requirePresent(client, "No public client available");
+        const member = requirePresent(account, "Wallet not connected");
         const { functionName, args = [], payable, failureMessage } = config;
-        const value = payable ? await readRegistrationDeposit(client, registry, MEMBERS_REGISTRY_ABI as Abi, MEMBERS_REGISTRY_NAME) : undefined;
-        const call = membersRegistryCall(registry, account, functionName, args, value);
+        const value = payable ? await readRegistrationDeposit(reader, members, MEMBERS_REGISTRY_ABI as Abi, MEMBERS_REGISTRY_NAME) : undefined;
+        const call = membersRegistryCall(members, member, functionName, args, value);
         setSending(call);
         try {
-            return await simulateWriteVerify({ client, writeContractAsync, ...call, failureMessage });
+            return await simulateWriteVerify({ client: reader, writeContractAsync, ...call, failureMessage });
         } finally {
             setSending(null);
         }

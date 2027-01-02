@@ -15,7 +15,7 @@ import { useMemo } from "react";
 import { activeChain, chainName } from "@/lib/shared/chains";
 import { clauseIsProcessLog, clauseTitleOrKey } from "@/lib/shared/clauseSpecSource";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { memberPictureUri } from "@/lib/registries/memberListing";
 import { useDocumentReads } from "@/lib/shared/useDocumentReads";
 import {
     usePublishedProcessDesigns,
@@ -132,10 +132,10 @@ export function processDesignNameOf(doc: { name?: string } | null | undefined, s
 
 /** The image a pinned process design document names, or null when it names
  *  none or names a locator the page would not load (the logo's rule:
- *  `resolveMemberDocumentUri`). Presentation only: no hash covers it. */
+ *  `memberPictureUri`). Presentation only: no hash covers it. */
 export function processDesignImageOf(doc: { imageURI?: unknown; imageAlt?: unknown } | null | undefined): ProcessDesignImage | null {
-    const uri = doc?.imageURI;
-    if (typeof uri !== "string" || !resolveMemberDocumentUri(uri)) return null;
+    const uri = memberPictureUri(typeof doc?.imageURI === "string" ? doc.imageURI : undefined);
+    if (!uri) return null;
     return { uri, alt: typeof doc?.imageAlt === "string" ? doc.imageAlt : "" };
 }
 

@@ -63,8 +63,8 @@ export function listedAgreementsMock(usePublishedAgreements: unknown, registered
 /** `useWithdrawStake` for the lists: a withdrawal of a clause or an agreement that does nothing. */
 export function idleWithdrawalsMock() {
     return {
-        useWithdrawClause: () => ({ withdraw: async () => undefined }),
-        useWithdrawAgreement: () => ({ withdraw: async () => undefined }),
+        useWithdrawClause: () => ({ requestWithdrawal: async () => undefined }),
+        useWithdrawAgreement: () => ({ requestWithdrawal: async () => undefined }),
         // No stake is held for any entry: a withdrawn one reads as paid.
         useStakeClaim: () => ({ release: { status: "present", value: { releaseAt: 0n, due: false } }, claim: async () => undefined, refetch: () => undefined }),
     };

@@ -47,7 +47,7 @@ function ClauseReclaimRows({ subject, signer, offersReclaim }: ListedAddress & {
     // The connected wallet's own list is what it reclaims from: a disagreement
     // with the wallet's service never fails it (`HistoryReadOptions`).
     const { read, refetch } = useRegisteredClausesByWallet(subject, { ownAct: !!signer });
-    const { withdraw } = useWithdrawClause();
+    const { requestWithdrawal } = useWithdrawClause();
     // A registration confirmed by the form above is a write this scan ran
     // before: read the events again when the write signal changes.
     const writeVersion = useRegistryWriteVersion();
@@ -66,7 +66,7 @@ function ClauseReclaimRows({ subject, signer, offersReclaim }: ListedAddress & {
             family="clause"
             read={read}
             signer={signer}
-            withdraw={withdraw}
+            withdraw={requestWithdrawal}
             refetch={refetch}
             describe={clauseRow}
             offersReclaim={offersReclaim}

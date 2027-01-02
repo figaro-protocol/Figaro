@@ -152,7 +152,8 @@ export type ProfiledMemberRow = RegisteredMemberRow & { profile: MemberProfileMe
 /**
  * Project the live members into a list whose claimed bindings are checked
  * against the process designs the list of keys holds (the registry is the
- * authority; a member's profile only claims its bindings). The projection is
+ * authority; a member's profile only claims its bindings): `project` is handed
+ * each member with the bindings the list of keys holds, and no other. The projection is
  * pending while the members read, the list of keys read, or any member's first
  * profile read is in flight; failed or absent when either read is. A member
  * whose profile could not be read, or that `project` returns null for, is left
@@ -161,7 +162,7 @@ export type ProfiledMemberRow = RegisteredMemberRow & { profile: MemberProfileMe
 export function projectCheckedMembers<T>(
     members: NetworkRead<readonly RegisteredMemberRow[]>,
     published: NetworkRead<readonly { processDesignHash: string }[]>,
-    project: (row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>) => T | null,
+    project: (row: ProfiledMemberRow) => T | null,
 ): NetworkRead<T[]> {
     if (members.status !== "present" || published.status !== "present") return unreadOf([members, published]);
     if (members.value.some((r) => r.profilePending && !r.stakeWithdrawn)) return PENDING;
@@ -169,7 +170,9 @@ export function projectCheckedMembers<T>(
     const out: T[] = [];
     for (const row of members.value) {
         if (row.stakeWithdrawn || !row.profile) continue;
-        const projected = project(row as ProfiledMemberRow, publishedHashes);
+        const processDesignBindings = row.profile.processDesignBindings
+            ?.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
+        const projected = project({ ...row, profile: { ...row.profile, processDesignBindings } });
         if (projected !== null) out.push(projected);
     }
     return present(out);

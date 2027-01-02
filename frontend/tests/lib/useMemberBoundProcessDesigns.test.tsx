@@ -30,7 +30,7 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({
 }));
 vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
     getProcessDesignLoadError: () => undefined,
-    useAllPublishedProcessDesigns: () => reads.published,
+    usePublishedProcessDesigns: () => reads.published,
     fetchHydratedProcessDesign: async () => ({ ...hydrated }),
 }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({

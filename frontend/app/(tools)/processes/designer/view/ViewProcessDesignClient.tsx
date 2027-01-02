@@ -148,7 +148,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     } | null>(null);
     const { publish } = usePublishProcessDesign();
     const { address } = useAccount();
-    const { withdraw } = useWithdrawProcessDesign();
+    const { requestWithdrawal } = useWithdrawProcessDesign();
     // The reclaim of this published design's stake, the registries' one
     // (`ReclaimStake`): offered to the wallet the binding names as registrant
     // and to no one else. A draft, and a page with nothing read, has no target.
@@ -156,7 +156,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     const reclaim = useReclaimStake({
         target: resolved.kind === "published" ? { kind: "process-design", processDesignHash: resolved.processDesignHash } : null,
         noun: "process design",
-        withdraw,
+        withdraw: requestWithdrawal,
         signerIsRegistrant: !!publishedBinding && !!address && hexEqual(publishedBinding.registeredBy, address),
         stakeWithdrawn: publishedBinding?.stakeWithdrawn === true,
     });

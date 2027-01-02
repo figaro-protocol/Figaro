@@ -18,7 +18,6 @@
 "use client";
 
 import { activeChain } from "@/lib/shared/chains";
-import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { useCallback, useEffect, useState } from "react";
 import { readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
 import type {
@@ -35,25 +34,14 @@ import type {
 
 // ── Shape ────────────────────────────────────────────────────────────────────
 
-export interface OnboardingProfileDraft {
-    name?: string;
-    description?: string;
-    specialty?: string;
-    /** The member's tax number, as its jurisdiction writes it. Optional. */
-    taxNumber?: string;
-    location?: {
-        geohash?: string;
-        addressText?: string;
-    };
-    branding?: MemberBrandingMetadata;
-    assets?: MemberAssetReferences;
-    acceptedTokens?: AcceptedTokenMetadata[];
-    defaultTokenAddress?: `0x${string}`;
-    /** PROFILE-filled clause values (the member's master data: dimweight's
-     *  divisor, a declared credential id), clauseId → field → value —
-     *  checkout folds them onto composed profile-sourced leaves. Absent when
-     *  the member fills none. */
-    profileClauseValues?: ClauseFields;
+/** The profile's fields the draft carries, each typed as the profile types it.
+ *  The draft takes an address before a geohash is known, so its location may
+ *  hold either alone. */
+export interface OnboardingProfileDraft extends Partial<Pick<
+    MemberProfileMetadata,
+    "name" | "description" | "specialty" | "taxNumber" | "branding" | "assets" | "acceptedTokens" | "defaultTokenAddress" | "profileClauseValues"
+>> {
+    location?: Partial<NonNullable<MemberProfileMetadata["location"]>>;
 }
 
 /** The profile draft an edit form starts from: the fields of a published

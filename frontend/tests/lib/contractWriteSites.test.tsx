@@ -252,7 +252,7 @@ const SITES: Array<{
     },
     {
         site: "useWithdrawClause",
-        prepare: async () => { const h = rendered(() => useWithdrawClause()); return () => h.current.withdraw(KEY); },
+        prepare: async () => { const h = rendered(() => useWithdrawClause()); return () => h.current.requestWithdrawal(KEY); },
         writes: () => [{ address: KEY_REGISTRY, functionName: "requestWithdrawal", args: [CLAUSE_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This clause has already been withdrawn.",
@@ -267,14 +267,14 @@ const SITES: Array<{
     },
     {
         site: "useWithdrawProcessDesign",
-        prepare: async () => { const h = rendered(() => useWithdrawProcessDesign()); return () => h.current.withdraw(KEY); },
+        prepare: async () => { const h = rendered(() => useWithdrawProcessDesign()); return () => h.current.requestWithdrawal(KEY); },
         writes: () => [{ address: KEY_REGISTRY, functionName: "requestWithdrawal", args: [PROCESS_DESIGN_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This process design has already been withdrawn.",
     },
     {
         site: "useWithdrawAgreement",
-        prepare: async () => { const h = rendered(() => useWithdrawAgreement()); return () => h.current.withdraw(KEY); },
+        prepare: async () => { const h = rendered(() => useWithdrawAgreement()); return () => h.current.requestWithdrawal(KEY); },
         writes: () => [{ address: KEY_REGISTRY, functionName: "requestWithdrawal", args: [AGREEMENT_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This agreement has already been withdrawn.",

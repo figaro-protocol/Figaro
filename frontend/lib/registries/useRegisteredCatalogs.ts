@@ -20,7 +20,7 @@ import type { MemberCatalog } from "@/lib/registries/types";
 import type { MemberProfileMetadata, MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { projectCheckedMembers, useRegisteredMembers, type ProfiledMemberRow } from "@/lib/registries/useRegisteredMembers";
 import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
-import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { memberPictureUri } from "@/lib/registries/memberListing";
 import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 
 function profileToCatalog(
@@ -33,11 +33,7 @@ function profileToCatalog(
         address: profile.subjectAddress ?? address,
         description: profile.description ?? "",
         specialty: profile.specialty ?? "",
-        // A logo only when the member declared one IPFS resolves: an http(s)
-        // logo is a server the reader cannot verify, so it reads as absent.
-        image: profile.branding?.logoURI && resolveMemberDocumentUri(profile.branding.logoURI)
-            ? profile.branding.logoURI
-            : undefined,
+        image: memberPictureUri(profile.branding?.logoURI),
         geohash: profile.location?.geohash,
         addressText: profile.location?.addressText,
         items: catalog?.items ?? [],
@@ -50,11 +46,8 @@ function profileToCatalog(
     };
 }
 
-function catalogOf(row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>): MemberCatalog | null {
-    if (row.catalog.status !== "present") return null;
-    const processDesignBindings = row.profile.processDesignBindings
-        ?.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
-    return profileToCatalog({ ...row.profile, processDesignBindings }, row.address.toLowerCase(), row.catalog.value);
+function catalogOf(row: ProfiledMemberRow): MemberCatalog | null {
+    return row.catalog.status === "present" ? profileToCatalog(row.profile, row.address.toLowerCase(), row.catalog.value) : null;
 }
 
 export function useRegisteredCatalogs(options: { ownAct?: boolean } = {}): { read: NetworkRead<MemberCatalog[]> } {

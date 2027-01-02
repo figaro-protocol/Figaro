@@ -75,7 +75,11 @@ export interface KeyRegistryRow {
     contentURI: string;
     blockNumber: bigint;
     transactionHash: `0x${string}`;
-    /** True when a `WithdrawalRequested` of the same key was read. */
+    /** True when a `WithdrawalRequested` of the same key was read: the
+     *  registrant reclaimed the stake (K4: surfacing derives from the live
+     *  stake, so withdraw = de-surface for NEW compositions). The binding is
+     *  permanent: committed agreements and processes keep resolving under it,
+     *  so only offering surfaces filter on this, never a reader of content. */
     stakeWithdrawn: boolean;
 }
 
