@@ -95,6 +95,13 @@ jobs:
               working-directory: ./sdk
               run: npm run build
 
+            # Needs the built SDK, so it runs here. It derives a policy from a
+            # stand-in record and passes it through the lockstep guard
+            # (scripts/lint-signer-policy-lockstep.sh), which must accept what
+            # the derivation writes and refuse one more address.
+            - name: A freshly derived signer policy passes its guard
+              run: bash scripts/test-write-signer-policy.sh
+
             # The API reference is generated, never tracked: the frontend
             # build and the docs-site build write it with the same command. The
             # step proves typedoc still emits it from this source, and that no

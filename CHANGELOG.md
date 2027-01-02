@@ -33,6 +33,11 @@ part of the proof program changed.
   a busy node again; it used to ask at once. Two missing values no longer count as equal where a
   check compares hashes or addresses. A seeding or signer policy run prints no warning of Node's
   about a test file, since no script that runs against a public network reads one.
+- **The signer policy's guard.** `scripts/lint-signer-policy-lockstep.sh` accepts Multicall3 as a
+  contract a signer may call, since every policy derived from the SDK names it for the order fee's
+  bundle; it refused every such policy before. It reads the address from `sdk/src/orderFee.ts`, and
+  still refuses any other address outside the deployment record. CI now derives a policy and passes
+  it through the guard.
 - **The devnet scripts.** `RPC_URL` is the one setting that names another local node, and it
   replaces `FIGARO_DEVNET_RPC_URL`. The seeding scripts read each setting from the environment, then
   from `frontend/.env.local`, then from its default. The devnet proofs refuse any chain but the
