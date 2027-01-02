@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as sdk from "../src/index.js";
-import { equalBytes, isHexQuantity } from "../src/types.js";
+import { equalBytes, isBytesHex, isHexQuantity } from "../src/types.js";
 import { b64UrlDecodeCanonical } from "../src/handoff/ecdh.js";
 import { logClient } from "./coreLogs.js";
 
@@ -21,6 +21,11 @@ describe("the shape predicates (src/types.ts)", () => {
         expect(sdk.isAddressHex(`${"cd".repeat(20)}`)).toBe(false);
     });
 
+    it("isBytesHex takes 0x and whole bytes of hex, possibly none, either case", () => {
+        for (const ok of ["0x", "0x00", "0xaBcD", `0x${"ab".repeat(33)}`]) expect(isBytesHex(ok), ok).toBe(true);
+        for (const no of ["", "ab", "0x0", "0xabc", "0xzz", "0Xab", "0xab "]) expect(isBytesHex(no), no).toBe(false);
+    });
+
     it("isDecimalIntegerString takes the published format's decimal integer and nothing BigInt would coerce", () => {
         for (const ok of ["0", "-1", "123456789012345678901234567890", "007"]) expect(sdk.isDecimalIntegerString(ok), ok).toBe(true);
         for (const no of ["", "-", "+1", " 1", "1 ", "0x10", "1.0", "1e3", "١٢"]) expect(sdk.isDecimalIntegerString(no), no).toBe(false);
@@ -33,13 +38,17 @@ describe("the shape predicates (src/types.ts)", () => {
     });
 
     it("each string predicate refuses a value that is no string, even one that prints as a match", () => {
-        const hash = `0x${"ab".repeat(32)}`;
-        const address = `0x${"ab".repeat(20)}`;
-        expect(sdk.isBytes32Hex([hash])).toBe(false);
-        expect(sdk.isAddressHex([address])).toBe(false);
-        for (const predicate of [sdk.isBytes32Hex, sdk.isAddressHex, sdk.isDecimalIntegerString, sdk.isDecimalAmountString]) {
-            expect(predicate(Symbol("s"))).toBe(false);
-            expect(predicate(undefined)).toBe(false);
+        const printed: [(value: unknown) => boolean, string][] = [
+            [sdk.isBytes32Hex, `0x${"ab".repeat(32)}`],
+            [sdk.isAddressHex, `0x${"ab".repeat(20)}`],
+            [isBytesHex, "0xab"],
+            [isHexQuantity, "0x1"],
+            [sdk.isDecimalIntegerString, "12"],
+            [sdk.isDecimalAmountString, "12"],
+        ];
+        for (const [predicate, text] of printed) {
+            expect(predicate(text), predicate.name).toBe(true);
+            for (const value of [[text], { toString: () => text }, 12, Symbol("s"), undefined, null]) expect(predicate(value), predicate.name).toBe(false);
         }
     });
 
