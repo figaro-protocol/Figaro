@@ -22,8 +22,8 @@
 #
 # Usage: lint-token-ops.sh [--root <dir>] [ignored file args...]
 #   --root <dir>  scan <dir>/src against <dir>/certora/token-ops.inventory
-#                 (default: the repository root). Other arguments — the staged
-#                 paths lint-staged appends — are ignored: the scan is whole-tree.
+#                 (default: the repository root). Other arguments, such as the
+#                 paths a caller appends, are ignored: the scan is whole-tree.
 #
 # Exit codes:
 #   0 — inventory matches source exactly
@@ -75,36 +75,16 @@ command -v python3 >/dev/null 2>&1 || { echo "❌ python3 not found" >&2; exit 2
 read -r -d '' SCAN_PY <<'PY'
 import os, re, sys
 
+# The one comment and string scanner, beside this script (not under --root).
+sys.path.insert(0, sys.argv[4])
+sys.dont_write_bytecode = True
+from solidity_sources import strip
+
 root, src_root, inventory = sys.argv[1], sys.argv[2], sys.argv[3]
 EXCLUDE = ("src/mocks/", "src/echidna/")
 CALL = re.compile(r"\.(safeTransferFrom|safeTransfer|transferFrom|transfer|permitWitnessTransferFrom|permitTransferFrom)\s*\(")
 DECL = re.compile(r"\b(contract|library|interface)\s+([A-Za-z_]\w*)[^{;]*\{")
 FUNC = re.compile(r"\b(?:function\s+([A-Za-z_]\w*)|modifier\s+([A-Za-z_]\w*)|(constructor|receive|fallback))\s*\(")
-
-def strip(text):
-    """Blank comments and string literals, keeping every offset and newline."""
-    out, i, n = list(text), 0, len(text)
-    while i < n:
-        if text.startswith("//", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
-            for k in range(i, j): out[k] = " "
-            i = j
-        elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            j = n if j < 0 else j + 2
-            for k in range(i, j):
-                if out[k] != "\n": out[k] = " "
-            i = j
-        elif text[i] in "\"'":
-            q, j = text[i], i + 1
-            while j < n and text[j] != q:
-                j += 2 if text[j] == "\\" else 1
-            for k in range(i + 1, min(j, n)): out[k] = " "
-            i = j + 1
-        else:
-            i += 1
-    return "".join(out)
 
 def normalize(s):
     s = re.sub(r"\s+", " ", s).strip()
@@ -217,7 +197,7 @@ for key in sorted(declared - set(actual)):
 print(f"COUNT\t{len(actual)}")
 PY
 
-report=$(python3 -c "$SCAN_PY" "$ROOT" "$SRC_ROOT" "$INVENTORY") || {
+report=$(python3 -c "$SCAN_PY" "$ROOT" "$SRC_ROOT" "$INVENTORY" "$(cd "$(dirname "$0")" && pwd)") || {
     echo "❌ token-ops scan failed" >&2
     exit 2
 }

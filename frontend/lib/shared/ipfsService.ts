@@ -2,7 +2,7 @@
  * Shared IPFS transport and URI resolution.
  *
  * Owns the publish of JSON, blobs and files through the visitor's own node
- * or pinning service (the publishers of `contentPublishers.ts`), the one check
+ * or pinning service (the SDK's publishers, `sdk/src/contentPublishers.ts`), the one check
  * of each address they report, URI construction, and gateway fetch resolution,
  * so runtime surfaces do not duplicate any of it.
  */
@@ -16,8 +16,8 @@ import {
     pinServiceInterface,
     type AddressPinner,
     type ContentPublisher,
-} from "@/lib/shared/contentPublishers";
-import { readCappedBytes } from "@figaro-protocol/sdk";
+} from "@figaro-protocol/sdk";
+import { MAX_IPFS_DOCUMENT_BYTES, readCappedBytes } from "@figaro-protocol/sdk";
 import { sleep } from "@figaro-protocol/sdk";
 
 // Build-baked DEFAULT for reads only — a user's runtime gateway override wins
@@ -34,7 +34,7 @@ const IPFS_GATEWAY_URL =
  *   when that service takes uploads; else to the node the build names
  *   (`NEXT_PUBLIC_IPFS_API_URL`: the devnet's local Kubo; a public build
  *   names none).
- * - A pinning service that pins an address (`contentPublishers.ts`) takes no
+ * - A pinning service that pins an address (`sdk/src/contentPublishers.ts`) takes no
  *   bytes. It pins, beside the node that took them, the address that node
  *   provides. With no node it cannot serve, and the publish is refused with
  *   `ADDRESS_SERVICE_NEEDS_NODE_LINE`.
@@ -235,18 +235,6 @@ export function extractIpfsCid(uri: string): string | null {
 }
 
 // ── Capped document retrieval ────────────────────────────────────────────────
-
-/**
- * Byte ceiling for a document body fetched from IPFS/HTTP. An attacker can pin
- * a multi-GB object at a CID and hand it to any reader; buffering it whole would
- * OOM the browser tab (or an agent process) BEFORE the content-hash check that
- * would reject it ever runs. Protocol documents — clause specs, agreements,
- * member catalogs/profiles — are KB-scale; the 5 MB media-upload ceiling
- * (`MAX_FILE_SIZE`) is the largest artifact legitimately pinned, so 8 MB clears
- * every real document with margin while turning a hostile blob into a clean
- * rejection. Pairs with the clause-load depth cap (`MAX_FIELD_DEPTH`).
- */
-export const MAX_IPFS_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 /** The refusal of a body over the cap; `declared` is the Content-Length the
  *  host stated, named when it is what crossed the cap. */

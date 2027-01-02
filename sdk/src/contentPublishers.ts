@@ -1,7 +1,8 @@
 /**
- * contentPublishers — the ways this browser publishes content: the visitor's
- * own IPFS node, and a pinning service the visitor names in its own settings
- * (`/endpoints`, `userEndpoints.ts`).
+ * contentPublishers — the ways a publisher's own machine publishes content:
+ * its own IPFS node, and a pinning service it names. The site reads both from
+ * the visitor's settings (`frontend/lib/shared/ipfsService.ts`), and the
+ * repository's scripts from the environment (`scripts/publish-content.mjs`).
  *
  * A pinning service is reached through the interface it speaks. Each
  * interface is registered here under a role name
@@ -29,12 +30,13 @@
  *     bounded number of reads; `GET /pins?cid=` and
  *     `DELETE /pins/<requestid>` to erase.
  *
- * The publishers report addresses. The caller (`ipfsService.ts`) checks each
- * address against the bytes it sent before anything uses it.
+ * The publishers report addresses. The caller checks each
+ * address against the bytes it sent (`checkContentAddress`) before anything
+ * uses it.
  */
 
-import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
-import { sleep } from "@figaro-protocol/sdk";
+import { safeJsonFromResponse, safeJsonParse } from "./safeJson.js";
+import { sleep } from "./sleep.js";
 
 /** One node's or one upload service's answer to an add: the address it
  *  reports, or its refusal.
@@ -283,8 +285,8 @@ export const DEFAULT_PIN_SERVICE_INTERFACE = "file-upload";
 
 /** Registers the interface `name` a pinning service may speak. A later
  *  registration under the same name replaces the earlier one.
- *  @public Consumed by a builder's own code and by the tests; this site
- *  registers its two interfaces above. */
+ *  @public Consumed by a builder's own code and by the tests; the two
+ *  interfaces above are registered here. */
 export function registerPinServiceInterface(name: string, iface: PinServiceInterface): void {
     INTERFACES.set(name, iface);
 }

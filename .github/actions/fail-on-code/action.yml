@@ -1,0 +1,23 @@
+name: Fail unless the recorded exit code is 0
+description: >-
+    The last step of a job whose run step wrote its exit code as the output code
+    (scripts/run-recorded.sh), so that the steps between could write and upload the
+    results. Fails unless the code is 0; a run step that wrote none counts as failed.
+    Called after the checkout.
+inputs:
+    code:
+        description: The run step's output code.
+        required: true
+    what:
+        description: The program that ran, for the error.
+        required: true
+runs:
+    using: composite
+    steps:
+        - name: Read the exit code
+          shell: bash
+          env:
+              CODE: ${{ inputs.code }}
+              WHAT: ${{ inputs.what }}
+          run: |
+              [ "${CODE:-1}" = "0" ] || { echo "::error::$WHAT exited ${CODE:-without running}"; exit 1; }

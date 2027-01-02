@@ -34,7 +34,12 @@ on:
       - "deployments/**"
       - "scripts/check-export-no-personal-info.mjs"
       - "scripts/pdf-text.mjs"
+      - "scripts/self-test-cases.mjs"
       - "scripts/site-export-digest.mjs"
+      - "scripts/public-rpc.mjs"
+      - "scripts/static-export.mjs"
+      - "scripts/build-commit.mjs"
+      - "scripts/run-as-program.mjs"
       - "package.json"
       - "package-lock.json"
       - ".nvmrc"
@@ -70,7 +75,6 @@ jobs:
       # No NODE_ENV here: npm ci would then leave out the dev packages the SDK
       # build needs, and next build sets production itself.
       NEXT_PUBLIC_CHAIN: sepolia
-      NEXT_PUBLIC_RPC_URL_BY_CHAIN: '{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'
       # The XMTP network of a testnet or mainnet build (next.config.mjs refuses
       # a production build that names none).
       NEXT_PUBLIC_XMTP_ENV: production
@@ -84,6 +88,11 @@ jobs:
 
       - name: Setup Node.js
         uses: ./.github/actions/node
+
+      - name: Name the public endpoint the build reads Sepolia through
+        run: |
+          rpc=$(node -e 'import("./scripts/public-rpc.mjs").then((m) => console.log(m.PUBLIC_SEPOLIA_RPC_URL))')
+          echo "NEXT_PUBLIC_RPC_URL_BY_CHAIN={\"11155111\":\"$rpc\"}" >> "$GITHUB_ENV"
 
       - name: Self-test of the digest script
         run: node scripts/site-export-digest.mjs --self-test
@@ -100,12 +109,11 @@ jobs:
       # The postbuild step renders each paper's PDF in a headless browser
       # (scripts/build-paper-pdfs.mjs); the same install as frontend-ci.yml.
       - name: Install the Playwright browser
-        working-directory: ./frontend
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-chromium
 
       # The build's postbuild step typesets every paper's PDF with Tectonic and
-      # fails without it. Release binary, pinned by version and checksum in the
-      # action, which frontend-ci.yml uses too.
+      # fails without it. Release binary, pinned by version and checksum in
+      # tool-versions, which frontend-ci.yml uses too.
       - name: Install Tectonic
         uses: ./.github/actions/tectonic
 

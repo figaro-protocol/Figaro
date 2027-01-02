@@ -1,0 +1,11 @@
+name: Install Playwright's Chromium
+description: >-
+    Installs the Chromium of the frontend's Playwright, with the system packages it
+    needs. Called after the frontend's packages are installed.
+runs:
+    using: composite
+    steps:
+        - name: Install Chromium
+          shell: bash
+          working-directory: frontend
+          run: npx playwright install --with-deps chromium

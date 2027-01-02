@@ -11,11 +11,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$HERE/checkout-release.sh"
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-pass() { echo "  ✓ $1"; }
-fail() { echo "  ✗ $1"; FAILED=1; }
+# shellcheck source=checks.sh
+source "$HERE/checks.sh"
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 git init --quiet --initial-branch=main "$WORK/src"

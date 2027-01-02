@@ -2,7 +2,7 @@
  * @figaro-protocol/sdk — Types
  *
  * Domain types for the Figaro protocol. No runtime dependencies — pure type
- * definitions plus the two dependency-free hex shape predicates.
+ * definitions plus the dependency-free hex shape predicates.
  */
 
 import type { ResolutionUniverse } from "./events.js";
@@ -12,29 +12,9 @@ import type { ResolutionUniverse } from "./events.js";
 export type Hex = `0x${string}`;
 export type Address = `0x${string}`;
 
-// ── Hex shape predicates (the ONE home for these regexes) ───────────────────
-
-const BYTES32_HEX_RE = /^0x[0-9a-fA-F]{64}$/;
-const ADDRESS_HEX_RE = /^0x[0-9a-fA-F]{40}$/;
-const BYTES_HEX_RE = /^0x([0-9a-fA-F]{2})*$/;
-
-/** True for a 32-byte hex string (`0x` + 64 hex chars) — order hashes,
- *  process ids, content fingerprints, process design hashes. */
-export function isBytes32Hex(value: unknown): value is Hex {
-    return typeof value === "string" && BYTES32_HEX_RE.test(value);
-}
-
-/** True for a 20-byte hex string (`0x` + 40 hex chars) — an EVM address
- *  (shape only; no checksum verification). */
-export function isAddressHex(value: unknown): value is Address {
-    return typeof value === "string" && ADDRESS_HEX_RE.test(value);
-}
-
-/** True for `0x` followed by whole bytes of hex, possibly none: the form of
- *  code, of a call's data and of content. */
-export function isBytesHex(value: unknown): value is Hex {
-    return typeof value === "string" && BYTES_HEX_RE.test(value);
-}
+// The shape predicates stand in a file Node runs as it stands, for the scripts
+// (`hexShape.ts`).
+export { isAddressHex, isBytes32Hex, isBytesHex } from "./hexShape.js";
 
 /** Two hex values (addresses, hashes, keys, ids) are the same, whatever the
  *  case of their digits or of the `0x` prefix. A missing value equals nothing,
@@ -116,10 +96,8 @@ export interface ChainPosition {
     logIndex?: number | null;
 }
 
-/** The short text of a thrown value: an error's message, or the value itself. */
-export function errorMessage(thrown: unknown): string {
-    return thrown instanceof Error ? thrown.message : String(thrown);
-}
+// The wording of a failure stands in a file Node runs as it stands too.
+export { errorMessage } from "./errorMessage.js";
 
 // ── Order state ─────────────────────────────────────────────────────────────
 

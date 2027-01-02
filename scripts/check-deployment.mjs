@@ -90,14 +90,15 @@ import { checkMembers, plannedMembers } from "./check-deployment-members.mjs";
 import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.mjs";
 import { checkHeldValues, fetchContent } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
+import { wrongChain } from "./chain-of.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { noCode } from "./no-code.mjs";
-import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
+import { rpcUrlFromEnv } from "./devnet-rpc.mjs";
 import { DEPLOYMENT_LINKS, STATED_CONSTANTS, maskImmutables } from "../sdk/src/releaseCode.ts";
 import { CONTRACTS } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
-import { clausePlan } from "./seed/plan.mjs";
+import { clausePlan, walletAddress } from "./seed/plan.mjs";
 import { failed } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -110,7 +111,7 @@ if (!recordPath || !expectedPath) {
 }
 const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
 const expected = JSON.parse(fs.readFileSync(expectedPath, "utf8"));
-const client = createPublicClient({ transport: http(process.env.RPC_URL ?? DEVNET_RPC_URL) });
+const client = createPublicClient({ transport: http(rpcUrlFromEnv()) });
 
 const failures = [];
 let passed = 0;
@@ -173,7 +174,15 @@ function resolveAddress(spec, label) {
         return { address: a };
     }
     if (spec.code) return { code: spec.code };
-    if (spec.wallet) return resolveAddress(expected.wallets?.[spec.wallet], label);
+    if (spec.wallet) {
+        // A wallet written null is not decided, and one written { code } is
+        // held to that code; every other form is read as the seeding plan
+        // reads it (scripts/seed/plan.mjs).
+        const named = expected.wallets?.[spec.wallet];
+        if (named === null) return { undecided: true };
+        if (named?.code) return { code: named.code };
+        return walletAddress(expected, record, spec.wallet);
+    }
     return { error: `unreadable expectation ${JSON.stringify(spec)}` };
 }
 
@@ -222,8 +231,9 @@ async function main() {
 
     console.log("\nThe chain");
     const chainId = await client.getChainId();
-    if (chainId === record.chainId && chainId === expected.chainId) ok(`chain ${chainId}`);
-    else bad("chain", `the node is on ${chainId}; the record says ${record.chainId}, the expectations ${expected.chainId}`);
+    const chainFault = wrongChain(chainId, record.chainId, "the record") ?? wrongChain(chainId, expected.chainId, "the expectations file");
+    if (chainFault) bad("chain", chainFault);
+    else ok(`chain ${chainId}`);
 
     // The record's `releaseCommit` is the revision the deploy wrapper was
     // guarded on (scripts/check-release-revision.mjs). The code below is

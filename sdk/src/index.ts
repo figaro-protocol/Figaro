@@ -99,6 +99,7 @@ export {
     isBytes32Hex,
     isAddressHex,
     isBytesHex,
+    errorMessage,
     bigintAsDecimal,
     isDecimalIntegerString,
     isDecimalAmountString,
@@ -252,8 +253,10 @@ export {
     BATCH_LANDING_ABI,
     DELEGATIONS_PARAMETERS,
     DELEGATION_FRAMEWORK,
+    DELEGATION_TYPES,
     ETH_ALLOWANCE_PERMISSION,
     EXECUTIONS_PARAMETERS,
+    ROOT_AUTHORITY,
     batchOrderCost,
     batchOrderFeesPaidIn,
     grantsOrderAllowance,
@@ -383,13 +386,27 @@ export {
 export type { Agreement, AgreementProvenance, AgreementClause, ClauseFieldDisclosure, ClauseFieldTree } from "./agreement.js";
 
 // Prototype-pollution defense for parsed envelopes
-export { strippingReviver } from "./safeJson.js";
+export { safeJsonFromResponse, safeJsonParse, strippingReviver, type SafeJsonResponse } from "./safeJson.js";
 // Whether fetched bytes are the content an IPFS URI names
+export {
+    DEFAULT_PIN_SERVICE_INTERFACE,
+    PIN_STATUS_INTERVAL_MS,
+    PIN_STATUS_READS,
+    nodePublisher,
+    pinServiceInterface,
+    pinServiceInterfaces,
+    registerPinServiceInterface,
+    type AddAnswer,
+    type AddressPinner,
+    type ContentPublisher,
+    type PinServiceAccess,
+    type PinServiceInterface,
+} from "./contentPublishers.js";
 export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
 // The protobuf encoders and the varint reader the content address is computed with
 export { lengthDelimited, readVarint, varint } from "./contentAddress.js";
 // The one size-capped read of a response body
-export { readCappedBytes } from "./cappedRead.js";
+export { readCappedBytes, MAX_IPFS_DOCUMENT_BYTES } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
 export { forEachConcurrently } from "./boundedConcurrency.js";
 export {

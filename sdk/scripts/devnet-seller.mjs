@@ -12,6 +12,8 @@
 import { MEMBERS_REGISTRY_ABI, bindingIdOf, hexEqual, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 import { mined } from "../../scripts/mined.mjs";
+// The seeding scripts' publish, which checks the address against the bytes sent.
+import { pinJSON } from "../../scripts/publish-content.mjs";
 
 /** The seller's OWN profile, read at acceptance time: MembersRegistry's
  *  latest metadataURI for the member (folded from the registry's events by a
@@ -39,15 +41,6 @@ export function designReader(ctx, hydrate) {
             .find((a) => hexEqual(a.processDesignHash, provenance.processDesignHash));
         return registered ? hydrate(registered) : null;
     };
-}
-
-async function pinJson(ipfsApiUrl, doc) {
-    const form = new FormData();
-    form.append("file", new Blob([JSON.stringify(doc)], { type: "application/json" }), "profile.json");
-    const res = await fetch(`${ipfsApiUrl}/api/v0/add?pin=true`, { method: "POST", body: form });
-    if (!res.ok) throw new Error(`IPFS pin failed: ${res.status} ${await res.text()}`);
-    const { Hash } = await res.json();
-    return `ipfs://${Hash}`;
 }
 
 /**
@@ -85,7 +78,7 @@ export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, 
             ...(bound ? [] : [{ bindingId: bindingIdOf(seller, processDesignHash), subjectAddress: seller, processDesignHash }]),
         ],
     };
-    const metadataURI = await pinJson(ipfsApiUrl, profile);
+    const metadataURI = await pinJSON(ipfsApiUrl, JSON.stringify(profile));
     const registered = await pub.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: "registered", args: [seller] });
     const { request } = registered
         ? await pub.simulateContract({ account: wallet.account, address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: "updateProfile", args: [metadataURI] })

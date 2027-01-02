@@ -6,8 +6,9 @@ on:
         branches: [main, develop]
         paths: &paths
             - "sdk/**"
-            # The agent runtime consumes the SDK's build; either moving re-runs it.
+            # The agent runtime consumes the SDK's build and one script; each moving re-runs it.
             - "ecosystem-agents/runtime/**"
+            - "scripts/run-as-program.mjs"
             # The ABI parity test reads the compiled ABIs: a contract that
             # re-emits abi/ re-runs it against the SDK's.
             - "abi/**"
@@ -24,6 +25,14 @@ on:
             - "deployments/**"
             - "coverage-floors.json"
             - "scripts/coverage-floor.mjs"
+            # The ESLint config of the tests imports this.
+            - "scripts/vitest-rules.mjs"
+            # The tests' parties take the local chain's id from this.
+            - "scripts/devnet-rpc.mjs"
+            - "scripts/lint-signer-policy-lockstep.sh"
+            - "scripts/test-write-signer-policy.sh"
+            - "scripts/deploy-common.sh"
+            - "sdk/scripts/signer-policy-from-record.mjs"
             # Every local action: a change to one starts the workflow, whichever
             # of them its jobs call.
             - ".github/actions/**"
@@ -89,6 +98,13 @@ jobs:
             - name: Build
               working-directory: ./sdk
               run: npm run build
+
+            # Needs the built SDK, so it runs here. It derives a policy from a
+            # stand-in record and passes it through the lockstep guard
+            # (scripts/lint-signer-policy-lockstep.sh), which must accept what
+            # the derivation writes and refuse one more address.
+            - name: A freshly derived signer policy passes its guard
+              run: bash scripts/test-write-signer-policy.sh
 
             # The API reference is generated, never tracked: the frontend
             # build and the docs-site build write it with the same command. The

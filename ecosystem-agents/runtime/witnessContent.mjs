@@ -17,13 +17,15 @@
  * inferred here.
  *
  * The fingerprint→address derivation is `witnessContentCid`
- * (`@figaro-protocol/sdk/derive` — pure, no I/O); this module holds only the
- * runtime's I/O half: the gateway read that verifies the bytes hash back.
+ * (`@figaro-protocol/sdk/derive` — pure, no I/O); this module holds the
+ * runtime's half: the gateway read that verifies the bytes hash back, and the
+ * frame the recovered bytes reach a model in.
  */
 
 import { anchorAttestationContent, isBytes32Hex } from "@figaro-protocol/sdk";
 import { witnessContentCid } from "@figaro-protocol/sdk/derive";
 import { toHex } from "viem";
+import { frame } from "./dataChannel.mjs";
 import { fetchIpfsBytes } from "./ipfsRead.mjs";
 
 /**
@@ -43,4 +45,10 @@ export async function fetchWitnessContent(contentRef, options = {}) {
     const content = anchorAttestationContent(toHex(bytes), contentRef);
     if (content === null) return null;
     return { contentRef: contentRef.toLowerCase(), cid, content };
+}
+
+/** The recovered content of `fetchWitnessContent` inside the data channel's
+ *  envelope, as every tool of the runtime hands it to a model. */
+export function frameAttestationContent(hit) {
+    return frame({ source: "attestation-content", refKind: "cid", ref: hit.cid, content: hit.content });
 }

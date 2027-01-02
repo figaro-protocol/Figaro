@@ -174,8 +174,8 @@ the policy's `egress` list does not name. Reads are
 denied BY DEFAULT: the profile grants the system (`/System`, `/usr`, `/bin`,
 `/sbin`, `/Library` minus its keychains, `/opt/homebrew`, `/private/etc`,
 `/dev`), the workspace and temp; the launcher grants what the runtime itself
-loads (its own directory, every package its `node_modules` links elsewhere and
-the `node_modules` above each, node's install prefix — `sandboxProfile.mjs` §
+loads (its own directory, `scripts/run-as-program.mjs`, which it imports,
+every package its `node_modules` links elsewhere and the `node_modules` above each, node's install prefix — `sandboxProfile.mjs` §
 `runtimeReadRoots`) and each `--allow-read <path>`. File metadata stays
 readable everywhere, since resolving any path walks its ancestors. Inside
 every grant the secret paths stay unreadable, their denies rendered last:

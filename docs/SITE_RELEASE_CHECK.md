@@ -24,7 +24,7 @@ You need `gh` (GitHub's command line) and the artifact of a run.
 ## Rebuild it yourself and compare
 
 1. Clone the repository and check out the commit the attestation names.
-2. Install Node.js of the version in `.nvmrc`, and Tectonic 0.17.0 (the build typesets each paper's PDF with it).
+2. Install Node.js of the version in `.nvmrc`, and Tectonic at the release the `tectonic` line of `tool-versions` states (the build typesets each paper's PDF with it).
 3. Run the steps of `docs/LOCAL_DEV.md` § "Public site export" with `NEXT_PUBLIC_CHAIN=sepolia`, `NEXT_PUBLIC_XMTP_ENV=production` and `NEXT_PUBLIC_RPC_URL_BY_CHAIN='{"11155111":"https://ethereum-sepolia-rpc.publicnode.com"}'` set, and no `NEXT_PUBLIC_IPFS_API_URL` (a public build refuses one).
 4. Run `node scripts/site-export-digest.mjs list frontend/out my-files.sha256`, then `node scripts/site-export-digest.mjs compare my-files.sha256 files.sha256`. It names each file that differs and exits 1, or prints that the two exports are byte-equal.
 

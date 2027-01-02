@@ -1,5 +1,5 @@
-// An env file's `KEY=value` lines as a flat map. No `import.meta` here, so a
-// Playwright helper can load it as well as Node (`env-local.mjs`).
+// An env file's `KEY=value` lines as a flat map, and a comma-separated value's
+// entries. No `import.meta` here, so a Playwright helper can load it as well as Node (`env-local.mjs`).
 
 import fs from 'node:fs';
 
@@ -20,4 +20,9 @@ export function readEnvLines(envPath) {
         out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
     }
     return out;
+}
+
+/** The entries of a comma-separated setting, trimmed; none when it is unset. */
+export function commaList(value) {
+    return (value ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
 }

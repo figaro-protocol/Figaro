@@ -1,5 +1,6 @@
 import tsParser from "@typescript-eslint/parser";
 import vitest from "@vitest/eslint-plugin";
+import { vitestRules } from "../scripts/vitest-rules.mjs";
 
 // The SDK's ESLint config covers its Vitest files only. It refuses a test
 // which cannot fail: a case with no assertion, an assertion that runs only on
@@ -25,14 +26,6 @@ export default [
         files: ["tests/**/*.test.ts"],
         languageOptions: { parser: tsParser },
         plugins: { vitest },
-        rules: {
-            "vitest/expect-expect": ["error", { assertFunctionNames: ASSERTIONS }],
-            "vitest/no-conditional-expect": "error",
-            // Vitest's expect takes the value and an optional message.
-            "vitest/valid-expect": ["error", { maxArgs: 2 }],
-            "vitest/no-identical-title": "error",
-            "vitest/no-focused-tests": "error",
-            "vitest/no-commented-out-tests": "error",
-        },
+        rules: vitestRules(ASSERTIONS),
     },
 ];

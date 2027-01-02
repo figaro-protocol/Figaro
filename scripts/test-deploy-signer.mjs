@@ -170,6 +170,10 @@ test("a local node with no key and no DEPLOYER_ADDRESS, or a key that is not DEP
     assert.match(r.stdout, /is not the address of PRIVATE_KEY/);
 });
 
+/** A script of the repository without its comment lines. */
+const codeOf = (file) =>
+    fs.readFileSync(path.join(root, file), "utf8").split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+
 test("choose_signer: chain 31337 is local; a chain whose node is not Anvil is public", () => {
     let r = bash(`ACTUAL_CHAIN_ID=31337; choose_signer devnet; echo "MODE=$SIGNER_MODE"`, { PRIVATE_KEY: DEV_KEY });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -194,8 +198,7 @@ test("each wrapper chooses its signer after the chain-id read-back and before an
         ["scripts/deploy-sepolia.sh", "run_forge_script script/DeployBatchVerifier"],
         ["scripts/deploy-swap-coordinator.sh", "run_forge_script script/DeploySwapCoordinator"],
     ]) {
-        const source = fs.readFileSync(path.join(root, file), "utf8");
-        const code = source.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+        const code = codeOf(file);
         const at = (needle) => {
             const i = code.indexOf(needle);
             assert.ok(i >= 0, `${file}: ${needle}`);
@@ -326,11 +329,7 @@ test("confirm_signer in Ledger mode: the device holds the deployer, and the expe
 });
 
 test("the swap wrapper hands confirm_signer the chain's expectations file", () => {
-    const code = fs
-        .readFileSync(path.join(root, "scripts/deploy-swap-coordinator.sh"), "utf8")
-        .split("\n")
-        .filter((l) => !l.trim().startsWith("#"))
-        .join("\n");
+    const code = codeOf("scripts/deploy-swap-coordinator.sh");
     const set = code.indexOf('EXPECTED_FILE="${EXPECTED_FILE:-$REPO_ROOT/deployments/${ACTUAL_CHAIN_ID}.expected.json}"');
     assert.ok(set >= 0, "EXPECTED_FILE is set from the chain id");
     assert.ok(set < code.indexOf("confirm_signer"), "before confirm_signer reads it");

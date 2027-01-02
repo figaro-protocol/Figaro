@@ -117,6 +117,24 @@ holds_code() { # <address>
   [ -n "$code" ] && [ "$code" != "0x" ]
 }
 
+# The swap venue stands on the chain. Where SWAP_ROUTER is set,
+# script/DeployBase.s.sol requires PERMIT2 and a SwapRouter02 at SWAP_ROUTER
+# (_requireSwapVenue). The treasury's Safe is created before forge runs, so a
+# venue that is not on the chain is refused before any transaction; the script
+# still probes the router for behavior. Reads SWAP_ROUTER, PERMIT2, RPC_URL,
+# ACTUAL_CHAIN_ID and CHAIN_NAME.
+guard_swap_venue_code() {
+  [ -n "${SWAP_ROUTER:-}" ] || return 0
+  local venue
+  for venue in PERMIT2 SWAP_ROUTER; do
+    if ! holds_code "${!venue}"; then
+      echo "❌ Refusing to deploy — $venue=${!venue} holds no code on chain $ACTUAL_CHAIN_ID ($CHAIN_NAME)."
+      echo "   script/DeployBase.s.sol requires Permit2 and a Uniswap SwapRouter02 (_requireSwapVenue)."
+      exit 1
+    fi
+  done
+}
+
 # ── The signer ───────────────────────────────────────────────────────────────
 # A public chain's deploy signs on a Ledger, never with a key in the
 # environment. DEPLOYER_ADDRESS names the deployer and DEPLOYER_LEDGER_HD_PATH
@@ -397,11 +415,17 @@ guard_swap_venue() {
   echo "   swap coordinator's router     = $SWAP_ROUTER, Permit2 = $PERMIT2 (as $EXPECTED_FILE states)"
 }
 
+# read_relay_key: sets RELAY_BIN (the release build unless the environment
+# names one) and RELAY_KEY, the verification key that relay holds.
+read_relay_key() {
+  RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
+  [ -x "$RELAY_BIN" ] || { echo "❌ no release relay at $RELAY_BIN to read the verification key from: build it by the release recipe (scripts/prover-box/build-guest.sh, then build-sequencer.sh)"; exit 1; }
+  RELAY_KEY=$(relay_vkey "$RELAY_BIN") || { echo "❌ $RELAY_BIN --vkey printed no key"; exit 1; }
+}
+
 guard_program_vkey() {
   EXPECTED_FILE="${EXPECTED_FILE:-$REPO_ROOT/deployments/${ACTUAL_CHAIN_ID}.expected.json}"
-  RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
-  [ -x "$RELAY_BIN" ] || { echo "❌ Refusing to deploy — no release relay at $RELAY_BIN to read the verification key from"; exit 1; }
-  RELAY_KEY=$(relay_vkey "$RELAY_BIN") || { echo "❌ Refusing to deploy — $RELAY_BIN --vkey printed no key"; exit 1; }
+  read_relay_key
   if ! same_hex "$SP1_PROGRAM_VKEY" "$RELAY_KEY"; then
     echo "❌ Refusing to deploy — SP1_PROGRAM_VKEY=$SP1_PROGRAM_VKEY is not the key this checkout's relay holds,"
     echo "   $RELAY_KEY: a verifier that pins it could be proven on by no relay built here."
@@ -518,6 +542,11 @@ run_forge_script() { # <script path:contract>
 # unexplained.
 printed_address() { echo "$FORGE_OUT" | grep "$1" | grep -oE '0x[0-9a-fA-F]+' || true; }
 printed_number() { echo "$FORGE_OUT" | grep "$1" | grep -oE '[0-9]+$' || true; }
+# What a wrapper adds when it cannot read an address from a broadcast's output.
+warn_broadcast_unread() {
+  echo "   (The broadcast above may still have succeeded or partially succeeded —"
+  echo "   check the forge output and the chain directly before retrying.)"
+}
 parse_stack_addresses() {
   CORE_ADDR=$(printed_address 'NEXT_PUBLIC_FIGARO_CORE=')
   ATTESTATION_ADDR=$(printed_address 'NEXT_PUBLIC_ATTESTATION_COORDINATOR=')
@@ -528,8 +557,7 @@ parse_stack_addresses() {
 
   if [ -z "$CORE_ADDR" ]; then
     echo "❌ Could not parse FigaroCore address from forge output. Aborting record write."
-    echo "   (The broadcast above may still have succeeded or partially succeeded —"
-    echo "   check the forge output and the chain directly before retrying.)"
+    warn_broadcast_unread
     exit 1
   fi
 }

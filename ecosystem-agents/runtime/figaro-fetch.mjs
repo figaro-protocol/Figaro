@@ -25,10 +25,9 @@ import {
 import { frame } from "./dataChannel.mjs";
 import { openDeployment } from "./deployment.mjs";
 import { requireEnv } from "./env.mjs";
-import { errorText } from "./errorText.mjs";
-import { cidOfUri } from "@figaro-protocol/sdk";
+import { cidOfUri, errorMessage } from "@figaro-protocol/sdk";
 import { fetchUriText } from "./ipfsRead.mjs";
-import { fetchWitnessContent } from "./witnessContent.mjs";
+import { fetchWitnessContent, frameAttestationContent } from "./witnessContent.mjs";
 import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "./anchoredContent.mjs";
 
 function fail(message) {
@@ -37,7 +36,7 @@ function fail(message) {
 }
 
 /** The promise's value, or the run ends with its error's message. */
-const orFail = (promise) => promise.catch((e) => fail(errorText(e)));
+const orFail = (promise) => promise.catch((e) => fail(errorMessage(e)));
 
 const [, , mode, ...args] = process.argv;
 if (!mode) fail("usage: figaro-fetch <clause|agreement|process-design|profile|ipfs|witness> <ref>");
@@ -85,9 +84,7 @@ async function main() {
         const contentRef = args[0] ?? fail("usage: figaro-fetch witness <contentRef>");
         const hit = await orFail(fetchWitnessContent(contentRef));
         if (!hit) fail(`no published content for ${contentRef} — private, erased, or never published (absence, not an error)`);
-        console.log(frame({
-            source: "attestation-content", refKind: "cid", ref: hit.cid, content: hit.content,
-        }));
+        console.log(frameAttestationContent(hit));
         return;
     }
 

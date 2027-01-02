@@ -11,6 +11,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { currentConstants, propose } from "./propose-gas-constants.mjs";
 
 test("the resolve line gives the per-order cost and the overhead", () => {
@@ -63,4 +65,13 @@ test("a two-order resolve no dearer than a one-order resolve gives no slope", ()
 test("the tree's values are read from sdk/src/gasCeilings.ts", () => {
     const now = currentConstants();
     for (const [name, v] of Object.entries(now)) assert.equal(typeof v, "bigint", name);
+});
+
+test("the script's failure cuts an address it quotes to scheme and host", () => {
+    // A record that does not exist: the error quotes the path as it was given.
+    const script = fileURLToPath(new URL("./propose-gas-constants.mjs", import.meta.url));
+    const { status, stderr } = spawnSync("node", [script, "wss://provider.invalid/ws/SECRET"], { encoding: "utf8" });
+    assert.equal(status, 1);
+    assert.match(stderr, /propose-gas-constants: ENOENT.*wss:\/\/provider\.invalid'/);
+    assert.doesNotMatch(stderr, /SECRET/);
 });

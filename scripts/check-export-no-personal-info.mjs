@@ -23,6 +23,7 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pdfPages } from './pdf-text.mjs';
 import { filesUnder } from './files-under.mjs';
+import { selfTestCases } from './self-test-cases.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -167,14 +168,9 @@ function selfTest() {
         ['quiet: a bibliography entry', 'Genovese, F. R., and J. Example. 2023. “Title.”', { tokens: ['example'] }, false],
         ['quiet: another author with the given name', 'Acquisti, Jane, Curtis Taylor, and Liad Wagman. 2016.', { tokens: ['jane'] }, false],
     ];
-    let failed = 0;
+    const report = selfTestCases('personal-info');
     // One case: whether the scan fired, against whether it should have.
-    const expect = (label, got, fires) => {
-        if (got !== fires) {
-            failed++;
-            console.log(`  FAIL ${label}`);
-        } else console.log(`  ok   ${label}`);
-    };
+    const expect = (label, got, fires) => report.check(label, got === fires);
     for (const [label, text, opts, fires] of cases) expect(label, scanText(text, opts).length > 0, fires);
     // A published PDF is read through its text layer: an email in it fires,
     // and a PDF without one is quiet.
@@ -201,9 +197,7 @@ function selfTest() {
         expect(label, got, fires);
     }
     rmSync(dir, { recursive: true, force: true });
-    const total = cases.length + pdfCases.length + foundingCases.length;
-    console.log(failed ? `[personal-info] self-test: ${failed} case(s) failed` : `[personal-info] self-test: ${total} cases pass`);
-    return failed ? 1 : 0;
+    return report.finish();
 }
 
 function main(args) {

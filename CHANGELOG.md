@@ -15,6 +15,55 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The scripts, the workflows and the configuration hold each job once
+
+The audit of repeats went on to the deployment and devnet scripts, the agents' runtime, CI and the
+configuration files. Each job they did in two places is now done in one, and the faults met on the
+way are corrected. No path found loses, locks or misdirects a party's tokens. No contract and no
+part of the proof program changed.
+
+- **A credential is no longer printed when a Ledger signing fails.** Where `cast` failed without a
+  reason, the seeding scripts' error quoted its whole command line, which carries the RPC URL and
+  the key inside it. The error no longer quotes the command line, and a URL in what `cast` itself
+  wrote is cut to its scheme and host.
+- **The deployment scripts.** The mainnet wrapper refuses, before any transaction, a swap router or
+  a Permit2 address that holds no code, as the Sepolia wrapper did. `scripts/deploy-local.sh`
+  deploys to the local chain alone: it refuses any other chain and no longer reads `VERIFY`. Five
+  scripts refuse a wrong chain in the same words. `scripts/reclaim-stakes.mjs` waits before it asks
+  a busy node again; it used to ask at once. Two missing values no longer count as equal where a
+  check compares hashes or addresses. A seeding or signer policy run prints no warning of Node's
+  about a test file, since no script that runs against a public network reads one.
+- **The signer policy's guard.** `scripts/lint-signer-policy-lockstep.sh` accepts Multicall3 as a
+  contract a signer may call, since every policy derived from the SDK names it for the order fee's
+  bundle; it refused every such policy before. It reads the address from `sdk/src/orderFee.ts`, and
+  still refuses any other address outside the deployment record. CI now derives a policy and passes
+  it through the guard.
+- **The devnet scripts.** `RPC_URL` is the one setting that names another local node, and it
+  replaces `FIGARO_DEVNET_RPC_URL`. The seeding scripts read each setting from the environment, then
+  from `frontend/.env.local`, then from its default. The devnet proofs refuse any chain but the
+  local one, because they sign with Anvil's keys, which everyone knows. A seller's profile whose pin
+  returned no address is a failure and is no longer published at `ipfs://undefined`. The site's two
+  devnet browser suites share one seeding command, `npm run devnet:seed`.
+- **The agents' runtime.** The launcher grants the sandbox one file of `scripts/`,
+  `run-as-program.mjs`. An agreement and a process design are fetched and checked against their
+  hashes by one function, and recovered attestation content is framed by one function.
+- **CI's workflows and actions.** One action each installs the Playwright browser, installs the
+  pinned npm and writes the release's bill of materials, raises the monitors' issues, and reads the
+  maintainer's name from `CODEOWNERS`. `scripts/slither-gate.py` judges both Slither runs. The Kubo
+  and Tectonic releases stand in `tool-versions`. The Rust toolchain action refuses a version that
+  differs from the pinned channel. The workflows start on a change to the script files they use.
+- **The guards.** The listing of state-changing functions without an event no longer misses the
+  functions that follow two slashes inside a block comment. Documents and papers are refused the
+  same phrases, those that tell the protocol as having one equilibrium. The Vitest rules that refuse
+  a test which cannot fail stand once for the SDK and the site.
+- **The SDK's new exports.** The SDK exports `errorMessage`, `safeJsonParse`,
+  `safeJsonFromResponse`, `MAX_IPFS_DOCUMENT_BYTES`, and `DELEGATION_TYPES` with `ROOT_AUTHORITY`,
+  by which the DAO's delegation script signs. It also exports the content publishers, which were the
+  site's: `nodePublisher`, `pinServiceInterface`, `pinServiceInterfaces`,
+  `registerPinServiceInterface` and their types. No export of the SDK was removed or renamed.
+- **No commit hook is installed.** `husky`, `lint-staged` and the root `prepare` script are removed.
+  Run the checks of the area you changed before you push.
+
 ### Differences a party, an agent or a relay operator could meet, each made one
 
 An audit of repeats found jobs the code did in two places that behaved differently. Each is now done

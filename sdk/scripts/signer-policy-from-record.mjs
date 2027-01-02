@@ -41,6 +41,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { policyCallsFromRecord, checkPolicyCalls } from "../dist/signer/operatedCalls.js";
+import { DEVNET_CHAIN_ID, rpcUrlFromEnv } from "../../scripts/devnet-rpc.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
@@ -74,11 +75,10 @@ const calls = policyCallsFromRecord(record, token);
 if (calls.missing.length) { console.error(`cannot map: ${calls.missing.map((k) => `${k} (not in ${recordPath})`).join(", ")}`); process.exit(1); }
 // A record names no endpoint, and a deploy's RPC_URL may carry a provider key,
 // so RPC_URL serves only the devnet; any other chain needs a keyless one named.
-const DEVNET_CHAIN_ID = 31337;
 if (record.chainId === undefined || record.chainId === null) { console.error(`${recordPath} names no chainId, so no policy is written for it`); process.exit(1); }
 const isDevnet = Number(record.chainId) === DEVNET_CHAIN_ID;
 const rpcUrl = process.env.POLICY_RPC_URL || previous?.rpcUrl
-    || (isDevnet ? process.env.RPC_URL || "http://127.0.0.1:8545" : undefined);
+    || (isDevnet ? rpcUrlFromEnv() : undefined);
 if (!rpcUrl) {
     console.error(`no endpoint for chain ${record.chainId}: set POLICY_RPC_URL to a keyless public endpoint (RPC_URL serves only the devnet, chain ${DEVNET_CHAIN_ID})`);
     process.exit(1);

@@ -58,6 +58,9 @@ import sys
 import tempfile
 import time
 
+sys.dont_write_bytecode = True
+from replace_once import replace_once
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CORE = "src/core/kernel/FigaroCore.sol"
@@ -245,9 +248,10 @@ def make_tree(dest, harness, mutant):
         raise SystemExit(f"mutant {mutant}: {path} is not among the files {harness} reads")
     src = open(target).read()
     for old, new in edits:
-        if src.count(old) != 1:
-            raise SystemExit(f"mutant {mutant}: its text stands {src.count(old)} times in {path}, not once:\n{old}")
-        src = src.replace(old, new)
+        try:
+            src = replace_once(src, old, new)
+        except ValueError as e:
+            raise SystemExit(f"mutant {mutant}: in {path}, {e}:\n{old}")
     open(target, "w").write(src)
 
 

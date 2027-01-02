@@ -60,6 +60,33 @@ export async function fetchAnchoredClauseSpec(clause, options = {}) {
 }
 
 /**
+ * A document the registry keys by its parsed form: fetched, parsed as
+ * untrusted JSON, checked for its shape and then against its anchor.
+ *
+ * `accepts` says whether the parsed value has the document's shape, `anchor`
+ * is the SDK's check (`null` when the key differs), and `recompute` names the
+ * key the served document does give, for the reason of the absence, in the
+ * words `verb` and `noKey`.
+ *
+ * @returns `{ value, text }` (what `anchor` returned), or `{ absent }`.
+ */
+async function fetchAnchored({ uri, key, notA, accepts, anchor, recompute, verb, noKey }, options) {
+    const text = await fetchUriText(uri, options);
+    if (text === null) return { absent: "not served" };
+    const parsed = parseUntrusted(text);
+    if (parsed === null || typeof parsed !== "object" || !accepts(parsed)) return { absent: notA };
+    const value = anchor(parsed, key);
+    if (value !== null) return { value, text };
+    let recomputed;
+    try {
+        recomputed = recompute(parsed);
+    } catch {
+        recomputed = noKey;
+    }
+    return { absent: `${verb} ${recomputed}, the registry anchors ${key}` };
+}
+
+/**
  * A registered agreement's document, verified against its agreement hash:
  * `agreementHashOf` of the parsed document (the root over its composed
  * clauses — the editorial fields are outside the key) must equal the key. Read from the
@@ -72,23 +99,17 @@ export async function fetchAnchoredClauseSpec(clause, options = {}) {
  *          every gateway failed to answer.
  */
 export async function fetchAnchoredRegisteredAgreement(agreement, options = {}) {
-    const text = await fetchUriText(agreement.contentURI, options);
-    if (text === null) return { absent: "not served" };
-    const parsed = parseUntrusted(text);
-    if (parsed === null || typeof parsed !== "object" || parsed.clauses === null || typeof parsed.clauses !== "object") {
-        return { absent: "not a registered agreement" };
-    }
-    const composed = anchorRegisteredAgreement(parsed, agreement.agreementHash);
-    if (composed === null) {
-        let recomputed;
-        try {
-            recomputed = agreementHashOf(parsed);
-        } catch {
-            recomputed = "no key";
-        }
-        return { absent: `keys to ${recomputed}, the registry anchors ${agreement.agreementHash}` };
-    }
-    return { composed, text };
+    const { value: composed, text, absent } = await fetchAnchored({
+        uri: agreement.contentURI,
+        key: agreement.agreementHash,
+        notA: "not a registered agreement",
+        accepts: (parsed) => parsed.clauses !== null && typeof parsed.clauses === "object",
+        anchor: anchorRegisteredAgreement,
+        recompute: agreementHashOf,
+        verb: "keys to",
+        noKey: "no key",
+    }, options);
+    return absent ? { absent } : { composed, text };
 }
 
 /**
@@ -100,20 +121,15 @@ export async function fetchAnchoredRegisteredAgreement(agreement, options = {}) 
  *          every gateway failed to answer.
  */
 export async function fetchAnchoredProcessDesign(registered, options = {}) {
-    const text = await fetchUriText(registered.contentURI, options);
-    if (text === null) return { absent: "not served" };
-    const processDesign = parseUntrusted(text);
-    if (processDesign === null || typeof processDesign !== "object" || !Array.isArray(processDesign.agreements)) {
-        return { absent: "not a process design" };
-    }
-    if (anchorProcessDesign(processDesign, registered.processDesignHash) === null) {
-        let recomputed;
-        try {
-            recomputed = processDesignHashOf(processDesign);
-        } catch {
-            recomputed = "no root";
-        }
-        return { absent: `hashes to ${recomputed}, the registry anchors ${registered.processDesignHash}` };
-    }
-    return { processDesign, text };
+    const { value: processDesign, text, absent } = await fetchAnchored({
+        uri: registered.contentURI,
+        key: registered.processDesignHash,
+        notA: "not a process design",
+        accepts: (parsed) => Array.isArray(parsed.agreements),
+        anchor: anchorProcessDesign,
+        recompute: processDesignHashOf,
+        verb: "hashes to",
+        noKey: "no root",
+    }, options);
+    return absent ? { absent } : { processDesign, text };
 }

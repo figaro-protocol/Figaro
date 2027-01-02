@@ -13,12 +13,9 @@
  * by whoever hands the bytes to a model.
  */
 
-import { cidOfUri, readCappedBytes } from "@figaro-protocol/sdk";
+import { MAX_IPFS_DOCUMENT_BYTES, cidOfUri, readCappedBytes } from "@figaro-protocol/sdk";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
-/** 8 MiB. A gateway can serve an arbitrarily large block; a reader that does
- *  not cap is a reader an attacker sizes. */
-const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 
 /** The configured gateways, in order, DEDUPED — `IPFS_GATEWAY_URL` first, then
  *  `IPFS_FALLBACK_GATEWAY_URL`. Only what the host configured: no gateway is
@@ -62,7 +59,7 @@ async function fetchCapped(url, timeoutMs, maxBytes) {
  * different facts, and a caller that cannot tell them apart reports absence
  * for an outage.
  */
-export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = DEFAULT_MAX_BYTES } = {}) {
+export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_IPFS_DOCUMENT_BYTES } = {}) {
     if (gateways.length === 0) throw new Error("no IPFS gateway configured (set IPFS_GATEWAY_URL)");
     const failures = [];
     let unresolved = false;
@@ -88,7 +85,7 @@ export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs
  */
 export async function fetchUriBytes(uri, options = {}) {
     if (uri.startsWith("https://")) {
-        const { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = DEFAULT_MAX_BYTES } = options;
+        const { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = MAX_IPFS_DOCUMENT_BYTES } = options;
         const got = await fetchCapped(uri, timeoutMs, maxBytes);
         if (got.bytes) return got.bytes;
         if (got.unresolved) return null;

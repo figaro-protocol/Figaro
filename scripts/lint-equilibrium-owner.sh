@@ -24,6 +24,10 @@ if [ "${1:-}" = "--self-test" ]; then
     # A paper that names only one must fail it too.
     mkdir -p "$tmp/papers/one"; echo 'Cooperation is an equilibrium between the buyer and each seller.' > "$tmp/papers/one/page.tsx"
     if FIGARO_EQ_PAPERS="$tmp/papers" bash "$0" >/dev/null 2>&1; then echo "❌ self-test: a paper without the sellers' equilibrium passed"; exit 1; fi
+    # One list of refused phrases serves documents and papers: a phrase once refused only in
+    # papers must fail a document.
+    { cat docs/THEORY.md; echo 'Cooperation is an equilibrium.'; } > "$tmp/single.md"
+    if FIGARO_EQ_THEORY_NAMES="$tmp/single.md" bash "$0" >/dev/null 2>&1; then echo "❌ self-test: a document telling one equilibrium passed"; exit 1; fi
     echo "[equilibrium-owner] self-test ok — the behavioral paper's table and both Nash equilibria are checked"
     exit 0
 fi
@@ -113,29 +117,35 @@ done
 node -e '
 const m=require("./'"$MODULE"'").mechanisms; process.exit(Array.isArray(m)&&m.length===2&&m.every(x=>x.nash_equilibrium&&x.players)?0:1)' || {
     echo "❌ equilibrium drift: $MODULE must hold the two mechanisms, each with its players and its Nash equilibrium"; fail=1; }
+# require_names <file> <pattern>... — <file> names both Nash equilibria, by each pattern.
+require_names() {
+    local file="$1" flat want; shift
+    flat="$(tr -s ' \n' ' ' < "$file")"
+    for want in "Nash equilibri" "$@"; do
+        grep -qiE -- "$want" <<<"$flat" || { echo "❌ equilibrium drift: $file does not name both Nash equilibria (no match for: $want)"; fail=1; }
+    done
+}
+# refuse_one <file> — no phrase of <file> tells the protocol as having one equilibrium. A bare
+# "equilibrium" stays right for another author's game, so only the phrases that meant the
+# protocol's are refused.
+ONE_EQUILIBRIUM='no second mechanism|cooperation is (an|the) equilibrium|MAD equilibrium|(a|the) second equilibrium|mechanism(&rsquo;|’|.)s equilibrium'
+refuse_one() {
+    if tr -s ' \n' ' ' < "$1" | grep -qiE -- "$ONE_EQUILIBRIUM"; then
+        echo "❌ equilibrium drift: $1 reads as if the protocol had one equilibrium"; fail=1
+    fi
+}
 for f in "${FIGARO_EQ_THEORY_NAMES:-$THEORY}" docs/LEXICON.md README.md "$KERNEL_PAGE" frontend/public/llms.txt \
     "frontend/app/(marketing)/(research)/research/page.tsx" docs-site/site/protocol/the-bond.mdx \
     ecosystem-agents/figaro-operator.md; do
-    flat="$(tr -s ' \n' ' ' < "$f")"
-    for want in "Nash equilibri" "the buyer and (each|the) seller" "among (the|all the) sellers|the sellers of one process"; do
-        grep -qiE -- "$want" <<<"$flat" || { echo "❌ equilibrium drift: $f does not name both Nash equilibria (no match for: $want)"; fail=1; }
-    done
+    require_names "$f" "the buyer and (each|the) seller" "among (the|all the) sellers|the sellers of one process"
 done
-for f in "$KERNEL_PAGE" "$PAPER" "frontend/app/(marketing)/(research)/research/page.tsx" docs/*.md docs-site/site/*/*.mdx; do
-    if tr -s ' \n' ' ' < "$f" | grep -qiE 'no second mechanism|cooperation is the equilibrium|MAD equilibrium|the second equilibrium'; then
-        echo "❌ equilibrium drift: $f reads as if the protocol had one equilibrium"; fail=1
-    fi
+for f in "$KERNEL_PAGE" "$PAPER" "frontend/app/(marketing)/(research)/research/page.tsx" docs/*.md docs-site/site/*/*.mdx ${FIGARO_EQ_THEORY_NAMES:+"$FIGARO_EQ_THEORY_NAMES"}; do
+    refuse_one "$f"
 done
-# Every paper states the mechanism, so every paper names both. A bare "equilibrium" stays right
-# for another author's game, so only the phrases that meant the protocol's are refused.
+# Every paper states the mechanism, so every paper names both.
 for f in "${FIGARO_EQ_PAPERS:-frontend/app/(marketing)/papers}"/*/page.tsx; do
-    flat="$(tr -s ' \n' ' ' < "$f")"
-    for want in "Nash equilibri" "between the (buyer|importer|passenger) and (each|the) (seller|provider)" "among the (sellers|providers)"; do
-        grep -qiE -- "$want" <<<"$flat" || { echo "❌ equilibrium drift: $f does not name both Nash equilibria (no match for: $want)"; fail=1; }
-    done
-    if grep -qiE 'cooperation is (an|the) equilibrium|(a|the) second equilibrium|mechanism(&rsquo;|’|.)s equilibrium' <<<"$flat"; then
-        echo "❌ equilibrium drift: $f reads as if the protocol had one equilibrium"; fail=1
-    fi
+    require_names "$f" "between the (buyer|importer|passenger) and (each|the) (seller|provider)" "among the (sellers|providers)"
+    refuse_one "$f"
 done
 if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "[equilibrium-owner] clean — Lean, THEORY.md, the paper, the behavioral paper's table, the mechanism page, and the FAQ agree with $MODULE"

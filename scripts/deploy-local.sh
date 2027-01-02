@@ -11,8 +11,12 @@ set -e
 #        MockSwapVenue), FigaroBatchVerifier, MockERC20, MockPermitToken.
 #
 # Usage:
-#   ./scripts/deploy-local.sh                                  # Anvil (default)
-#   RPC_URL=https://... PRIVATE_KEY=0x... ./scripts/deploy-local.sh  # Any chain
+#   ./scripts/deploy-local.sh                          # Anvil (default)
+#   RPC_URL=http://127.0.0.1:8546 ./scripts/deploy-local.sh   # another local node
+#
+# The devnet alone (chain 31337): script/Deploy.s.sol deploys the mock proof
+# verifier, which refuses every other chain. A public chain is deployed to by
+# scripts/deploy-sepolia.sh and scripts/deploy-mainnet.sh.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -27,14 +31,18 @@ CORE_DEPLOYMENT="$DEPLOY_DIR/local.json"
 # signature as "This is a deceptive request" because those exact addresses
 # host flagged contracts on public chains. A fresh deployer per deploy
 # yields per-machine-unique addresses — which is also what a real network
-# deployment looks like. An explicit PRIVATE_KEY env still wins (the
-# testnet/mainnet path). Deploy.s.sol mints to anvil[0..19] explicitly,
+# deployment looks like. An explicit PRIVATE_KEY env still wins. Deploy.s.sol mints to anvil[0..19] explicitly,
 # so no fixture depends on the deployer identity.
 # anvil[0] is anvil_accounts' (the one copy, test/fixtures/anvilAccounts.ts);
 # the local node holds it unlocked, so it sends with no key written here.
 # shellcheck source=devstack-common.sh
 source "$SCRIPT_DIR/devstack-common.sh"
 RPC_URL="${RPC_URL:-$DEVNET_RPC_URL}"
+CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
+if [ "$CHAIN_ID" != "31337" ]; then
+    echo "❌ deploy-local.sh deploys to the devnet (chain 31337) alone; the node at RPC_URL answers chain ${CHAIN_ID:-(none)}."
+    exit 1
+fi
 if [ -z "${PRIVATE_KEY:-}" ]; then
     PRIVATE_KEY="0x$(openssl rand -hex 32)"
     DEPLOYER_ADDR=$(cast wallet address --private-key "$PRIVATE_KEY")
@@ -44,16 +52,6 @@ if [ -z "${PRIVATE_KEY:-}" ]; then
         --rpc-url "$RPC_URL" >/dev/null
 fi
 export PRIVATE_KEY
-
-# Optional: --verify flag for Etherscan contract verification
-VERIFY_FLAG=""
-if [ "${VERIFY:-}" = "true" ] || [ "${VERIFY:-}" = "1" ]; then
-    if [ -z "${ETHERSCAN_API_KEY:-}" ]; then
-        echo "⚠️  VERIFY=true but ETHERSCAN_API_KEY is not set. Skipping verification."
-    else
-        VERIFY_FLAG="--verify"
-    fi
-fi
 
 # The guest fingerprint the batch verifier pins: the sequencer this tree
 # built reports its own (`sequencer --vkey`; the first derivation takes
@@ -89,7 +87,7 @@ echo "📝 Running forge script..."
 # hanging the whole deploy. Slightly slower; far more reliable.
 FORGE_OUT=$(forge script script/Deploy.s.sol:Deploy \
     --rpc-url "$RPC_URL" \
-    --broadcast --slow --via-ir $VERIFY_FLAG 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
+    --broadcast --slow --via-ir 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
 echo "$FORGE_OUT"
 
 # ── Parse addresses from console.log output ─────────────────────────────────
@@ -168,7 +166,6 @@ drop_env() {
 # (scripts/fixtures/multicall3-runtime-code.json and
 # delegation-framework-runtime-code.json, both read from a public chain), and
 # what the chain then holds is checked against the hash the fixture states.
-CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
 set_fixture_code() { # <name> <address> <code> <code hash>
   if [ "$(cast code "$2" --rpc-url "$RPC_URL")" != "0x" ]; then return 0; fi
   cast rpc anvil_setCode "$2" "$3" --rpc-url "$RPC_URL" > /dev/null
@@ -178,16 +175,14 @@ set_fixture_code() { # <name> <address> <code> <code hash>
   fi
   echo "   $1 set at $2"
 }
-if [ "$CHAIN_ID" = "31337" ]; then
-  MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
-  set_fixture_code Multicall3 "$(jq -r .address "$MULTICALL3_FIXTURE")" \
-    "$(jq -r .code "$MULTICALL3_FIXTURE")" "$(jq -r .codeHash "$MULTICALL3_FIXTURE")"
-  FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
-  for name in $(jq -r '.contracts | keys[]' "$FRAMEWORK_FIXTURE"); do
-    set_fixture_code "$name" "$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")" \
-      "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")"
-  done
-fi
+MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
+set_fixture_code Multicall3 "$(jq -r .address "$MULTICALL3_FIXTURE")" \
+  "$(jq -r .code "$MULTICALL3_FIXTURE")" "$(jq -r .codeHash "$MULTICALL3_FIXTURE")"
+FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
+for name in $(jq -r '.contracts | keys[]' "$FRAMEWORK_FIXTURE"); do
+  set_fixture_code "$name" "$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")" \
+    "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")"
+done
 
 # ── Write frontend/.env.local ─────────────────────────────────────────────────
 echo ""
@@ -218,7 +213,7 @@ done
 # IPFS service endpoints — default to the local Kubo daemon. Set only if
 # absent, so a custom endpoint configured by hand survives a redeploy.
 default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_API_URL"     "http://127.0.0.1:5001"
-default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_GATEWAY_URL" "http://127.0.0.1:8080"
+default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_GATEWAY_URL" "$DEVNET_IPFS_GATEWAY_URL"
 # Devnet has no second gateway — the local Kubo node is the whole chain.
 default_env "$CORE_ENV" "NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL" ""
 # XMTP network: the public dev network on the devnet (empty = dev).
@@ -292,11 +287,7 @@ echo "   Deployment: $CORE_DEPLOYMENT"
 
 echo ""
 echo "📎 Populating clauses, agreements and reference process designs (pin → IPFS, anchor → the list of keys, each under its kind)..."
-(cd "$REPO_ROOT/frontend" && \
-    NEXT_PUBLIC_KEY_REGISTRY="$KEY_ADDR" \
-    PROCESS_DESIGN_TOKEN_ADDRESS="$TOKEN_ADDR" \
-    DEPLOYMENT_RECORD="$CORE_DEPLOYMENT" \
-    node scripts/populate-clauses.mjs)
+populate_devnet_clauses "$KEY_ADDR" "$TOKEN_ADDR" "$CORE_DEPLOYMENT"
 
 # ── What must hold, checked against the chain ────────────────────────────────
 # deployments/31337.expected.json states, ahead of the deploy, what the stack
@@ -304,14 +295,11 @@ echo "📎 Populating clauses, agreements and reference process designs (pin →
 # the chain against it. `forge script --via-ir` above leaves the deploy's own
 # compiled artifacts in out/, so each contract's code is compared too. The
 # devnet run is the rehearsal of deployments/1.expected.json.
-# Run on a devnet only: the expectations are 31337's.
-if [ "$CHAIN_ID" = "31337" ]; then
-    echo ""
-    echo "🔎 Checking the deployment against deployments/31337.expected.json..."
-    # The check fetches each registered clause's spec to read its held-values
-    # hint, through the gateway of the node the step above pinned them to.
-    RPC_URL="$RPC_URL" IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-${NEXT_PUBLIC_IPFS_GATEWAY_URL:-http://127.0.0.1:8080}}" \
-        node "$REPO_ROOT/scripts/check-deployment.mjs" \
-        "$REPO_ROOT/.deployments/local.json" "$REPO_ROOT/deployments/31337.expected.json" \
-        --artifacts "$REPO_ROOT/out"
-fi
+echo ""
+echo "🔎 Checking the deployment against deployments/31337.expected.json..."
+# The check fetches each registered clause's spec to read its held-values
+# hint, through the gateway of the node the step above pinned them to.
+RPC_URL="$RPC_URL" IPFS_GATEWAY_URL="${IPFS_GATEWAY_URL:-${NEXT_PUBLIC_IPFS_GATEWAY_URL:-$DEVNET_IPFS_GATEWAY_URL}}" \
+    node "$REPO_ROOT/scripts/check-deployment.mjs" \
+    "$REPO_ROOT/.deployments/local.json" "$REPO_ROOT/deployments/31337.expected.json" \
+    --artifacts "$REPO_ROOT/out"

@@ -120,11 +120,14 @@ function locate(text, { tex, before, after }) {
 // ── Run ─────────────────────────────────────────────────────────────────────
 let failed = false;
 const report = [];
+/** Each paper's running header, as its page states it. */
+const headers = new Map();
 
 for (const slug of slugs) {
     const html = readFileSync(join(papersDir, slug, "index.html"), "utf8");
     const { document } = new JSDOM(html).window;
     const header = document.querySelector(".paper-watermark")?.textContent ?? "";
+    headers.set(slug, header);
     const raw = pdfText(join(papersDir, slug, `${slug}.pdf`), header);
     const text = canon(raw);
 
@@ -150,7 +153,7 @@ for (const slug of slugs) {
 const tsi = "transaction-scoped-institutions";
 if (slugs.includes(tsi)) {
     const path = join(papersDir, tsi, `${tsi}.pdf`);
-    const raw = pdfText(path, "Figaro Protocol · Preprint");
+    const raw = pdfText(path, headers.get(tsi));
     const text = canon(raw);
     const cases = [
         ["§2", "the buyer bonds twice the payment", "the buyer bonds twice the payment P, and the seller bonds twice the value G ≥ P the process has accumulated"],

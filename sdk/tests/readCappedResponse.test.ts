@@ -127,4 +127,11 @@ describe("readCappedBytes — the edges of each check", () => {
         expect(await readCappedBytes({ headers: headers(), body: { getReader: () => reader } } as never, 8)).toBeNull();
         expect(canceled).toBe(true);
     });
+
+    it("still refuses a body over the cap, declared or streamed, when the host's stream cannot be canceled", async () => {
+        const cancel = async () => { throw new Error("connection reset"); };
+        expect(await readCappedBytes({ headers: headers(9), body: { cancel } } as never, 8)).toBeNull();
+        const reader = { read: async () => ({ done: false, value: new Uint8Array(9) }), cancel, releaseLock: () => {} };
+        expect(await readCappedBytes({ headers: headers(), body: { getReader: () => reader } } as never, 8)).toBeNull();
+    });
 });

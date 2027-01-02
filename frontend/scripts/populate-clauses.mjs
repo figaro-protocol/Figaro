@@ -125,8 +125,8 @@
  *                           token, so seed specs outlive any one laptop)
  *   IPFS_PIN_SERVICE_API  — that service's endpoint, required with the token
  *   IPFS_PIN_SERVICE_INTERFACE — the interface it speaks, by its registered
- *                           role name (`lib/shared/contentPublishers.ts`);
- *                           unset, the app's default (`scripts/contentPublish.mjs`)
+ *                           role name (`sdk/src/contentPublishers.ts`);
+ *                           unset, the default (`scripts/publish-content.mjs`)
  *   IPFS_WARM_GATEWAY_URL — after every pin-service pin, fetch the CID once
  *                           through this public gateway so it resolves and
  *                           caches the content BEFORE a visitor asks (a fresh
@@ -134,9 +134,9 @@
  *                           provider record propagates). Default https://ipfs.io
  *                           when a pin service is used; empty disables.
  */
-import { loadAppPublishing } from './contentPublish.mjs';
-import { readEnvLocal } from './env-local.mjs';
-import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
+import { readSeedSettings } from '../../scripts/env-local.mjs';
+import { commaList } from '../../scripts/env-lines.mjs';
+import { pinFile, pinJSON, pinService } from '../../scripts/publish-content.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -162,8 +162,8 @@ import { SAFE_ABI } from '../../scripts/safe-treasury.mjs';
 import { isProgram } from '../../scripts/run-as-program.mjs';
 import { chainOf } from '../../scripts/chain-of.mjs';
 import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
-import { failed } from '../../scripts/url-host.mjs';
-import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
+import { failed, withUrlHosts } from '../../scripts/url-host.mjs';
+import { ANVIL_MNEMONIC, DEVNET_CHAIN_ID, rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Canonical Layer-A specs / the list of keys (clause kind) seed data — the single origin,
@@ -178,9 +178,9 @@ export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
  *  the list of keys (agreement kind) and whose process designs anchor on the list of keys under the process design kind at
  *  populate time (affixed documents in `process-designs/documents/`). */
 export const PROCESS_DESIGNS_DIR = path.resolve(__dirname, '../../process-designs');
-const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
+const RPC_URL = rpcUrlFromEnv();
 
-export const LOCAL_ANVIL = defineChain(chainOf(31337, RPC_URL, 'Localhost'));
+export const LOCAL_ANVIL = defineChain(chainOf(DEVNET_CHAIN_ID, RPC_URL, 'Localhost'));
 
 /** Resolve the ACTUAL chain at RPC_URL (devnet 31337, Sepolia 11155111, …).
  *  The chain id is read from the node, never assumed — a hardcoded devnet
@@ -281,55 +281,48 @@ export function planVaultApprovals({ threshold, executor, executorCounts, standi
  *  from the device at construction, so a wrong derivation index surfaces
  *  before anything is signed. */
 export function ledgerWalletClient({ hdPath, rpcUrl, log = console.log }) {
-    let address;
-    for (let attempt = 1; ; attempt++) {
-        try {
-            address = execFileSync('cast', ['wallet', 'address', '--ledger', '--hd-path', hdPath], {
-                stdio: ['inherit', 'pipe', 'pipe'],
-            }).toString().trim();
-            break;
-        } catch (err) {
-            const stderr = (err.stderr ?? '').toString();
-            if (!/Could not connect to Ledger device/.test(stderr) || attempt >= LEDGER_RETRIES) {
-                throw new Error(`Ledger address read failed after ${attempt} attempt(s): ${stderr.trim() || err.message.split('\n')[0]}`);
-            }
-            log(`  … Ledger not reachable (attempt ${attempt}/${LEDGER_RETRIES}) — unlock it, open the Ethereum app, quit Ledger Live; retrying in ${LEDGER_RETRY_MS / 1000}s`);
-            execFileSync('sleep', [String(LEDGER_RETRY_MS / 1000)]);
-        }
-    }
+    const address = castOnLedger('Ledger address read', ['wallet', 'address', '--ledger', '--hd-path', hdPath], log).trim();
     return {
         account: { address },
-        async writeContract({ address: to, abi, functionName, args = [], value }) {
+        async writeContract({ address: to, abi, functionName, args = [], value = 0n }) {
             const fn = abi.find((item) => item.type === 'function' && item.name === functionName);
             if (!fn) throw new Error(`ledgerWalletClient: ${functionName} is not in the given ABI`);
             const sig = `${functionName}(${fn.inputs.map((input) => input.type).join(',')})`;
             const argv = args.map((a) => (typeof a === 'bigint' ? a.toString() : String(a)));
             const valueArgs = value ? ['--value', value.toString()] : [];
             log(`  ⧗ Ledger ${hdPath} (${address}): sign ${sig} → ${to}${value ? ` with ${value} wei` : ''} on the device — verify the address on its screen`);
-            // The device locks itself between the chain confirmations that
-            // pace the taps; an unreachable device is a wait, not a failure
-            // of the nudge (every step before this one is already on-chain and
-            // idempotent). Retry until it answers or the maintainer gives up.
-            for (let attempt = 1; ; attempt++) {
-                try {
-                    const out = execFileSync('cast', [
-                        'send', '--ledger', '--hd-path', hdPath, '--rpc-url', rpcUrl, '--json', ...valueArgs,
-                        to, sig, ...argv,
-                    ], { stdio: ['inherit', 'pipe', 'pipe'] }).toString();
-                    return JSON.parse(out).transactionHash;
-                } catch (err) {
-                    const stderr = (err.stderr ?? '').toString();
-                    if (!/Could not connect to Ledger device/.test(stderr) || attempt >= LEDGER_RETRIES) {
-                        // Never echo cast's command line: it carries the RPC URL (a keyed endpoint).
-                        throw new Error(`Ledger signing failed after ${attempt} attempt(s): ${stderr.trim() || err.message.split('\n')[0]}`);
-                    }
-                    log(`  … Ledger not reachable (attempt ${attempt}/${LEDGER_RETRIES}) — unlock it, open the Ethereum app, quit Ledger Live; retrying in ${LEDGER_RETRY_MS / 1000}s`);
-                    await new Promise((r) => setTimeout(r, LEDGER_RETRY_MS));
-                }
-            }
+            const out = castOnLedger('Ledger signing', [
+                'send', '--ledger', '--hd-path', hdPath, '--rpc-url', rpcUrl, '--json', ...valueArgs,
+                to, sig, ...argv,
+            ], log);
+            return JSON.parse(out).transactionHash;
         },
     };
 }
+
+/** What `cast` prints for `args`, asked again while the device does not answer.
+ *  The device locks itself between the chain confirmations that pace the taps;
+ *  an unreachable device is a wait, not a failure of the nudge (every step
+ *  before this one is already on-chain and idempotent). Retried until it
+ *  answers or the maintainer gives up. A failure never quotes cast's command
+ *  line, which carries the RPC URL (a keyed endpoint): Node's own message does,
+ *  so it is not used, and a URL in what cast wrote is cut to scheme and host. */
+function castOnLedger(what, args, log) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return execFileSync('cast', args, { stdio: ['inherit', 'pipe', 'pipe'] }).toString();
+        } catch (err) {
+            const stderr = (err.stderr ?? '').toString();
+            if (!/Could not connect to Ledger device/.test(stderr) || attempt >= LEDGER_RETRIES) {
+                const said = stderr.trim() || `cast ended with ${err.status ?? err.code}`;
+                throw new Error(`${what} failed after ${attempt} attempt(s): ${withUrlHosts(said)}`);
+            }
+            log(`  … Ledger not reachable (attempt ${attempt}/${LEDGER_RETRIES}) — unlock it, open the Ethereum app, quit Ledger Live; retrying in ${LEDGER_RETRY_MS / 1000}s`);
+            execFileSync('sleep', [String(LEDGER_RETRY_MS / 1000)]);
+        }
+    }
+}
+const LEDGER_RETRY_MS = 10_000;
 const LEDGER_RETRIES = 60;
 
 /** A wallet client that sends as `address` on an Anvil node, which signs for it
@@ -371,7 +364,7 @@ export async function registrarWalletClient({ chain, rpcUrl }) {
  *  with a line that says so, and the owners the threshold still needs are
  *  impersonated (`ownersToImpersonate`); the first client left executes. */
 export async function vaultOwnerClients({ chain, rpcUrl, publicClient, vault, log = console.log }) {
-    const keys = (process.env.VAULT_OWNER_KEYS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const keys = commaList(process.env.VAULT_OWNER_KEYS);
     let clients = keys.map((k) => createWalletClient({ account: privateKeyToAccount(k), chain, transport: http(rpcUrl) }));
     if (process.env.VAULT_LEDGER_HD_PATH) clients.push(ledgerWalletClient({ hdPath: process.env.VAULT_LEDGER_HD_PATH, rpcUrl }));
     const preferred = process.env.VAULT_IMPERSONATE_OWNER;
@@ -396,7 +389,6 @@ export async function vaultOwnerClients({ chain, rpcUrl, publicClient, vault, lo
     }
     return clients;
 }
-const LEDGER_RETRY_MS = 10_000;
 
 /** The vault's owners and threshold, read from the contract in the interface
  *  it speaks (`vaultInterface`): a Safe's `getOwners()` and `getThreshold()`,
@@ -564,68 +556,6 @@ async function pinAndRegister({ publicClient, walletClient, registry, ipfsApiUrl
         nonce: BigInt(key), what: `the registration of ${what}`, log,
     });
     return contentURI;
-}
-
-/** The pinning service the environment names (`IPFS_PIN_SERVICE_JWT` with
- *  `IPFS_PIN_SERVICE_API`), or null when it names none and the bytes go to
- *  the node alone. Public seeding pins under the DAO's own token, so seed
- *  specs outlive any one laptop; the devnet leaves it unset and pins to local
- *  Kubo. The publish itself goes through the app's own publishers
- *  (`scripts/contentPublish.mjs`). */
-export function pinService() {
-    if (!(process.env.IPFS_PIN_SERVICE_JWT ?? '')) return null;
-    return { api: (process.env.IPFS_PIN_SERVICE_API ?? '').replace(/\/$/, '') };
-}
-
-/** Publish `bytes` through the app's publishers, at the target the
- *  environment names over the node at `apiUrl`; warm the gateway for content
- *  that sits at a service. Returns the checked address. */
-async function pinBytes(apiUrl, bytes) {
-    const { publishers, checkContentAddress } = await loadAppPublishing();
-    const target = publishTargetFromEnv(publishers, apiUrl);
-    const cid = await publishBytesWith(target, checkContentAddress, bytes).catch((err) => {
-        throw new Error(target.service ? err.message : `${err.message} (is Kubo running at ${apiUrl}?)`);
-    });
-    if (target.service) await warmGateway(cid);
-    return cid;
-}
-
-/** The public gateway a pin is warmed through (pin-service runs only). */
-function warmGatewayUrl() {
-    if (!pinService()) return null;
-    const url = process.env.IPFS_WARM_GATEWAY_URL ?? 'https://ipfs.io';
-    return url ? url.replace(/\/$/, '') : null;
-}
-
-/** Ask the public gateway for the CID once so it fetches + caches it now.
- *  Best-effort: a gateway timeout is logged, never fatal — the pin itself is
- *  already durable and any gateway serves it once the record propagates. */
-export async function warmGateway(cid, log = console.log) {
-    const base = warmGatewayUrl();
-    if (!base) return false;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 90_000);
-    try {
-        const res = await fetch(`${base}/ipfs/${cid}`, { signal: controller.signal });
-        if (res.ok) { log(`  · warmed ${base}/ipfs/${cid}`); return true; }
-        log(`  · warm ${cid} via ${base}: HTTP ${res.status} (gateway will fetch on first visit)`);
-    } catch (err) {
-        log(`  · warm ${cid} via ${base}: ${err?.name === 'AbortError' ? 'timed out' : err?.message} (gateway will fetch on first visit)`);
-    } finally {
-        clearTimeout(timer);
-    }
-    return false;
-}
-
-/** Pin an already-serialized JSON string; return the ipfs:// URI. */
-export async function pinJSON(apiUrl, json) {
-    return `ipfs://${await pinBytes(apiUrl, new TextEncoder().encode(json))}`;
-}
-
-/** Pin a file's RAW BYTES (byte-exact — an affixed document's keccak and CID
- *  must reproduce wherever it pins). Returns the bare CID. */
-export async function pinFile(apiUrl, filePath) {
-    return pinBytes(apiUrl, new Uint8Array(fs.readFileSync(filePath)));
 }
 
 /** Resolve the signing account on chain `chainId`: REGISTRAR_PRIVATE_KEY,
@@ -952,9 +882,7 @@ export async function registrarSetup({ chain, publicClient }) {
 }
 
 async function main() {
-    const env = readEnvLocal();
-    const registry = process.env.NEXT_PUBLIC_KEY_REGISTRY ?? env.NEXT_PUBLIC_KEY_REGISTRY;
-    const ipfsApiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    const { NEXT_PUBLIC_KEY_REGISTRY: registry, NEXT_PUBLIC_IPFS_API_URL: ipfsApiUrl } = readSeedSettings();
     if (!registry) throw new Error('NEXT_PUBLIC_KEY_REGISTRY missing — deploy the contracts first.');
 
     const chain = await resolveChain();
@@ -967,7 +895,7 @@ async function main() {
     let onlyProcessDesigns;
     let onlyClauses;
     if (process.env.SEED_PROCESS_DESIGNS) {
-        onlyProcessDesigns = new Set(process.env.SEED_PROCESS_DESIGNS.split(',').map((s) => s.trim()).filter(Boolean));
+        onlyProcessDesigns = new Set(commaList(process.env.SEED_PROCESS_DESIGNS));
         onlyClauses = new Set();
         const authoredSpecs = loadAuthoredSpecs();
         const agreementsByName = loadAuthoredAgreements(authoredSpecs);
@@ -979,10 +907,11 @@ async function main() {
         }
         console.log(`SEED_PROCESS_DESIGNS ${[...onlyProcessDesigns].join(', ')} → clause set ${[...onlyClauses].sort().join(', ')}`);
     }
+    const seedClauseNames = commaList(process.env.SEED_CLAUSES);
+    const seedClauseKeys = seedClauseNames.length ? resolveAuthoredClauseNames(seedClauseNames) : [];
     if (process.env.SEED_CLAUSES) {
         onlyClauses ??= new Set();
-        const names = process.env.SEED_CLAUSES.split(',').map((s) => s.trim()).filter(Boolean);
-        for (const key of resolveAuthoredClauseNames(names)) onlyClauses.add(key);
+        for (const key of seedClauseKeys) onlyClauses.add(key);
         console.log(`SEED_CLAUSES → ${[...onlyClauses].sort().join(', ')}`);
     }
 
@@ -999,9 +928,7 @@ async function main() {
     // (no Ledger, no vault) is untouched.
     if (founderStyle && !vault) {
         const authored = loadAuthoredSpecs();
-        const named = process.env.SEED_CLAUSES
-            ? new Set(resolveAuthoredClauseNames(process.env.SEED_CLAUSES.split(',').map((s) => s.trim()).filter(Boolean)).map((k) => k.toLowerCase()))
-            : new Set();
+        const named = new Set(seedClauseKeys.map((k) => k.toLowerCase()));
         const planFile = process.env.EXPECTED || path.resolve(__dirname, `../../deployments/${chain.id}.expected.json`);
         const expected = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : undefined;
         const others = clausesPlannedForOthers(expected, authored.list(), planFile);

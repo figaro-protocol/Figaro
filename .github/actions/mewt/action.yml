@@ -63,9 +63,7 @@ runs:
               SHARD: ${{ inputs.shard }}
               SHARDS: ${{ inputs.shards }}
           run: |
-              # A step's shell is bash -e: without +e a non-zero exit ends the step
-              # before `code` records it, and every step that reads `code` is lost.
-              set +e -uo pipefail
+              set -uo pipefail
               out="$RUNNER_TEMP/mewt"
               mkdir -p "$out"
               types=()
@@ -86,15 +84,15 @@ runs:
               fi
               # 330 minutes: the step ends before the 355 minutes of the job, and the
               # steps below still write and upload what the run reached.
-              timeout --signal=INT --kill-after=120 330m \
+              # run-recorded.sh records the exit code as the output `code` and
+              # goes on whatever it is.
+              bash "$GITHUB_WORKSPACE/scripts/run-recorded.sh" "$out/console.log" 40 \
+                  timeout --signal=INT --kill-after=120 330m \
                   mewt run --db "$out/mewt.sqlite" --comprehensive "${types[@]}" \
-                  --test.timeout "$TEST_TIMEOUT" --test.cmd "$TEST_CMD" "${targets[@]}" > "$out/console.log" 2>&1
-              code=$?
-              tail -40 "$out/console.log"
+                  --test.timeout "$TEST_TIMEOUT" --test.cmd "$TEST_CMD" "${targets[@]}"
               mewt status --db "$out/mewt.sqlite" > "$out/status.txt" 2>&1 || true
               mewt results --db "$out/mewt.sqlite" --target "$TARGET" --all --format json > "$out/all.json" 2>/dev/null || true
               mewt results --db "$out/mewt.sqlite" --target "$TARGET" > "$out/uncaught.txt" 2>&1 || true
-              echo "code=$code" >> "$GITHUB_OUTPUT"
               exit 0
 
         # mewt writes each mutant into the source file and restores it.

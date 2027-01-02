@@ -26,6 +26,7 @@ import process from "node:process";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { isLowerBytes32Hex } from "./same-hex.mjs";
+import { selfTestCases } from "./self-test-cases.mjs";
 
 export function classify(vkey, dir) {
     const key = String(vkey).toLowerCase();
@@ -66,11 +67,8 @@ function selfTest() {
     fs.writeFileSync(path.join(dir, "1.json"), JSON.stringify({ programVKey: b }));
     fs.writeFileSync(path.join(dir, "137.json"), JSON.stringify({}));
     fs.writeFileSync(path.join(dir, "1.expected.json"), JSON.stringify({ programVKey: a }));
-    let rc = 0;
-    const expect = (label, cond) => {
-        console.log(`[check-release-vkey] self-test: ${label} — ${cond ? "ok" : "FAIL"}`);
-        if (!cond) rc = 1;
-    };
+    const cases = selfTestCases("check-release-vkey");
+    const expect = cases.check;
     const r = classify(a, dir);
     expect("the expected.json file is not a record", r.records === 3);
     expect("a record pinning the key (any case) is served", r.served.length === 1 && r.served[0].chainId === "11155111");
@@ -87,7 +85,7 @@ function selfTest() {
     expect("a malformed key is refused", threw);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(empty, { recursive: true, force: true });
-    return rc;
+    return cases.finish();
 }
 
 if (isProgram(import.meta.url)) {

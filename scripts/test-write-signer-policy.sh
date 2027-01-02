@@ -7,17 +7,19 @@
 # a record names no endpoint. A policy whose endpoint is a private endpoint of
 # the environment, or a chain with no published policy and no POLICY_RPC_URL,
 # writes nothing. The generator run alone takes RPC_URL only for the devnet
-# (chainId 31337) and otherwise asks for POLICY_RPC_URL. Needs sdk/dist.
+# (chainId 31337) and otherwise asks for POLICY_RPC_URL. The lockstep guard
+# passes the written policy and refuses it with one more address. Needs sdk/dist.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_ROOT/scripts/deploy-common.sh"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 stand_in_record() { # <chainId> <path>
-  node -e '
-const keys = ["figaroCore","attestationCoordinator","witnessSwapAndCommitCoordinator","keyRegistry","membersRegistry","batchVerifier"];
-const r = { chainId: Number(process.argv[1]) };
-keys.forEach((k, i) => { r[k] = "0x" + (i + 1).toString(16).padStart(40, "0"); });
-require("fs").writeFileSync(process.argv[2], JSON.stringify(r));' "$1" "$2"
+  node --input-type=module -e '
+const [chainId, path, lib] = process.argv.slice(1);
+const { CONTRACTS } = await import(lib);
+const r = { chainId: Number(chainId) };
+Object.keys(CONTRACTS).forEach((k, i) => { r[k] = "0x" + (i + 1).toString(16).padStart(40, "0"); });
+(await import("node:fs")).writeFileSync(path, JSON.stringify(r));' "$1" "$2" "$REPO_ROOT/scripts/release-code-lib.mjs"
 }
 stand_in_record 11155111 "$tmp/11155111.json"
 published="$REPO_ROOT/deployments/signer-policy.11155111.json"
@@ -27,6 +29,14 @@ p="$tmp/signer-policy.11155111.json"
 (unset POLICY_RPC_URL; RPC_URL=https://provider.invalid/KEY write_signer_policy "$tmp/11155111.json") > "$tmp/out" 2>&1 || { cat "$tmp/out"; echo "FAIL: the policy was not written"; exit 1; }
 [ -f "$p" ] || { echo "FAIL: no $p"; exit 1; }
 node "$REPO_ROOT/sdk/scripts/signer-policy-from-record.mjs" --check "$p" "$tmp/11155111.json" > /dev/null || { echo "FAIL: the written policy fails its check"; exit 1; }
+lockstep() { bash "$REPO_ROOT/scripts/lint-signer-policy-lockstep.sh" "$tmp" > "$tmp/lockstep" 2>&1; }
+lockstep || { cat "$tmp/lockstep"; echo "FAIL: the lockstep guard refuses the written policy"; exit 1; }
+cp "$p" "$tmp/written"; extra=0x00000000000000000000000000000000000000ee
+jq --arg a "$extra" '.contracts[$a] = ["0x12345678"]' "$tmp/written" > "$p"
+lockstep && { echo "FAIL: the lockstep guard passes an address outside the record"; exit 1; }
+grep -q "$extra is not an address in 11155111.json" "$tmp/lockstep" || { cat "$tmp/lockstep"; echo "FAIL: the lockstep guard's refusal does not name the extra address"; exit 1; }
+mv "$tmp/written" "$p"
+grep -qi "warning" "$tmp/out" && { cat "$tmp/out"; echo "FAIL: the generator prints a warning into a deployment's output"; exit 1; }
 grep -q "provider.invalid" "$p" && { echo "FAIL: the deploy's RPC_URL entered the policy"; exit 1; }
 [ "$(jq -r .rpcUrl "$p")" = "$(jq -r .rpcUrl "$published")" ] || { echo "FAIL: rpcUrl is not the published policy's"; exit 1; }
 [ "$(jq -c '{token,ceilings}' "$p")" = "$(jq -c '{token,ceilings}' "$published")" ] || { echo "FAIL: token or ceilings not carried from the published policy"; exit 1; }
@@ -74,7 +84,7 @@ grep -q "keyed.invalid" "$tmp/alone.out" && { echo "FAIL: the generator wrote th
 grep -q "POLICY_RPC_URL" "$tmp/alone.err" || { cat "$tmp/alone.err"; echo "FAIL: the generator's refusal does not ask for POLICY_RPC_URL"; exit 1; }
 stand_in_record 31337 "$tmp/devnet.json"
 (unset POLICY_RPC_URL PREVIOUS_POLICY; RPC_URL=http://127.0.0.1:9545 POLICY_TOKEN=0x00000000000000000000000000000000000000aa \
-    node "$gen" "$tmp/devnet.json") > "$tmp/devnet.out" 2>&1 || { cat "$tmp/devnet.out"; echo "FAIL: the generator refused the devnet's RPC_URL"; exit 1; }
+    node "$gen" "$tmp/devnet.json") > "$tmp/devnet.out" 2> "$tmp/devnet.err" || { cat "$tmp/devnet.err"; echo "FAIL: the generator refused the devnet's RPC_URL"; exit 1; }
 [ "$(jq -r .rpcUrl "$tmp/devnet.out")" = "http://127.0.0.1:9545" ] || { echo "FAIL: the devnet policy does not name RPC_URL"; exit 1; }
 # 7. A record that names no chain is refused: it is never read as the devnet's.
 jq 'del(.chainId)' "$tmp/alone.json" > "$tmp/nochain.json"

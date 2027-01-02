@@ -20,10 +20,11 @@ import {
 } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import * as appPublishers from '@/lib/shared/contentPublishers';
-import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
-import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
-import { readEnvLines } from '../../scripts/env-lines.mjs';
+import { MULTICALL3_ABI, MULTICALL3_ADDRESS, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
+import { publishBytesWith, publishTargetFromEnv } from '../../../scripts/publish-content.mjs';
+import { readEnvLines } from '../../../scripts/env-lines.mjs';
+import { E2E_CHAIN, E2E_SEPOLIA_RPC_URL } from '../../scripts/e2e-chain.mjs';
+import { DEVNET_RPC_URL } from '../../../scripts/devnet-rpc.mjs';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorAgreement, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
     agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeToken, deployTimeTokenOf, composeAuthoredAgreements, processDesignHashOf,
@@ -52,12 +53,8 @@ export { keyOf };
  *  Sepolia smoke). ONE switch: every helper below takes its RPC, chain, and
  *  deployment record from here, so a spec written against devnet runs
  *  against Sepolia unchanged. */
-export const E2E_CHAIN: 'devnet' | 'sepolia' = process.env.E2E_CHAIN === 'sepolia' ? 'sepolia' : 'devnet';
-export const RPC_URL = E2E_CHAIN === 'sepolia'
-    // The public keyless endpoint the site itself reads through — never the
-    // deploy key's SEPOLIA_RPC_URL (keyed; rate-limited under a long run).
-    ? (process.env.E2E_SEPOLIA_RPC_URL ?? 'https://ethereum-sepolia-rpc.publicnode.com')
-    : 'http://127.0.0.1:8545';
+export { E2E_CHAIN };
+export const RPC_URL = E2E_CHAIN === 'sepolia' ? E2E_SEPOLIA_RPC_URL : DEVNET_RPC_URL;
 /** Where out-of-band event scans start: the deployment block on a public
  *  network (public gateways cap eth_getLogs ranges — a from-genesis scan is
  *  refused), block 0 on the devnet. */
@@ -603,13 +600,13 @@ export async function pinClauseSpec(spec: unknown): Promise<{ clauseKey: Hex; ci
     return { clauseKey: computeClauseKey(spec), cid, uri };
 }
 
-/** Pin `text` through the app's own publishers (`contentPublishers.ts`), at
- *  the target the environment names (`scripts/contentPublishTarget.ts`): on a
+/** Pin `text` through the site's own publishers (`sdk/src/contentPublishers.ts`), at
+ *  the target the environment names (`scripts/publish-content.mjs`): on a
  *  public network the pinning service its variables name, beside or in
  *  place of the node; on the devnet the local Kubo alone. */
 async function pinTextToIPFS(text: string): Promise<{ cid: string; uri: string }> {
-    const target = publishTargetFromEnv(appPublishers, IPFS_API_URL, E2E_CHAIN === 'sepolia' ? process.env : {});
-    const cid: string = await publishBytesWith(target, checkContentAddress, new TextEncoder().encode(text));
+    const target = publishTargetFromEnv(IPFS_API_URL, E2E_CHAIN === 'sepolia' ? process.env : {});
+    const cid: string = await publishBytesWith(target, new TextEncoder().encode(text));
     return { cid, uri: `ipfs://${cid}` };
 }
 

@@ -50,13 +50,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, http, formatUnits, getAbiItem } from "viem";
 import { sepolia } from "viem/chains";
 // The SDK by its build output (the monitor workflow installs and builds it).
-import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, fetchLogsChunked } from "../sdk/dist/index.js";
+import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, errorMessage, fetchLogsChunked } from "../sdk/dist/index.js";
 import { SequencerClient } from "../sdk/dist/agent/index.js";
 import { noCode } from "./no-code.mjs";
-import { errorText } from "./url-host.mjs";
+import { requireChain } from "./chain-of.mjs";
+import { rpcRetry } from "./rpc-retry.mjs";
+import { PUBLIC_SEPOLIA_RPC_URL } from "./public-rpc.mjs";
 
 const CHAIN_ID = Number(process.env.CHAIN_ID ?? "11155111");
-const RPC_URL = process.env.RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
+const RPC_URL = process.env.RPC_URL || PUBLIC_SEPOLIA_RPC_URL;
 const WINDOW = BigInt(process.env.WINDOW_BLOCKS ?? "8000");
 const ALERTS_OUT = process.env.ALERTS_OUT ?? "monitor-alerts.json";
 const PACE_MS = Number(process.env.PACE_MS ?? "1000");
@@ -74,15 +76,8 @@ const abiOf = (name) => {
 const chain = CHAIN_ID === sepolia.id ? sepolia : { ...sepolia, id: CHAIN_ID };
 // A keyed node throttles a burst of reads (429). Every request waits its turn
 // at one gate, PACE_MS apart, so the reads never arrive as a burst; a throttle
-// that comes anyway is met by the transport's own backoff and retries.
-let nextSlot = 0;
-const pace = async () => {
-    const now = Date.now();
-    const at = Math.max(now, nextSlot);
-    nextSlot = at + PACE_MS;
-    if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
-};
-const client = createPublicClient({ chain, transport: http(RPC_URL, { onFetchRequest: pace, retryCount: 6, retryDelay: 1000 }) });
+// that comes anyway is met by the scripts' one retry rule.
+const client = createPublicClient({ chain, transport: http(RPC_URL, rpcRetry({ paceMs: PACE_MS })) });
 
 // Each chunk is read through the SDK's reader (`fetchLogsChunked`), which
 // asks again on pruned history or a rate limit and refuses a log from any
@@ -99,7 +94,7 @@ const alert = (severity, key, title, body) => alerts.push({ severity, key, title
 
 const head = await client.getBlockNumber();
 const chainId = await client.getChainId();
-if (chainId !== CHAIN_ID) throw new Error(`node is chain ${chainId}, record is chain ${CHAIN_ID}`);
+requireChain(chainId, CHAIN_ID, "the record");
 const deployBlock = BigInt(record.deploymentBlock);
 
 // Every address the watch reads must hold code: a wrong address in the record
@@ -143,7 +138,7 @@ if (RELAYS.length > 0) {
         } catch (e) {
             alert("notice", `relay-unreachable-${url}`,
                 `Monitor: the relay at ${url} did not report its queue`,
-                `\`GET /status\` failed: ${errorText(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
+                `\`GET /status\` failed: ${errorMessage(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
             continue;
         }
         const queued = status.pending_ops;

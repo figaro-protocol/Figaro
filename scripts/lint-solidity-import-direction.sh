@@ -79,7 +79,7 @@ fi
 if [[ "${1:-}" == "--all" ]]; then
     files=(); while IFS= read -r f; do files+=("$f"); done < <(find src -name '*.sol' | sort)
 else
-    # lint-staged may pass absolute paths; layer_of reads repository-relative ones.
+    # A caller may pass absolute paths; layer_of reads repository-relative ones.
     REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
     set -- "${@#"$REPO_ROOT"/}"; set -- "${@#"${REPO_ROOT#/private}"/}"
     files=("$@")

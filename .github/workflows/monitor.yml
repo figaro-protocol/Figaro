@@ -92,11 +92,8 @@ jobs:
                   JSON
 
             - name: Raise alerts as issues
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  REPO: ${{ github.repository }}
-                  ASSIGNEE: adaliana
-                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-              run: >-
-                  node scripts/raise-issues.mjs --file monitor-alerts.json --label monitor
-                  --about "raised by the Sepolia watcher (SECURITY.md § Monitoring)"
+              uses: ./.github/actions/raise-issues
+              with:
+                  file: monitor-alerts.json
+                  label: monitor
+                  about: "raised by the Sepolia watcher (SECURITY.md § Monitoring)"

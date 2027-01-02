@@ -28,6 +28,7 @@ import { createPublicClient, http } from "viem";
 import {
     computeCheckoutHash,
     designClauseSets,
+    errorMessage,
     fetchAttestationRecords,
     fetchCoreEvents,
     fetchEndpointLogAgreement,
@@ -55,9 +56,8 @@ import {
 } from "@figaro-protocol/sdk/derive";
 import { frame } from "./dataChannel.mjs";
 import { openDeployment } from "./deployment.mjs";
-import { errorText } from "./errorText.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
-import { fetchWitnessContent } from "./witnessContent.mjs";
+import { fetchWitnessContent, frameAttestationContent } from "./witnessContent.mjs";
 import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "./anchoredContent.mjs";
 
 // ── Serialization ───────────────────────────────────────────────────────────
@@ -226,7 +226,7 @@ export async function corroborateEndpoints({
         }
         return { endpoints, perContract };
     } catch (err) {
-        return { endpoints, error: errorText(err) };
+        return { endpoints, error: errorMessage(err) };
     }
 }
 
@@ -257,9 +257,7 @@ export async function recoverWitnessContents(attestations, {
             if (!hit) return;
             entry.content = hit.content;
             substanceRecovered += 1;
-            framedSubstance.set(entry.event.contentRef.toLowerCase(), frame({
-                source: "attestation-content", refKind: "cid", ref: hit.cid, content: hit.content,
-            }));
+            framedSubstance.set(entry.event.contentRef.toLowerCase(), frameAttestationContent(hit));
         } catch {
             // A gateway outage is absence for this pass.
         }

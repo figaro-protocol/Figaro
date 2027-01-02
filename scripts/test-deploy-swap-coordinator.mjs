@@ -62,8 +62,12 @@ function run(t, env = {}, record = {}) {
     t.after(() => fs.rmSync(work, { recursive: true, force: true }));
     const repo = path.join(work, "repo");
     for (const dir of ["bin", "repo/scripts", "repo/deployments"]) fs.mkdirSync(path.join(work, dir), { recursive: true });
-    for (const name of ["deploy-swap-coordinator.sh", "deploy-common.sh", "url-host.mjs", "run-as-program.mjs"]) {
-        fs.copyFileSync(path.join(root, "scripts", name), path.join(repo, "scripts", name));
+    fs.mkdirSync(path.join(repo, "sdk/src"), { recursive: true });
+    for (const name of [
+        "scripts/deploy-swap-coordinator.sh", "scripts/deploy-common.sh", "scripts/url-host.mjs", "scripts/run-as-program.mjs",
+        "sdk/src/errorMessage.ts", "sdk/package.json",
+    ]) {
+        fs.copyFileSync(path.join(root, name), path.join(repo, name));
     }
     for (const [name, text] of Object.entries({ cast: CAST, forge: FORGE, node: NODE })) {
         fs.writeFileSync(path.join(work, "bin", name), text, { mode: 0o755 });

@@ -50,11 +50,8 @@ jobs:
                   node scripts/watch-cryptography.mjs --seen "$RUNNER_TEMP/seen.json" --out "$RUNNER_TEMP/alerts.json"
 
             - name: Raise one issue
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  REPO: ${{ github.repository }}
-                  ASSIGNEE: adaliana
-                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-              run: >-
-                  node scripts/raise-issues.mjs --file "$RUNNER_TEMP/alerts.json" --label cryptography
-                  --about "published by a team whose cryptography Figaro uses (docs/CRYPTOGRAPHY.md)"
+              uses: ./.github/actions/raise-issues
+              with:
+                  file: ${{ runner.temp }}/alerts.json
+                  label: cryptography
+                  about: "published by a team whose cryptography Figaro uses (docs/CRYPTOGRAPHY.md)"

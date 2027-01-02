@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { readEnvLines } from './scripts/env-lines.mjs';
+import { readEnvLines } from '../scripts/env-lines.mjs';
+import { E2E_CHAIN, E2E_SEPOLIA_RPC_URL } from './scripts/e2e-chain.mjs';
 
 // Load .env.local into process.env so devnet specs that read
 // NEXT_PUBLIC_* addresses (PERMIT_TOKEN_ADDRESS, etc.) get fresh
@@ -13,7 +14,6 @@ import { readEnvLines } from './scripts/env-lines.mjs';
 // test-helper opt-in the devnet export carries, into its own dist dir and
 // port; the test process reads the record, never .env.local (whose values
 // are the devnet's). Everything else stays the devnet default.
-const E2E_CHAIN = process.env.E2E_CHAIN === 'sepolia' ? 'sepolia' : 'devnet';
 const SEPOLIA_ENV: Record<string, string> = {};
 if (E2E_CHAIN === 'sepolia') {
     const record = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../deployments/11155111.json'), 'utf8')) as Record<string, string | number>;
@@ -29,7 +29,7 @@ if (E2E_CHAIN === 'sepolia') {
         // The site's endpoint for each chain: the PUBLIC, keyless read endpoint
         // for Sepolia — never SEPOLIA_RPC_URL (the deploy key's endpoint: keyed,
         // and rate-limited under a long run; the build refuses it).
-        NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ 11155111: process.env.E2E_SEPOLIA_RPC_URL ?? 'https://ethereum-sepolia-rpc.publicnode.com' }),
+        NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ 11155111: E2E_SEPOLIA_RPC_URL }),
         // The swap-funded on-ramp: the coordinator, read from the record; the
         // app reads its router and Permit2 from it. Absent, it stays empty and
         // the frontend offers no swap.
@@ -78,6 +78,14 @@ const PLAYWRIGHT_BASE_URL = `http://127.0.0.1:${PLAYWRIGHT_PORT}`;
 // PLAYWRIGHT_WEB_MODE=dev restores the dev-server webServer for HMR-speed
 // iteration on app code.
 const WEB_MODE = process.env.PLAYWRIGHT_WEB_MODE === 'dev' ? 'dev' : 'prod';
+
+// The specs of the two projects the runtime project leaves out: each list
+// builds its project's testMatch and, with the authoring spec, the runtime
+// project's testIgnore, so a spec added to a list runs in one project.
+const AUTHORING_SPECS = ['members-onboarding'];
+const STANDALONE_SPECS = ['permissionless-clause', 'clause-coverage', 'process-design-withdraw', 'clause-authoring'];
+const RELAY_SPECS = ['batch-events', 'batch-process', 'relay-transport'];
+const devnetSpecs = (names: string[]) => new RegExp(`(${names.join('|')})\\.devnet\\.spec\\.ts$`);
 
 // E2E_EXPORT_DIR names a static export already built (relative to frontend/,
 // e.g. `out`, the directory `npm run build` writes): the webServer serves it as
@@ -176,7 +184,7 @@ export default defineConfig({
     projects: [
         {
             name: 'devnet-authoring',
-            testMatch: /members-onboarding\.devnet\.spec\.ts$/,
+            testMatch: devnetSpecs(AUTHORING_SPECS),
             fullyParallel: false,
             workers: 1,
             use: { ...devices['Desktop Chrome'] },
@@ -187,7 +195,7 @@ export default defineConfig({
             // onboard their own seller). They share NO seeded state and depend on
             // NOTHING — so they must NOT pull the devnet-authoring gate.
             name: 'devnet-standalone',
-            testMatch: /(permissionless-clause|clause-coverage|process-design-withdraw|clause-authoring)\.devnet\.spec\.ts$/,
+            testMatch: devnetSpecs(STANDALONE_SPECS),
             fullyParallel: false,
             workers: 1,
             use: { ...devices['Desktop Chrome'] },
@@ -195,7 +203,7 @@ export default defineConfig({
         {
             name: 'devnet',
             testMatch: /\.devnet\.spec\.ts$/,
-            testIgnore: /(members-onboarding|permissionless-clause|clause-coverage|process-design-withdraw|clause-authoring|batch-events|batch-process|relay-transport)\.devnet\.spec\.ts$/,
+            testIgnore: devnetSpecs([...AUTHORING_SPECS, ...STANDALONE_SPECS, ...RELAY_SPECS]),
             dependencies: ['devnet-authoring'],
             fullyParallel: false,
             workers: 1,
@@ -208,7 +216,7 @@ export default defineConfig({
             // it selects this project: `test:e2e:devnet:relay`, and the full
             // scope of devnet-e2e-ci.yml after its `relay` job.
             name: 'devnet-relay',
-            testMatch: /(batch-events|batch-process|relay-transport)\.devnet\.spec\.ts$/,
+            testMatch: devnetSpecs(RELAY_SPECS),
             dependencies: ['devnet-authoring'],
             fullyParallel: false,
             workers: 1,

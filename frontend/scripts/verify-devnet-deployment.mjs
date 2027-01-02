@@ -3,13 +3,15 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { ENV_LOCAL_PATH, readEnvLocal } from './env-local.mjs';
+import { ENV_LOCAL_PATH, readEnvLocal } from '../../scripts/env-local.mjs';
 import { isAddressHex } from '../../scripts/same-hex.mjs';
-import { errorText } from '../../scripts/url-host.mjs';
+import { errorMessage } from '../../sdk/src/errorMessage.ts';
+import { rpcUrlFromEnv } from '../../scripts/devnet-rpc.mjs';
+import { noCode } from '../../scripts/no-code.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const rpcUrl = process.env.FIGARO_DEVNET_RPC_URL || 'http://127.0.0.1:8545';
+const rpcUrl = rpcUrlFromEnv();
 const expectedChainId = '0x7a69';
 
 const requiredContracts = [
@@ -47,7 +49,7 @@ async function rpc(method, params = []) {
             }),
         });
     } catch (error) {
-        fail(`Could not reach RPC at ${rpcUrl}: ${errorText(error)}`);
+        fail(`Could not reach RPC at ${rpcUrl}: ${errorMessage(error)}`);
     }
 
     if (!response.ok) {
@@ -97,7 +99,7 @@ async function main() {
     const missingCode = [];
     for (const contract of configuredContracts) {
         const code = await rpc('eth_getCode', [contract.address, 'latest']);
-        if (!code || code === '0x') {
+        if (noCode(code)) {
             missingCode.push(`${contract.label} (${contract.key}=${contract.address})`);
         }
     }

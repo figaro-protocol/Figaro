@@ -19,7 +19,8 @@ import {
     checkoutField,
     forEachCheckoutField,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { ANVIL_MNEMONIC } from '../../../scripts/devnet-rpc.mjs';
 import { openCheckout, placeOrder, sendSealed, seedOneItemSeller } from './devnet-steps';
 
 const key = (i: number) => mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: i });

@@ -1,0 +1,34 @@
+name: Raise alerts as issues
+description: >-
+    Runs scripts/raise-issues.mjs over a file of alerts: one issue per condition, under
+    the label given, assigned to the maintainer (the maintainer action). The one owner of
+    that step for monitor.yml and cryptography-watch.yml. Called after the checkout, by a
+    job that may write issues.
+inputs:
+    file:
+        description: The JSON file of alerts.
+        required: true
+    label:
+        description: The label of the issues.
+        required: true
+    about:
+        description: The label's description.
+        required: true
+runs:
+    using: composite
+    steps:
+        - name: Name the maintainer
+          id: maintainer
+          uses: ./.github/actions/maintainer
+
+        - name: Raise the issues
+          shell: bash
+          env:
+              GH_TOKEN: ${{ github.token }}
+              REPO: ${{ github.repository }}
+              ASSIGNEE: ${{ steps.maintainer.outputs.login }}
+              RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              FILE: ${{ inputs.file }}
+              LABEL: ${{ inputs.label }}
+              ABOUT: ${{ inputs.about }}
+          run: node scripts/raise-issues.mjs --file "$FILE" --label "$LABEL" --about "$ABOUT"

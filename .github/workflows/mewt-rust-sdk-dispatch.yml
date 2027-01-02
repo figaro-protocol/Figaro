@@ -220,10 +220,7 @@ jobs:
               uses: ./.github/actions/check-head
               with:
                   commit: ${{ env.COMMIT }}
-
-            - name: Check that the target is in the checkout
-              run: |
-                  [ -f "$TARGET" ] || { echo "::error::$TARGET is not in this checkout"; exit 1; }
+                  file: ${{ matrix.target }}
 
             # The same read prover-ci.yml makes: prover/rust-toolchain.toml.
             # mewt itself is built with it too.

@@ -70,22 +70,14 @@ import { same } from "./same-hex.mjs";
 import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
-import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
-import { chainOf } from "./chain-of.mjs";
+import { rpcUrlFromEnv } from "./devnet-rpc.mjs";
+import { chainOf, requireChain } from "./chain-of.mjs";
 import { noCode } from "./no-code.mjs";
+import { rpcRetry } from "./rpc-retry.mjs";
 
-// A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
-// most five attempts in all: four waits of 1, 2, 4 and 8 seconds, 15 s at most.
-// viem's http transport decides which answers it asks again (HTTP 429 and other
-// transient HTTP statuses, and the JSON-RPC codes 429, -32005, -32603 and -1);
-// after the last attempt it throws, and the
-// script stops with that error as before. Every request of the script, the
-// signer's included, goes through this transport.
-const RATE_LIMIT_WAITS_MS = [1000, 2000, 4000, 8000];
-const rpcTransport = (url) => http(url, {
-    retryCount: RATE_LIMIT_WAITS_MS.length,
-    retryDelay: ({ count }) => RATE_LIMIT_WAITS_MS[Math.min(count, RATE_LIMIT_WAITS_MS.length - 1)],
-});
+// Every request of the script, the signer's included, asks a busy node again
+// by the scripts' one retry rule.
+const rpcTransport = (url) => http(url, rpcRetry());
 
 const fn = (sig) => parseAbiItem(`function ${sig}`);
 const ev = (sig) => parseAbiItem(`event ${sig}`);
@@ -295,10 +287,10 @@ async function main() {
         process.exit(2);
     }
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
-    const rpcUrl = process.env.RPC_URL ?? DEVNET_RPC_URL;
+    const rpcUrl = rpcUrlFromEnv();
     const publicClient = createPublicClient({ transport: rpcTransport(rpcUrl) });
     const chainId = await publicClient.getChainId();
-    if (chainId !== record.chainId) throw new Error(`the node is on chain ${chainId}; the record is chain ${record.chainId}`);
+    requireChain(chainId, record.chainId, "the record");
     const chain = chainOf(chainId, rpcUrl, `chain ${chainId}`);
 
     const actor = await actorFromEnv({ chain, rpcUrl, publicClient });

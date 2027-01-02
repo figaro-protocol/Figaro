@@ -20,13 +20,14 @@ on:
       - "docs-site/**"
       - "src/mocks/MockSwapVenue.sol"
       - ".nvmrc"
-      # The coverage job holds its figure to this floor with this script.
+      # The coverage job holds its figure to this floor.
       - "coverage-floors.json"
-      - "scripts/coverage-floor.mjs"
-      # The scripts of frontend/scripts/ import these.
-      - "scripts/run-as-program.mjs"
-      - "scripts/mined.mjs"
-      - "scripts/chain-of.mjs"
+      # The unit tests, the site's own scripts and both Next configs import
+      # these, and so does the ESLint config of the tests.
+      - "scripts/*.mjs"
+      - "scripts/seed/plan.mjs"
+      # A unit test runs the devnet seller's publish.
+      - "sdk/scripts/devnet-seller.mjs"
       # Every local action: a change to one starts the workflow, whichever
       # of them its jobs call.
       - ".github/actions/**"
@@ -93,7 +94,7 @@ jobs:
         run: npm run test -- --run
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-chromium
 
       - name: Start dev server (background) and wait for readiness
         run: |

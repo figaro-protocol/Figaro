@@ -5,28 +5,28 @@
  * design it accepts, and the run over a real socket that the HTTP and A2A
  * proofs differ from each other in by one channel.
  *
- * It reads `frontend/.env.local`, which `scripts/deploy-local.sh` writes.
+ * It reads `frontend/.env.local`, which `scripts/deploy-local.sh` writes. RPC_URL
+ * names the local chain when it is not at its usual address.
  */
 import { createServer } from "node:http";
 import { createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
 import { FigaroContext, originateProcess, makeSellerOfferHandler } from "@figaro-protocol/sdk/agent";
 import {
-    anchorProcessDesign, clauseSpecView, computeDeadline, hexEqual, hydrateProcessDesign, readChainTimestamp, agreementClauses,
+    anchorProcessDesign, clauseSpecView, computeDeadline, errorMessage, hexEqual, hydrateProcessDesign, readChainTimestamp, agreementClauses,
 } from "@figaro-protocol/sdk";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
 import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
+import { ENV_LOCAL_PATH, readEnvLocal } from "../../scripts/env-local.mjs";
+import { requireChain } from "../../scripts/chain-of.mjs";
+import { DEVNET_CHAIN_ID, rpcUrlFromEnv } from "../../scripts/devnet-rpc.mjs";
+import { mined } from "../../scripts/mined.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-export const env = Object.fromEntries(
-    readFileSync(resolve(here, "../../frontend/.env.local"), "utf8").split("\n")
-        .filter((l) => l.includes("=")).map((l) => { const i = l.indexOf("="); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }),
-);
-const RPC = process.env.FIGARO_DEVNET_RPC_URL || "http://127.0.0.1:8545";
+if (!existsSync(ENV_LOCAL_PATH)) throw new Error(`${ENV_LOCAL_PATH} is missing: deploy the local chain first (scripts/devup.sh).`);
+export const env = readEnvLocal();
+const RPC = rpcUrlFromEnv();
 const GATEWAY = "http://127.0.0.1:8080/ipfs/";
 const IPFS_API = env.NEXT_PUBLIC_IPFS_API_URL || "http://127.0.0.1:5001";
 export const addresses = {
@@ -44,12 +44,22 @@ export const walletOf = (i) => createWalletClient({ account: privateKeyToAccount
 export const buyerW = walletOf(0);
 export const BUYER = buyerW.account;
 export const chainId = await pub.getChainId();
+// The proofs' wallets are Anvil's, whose keys everyone knows: on any other
+// chain the proof stops before it signs.
+requireChain(chainId, DEVNET_CHAIN_ID, "the proof's chain, the devnet,");
 // CHAIN time, never the machine clock — FigaroCore's DeadlineExpired guard
 // compares against block.timestamp.
 export const deadline = computeDeadline(await readChainTimestamp(pub));
 
 let failed = 0;
 export const check = (name, held) => { console.log(`${held ? "✓" : "✗ FAIL"} ${name}`); if (!held) failed++; };
+/** One check that the transaction `hash` was mined and did not revert. A
+ *  failure is recorded and said, and the proof goes on to its other checks. */
+export async function checkMined(name, hash) {
+    const fault = await mined(pub, hash, name).then(() => null, errorMessage);
+    if (fault) console.log(fault);
+    check(name, !fault);
+}
 /** Print the verdict and end the program. */
 export function finish(proven) {
     console.log(`\n${failed === 0 ? proven : failed + " CHECK(S) FAILED"}`);
@@ -153,8 +163,7 @@ export const originatedWith = (ctx, seller) => ctx.getProcessesAsBuyer(BUYER.add
 export async function checkOriginated(ctx, result, seller) {
     check("origination returned a tx (seller counter-signed, commit submitted)", !!result?.hash);
     if (result?.hash) {
-        const receipt = await pub.waitForTransactionReceipt({ hash: result.hash });
-        check("initiate-process commit landed on chain (status success)", receipt.status === "success");
+        await checkMined("initiate-process commit landed on chain (status success)", result.hash);
     }
     await ctx.sync();
     check("the originated process is discoverable on chain with the right seller + payment", originatedWith(ctx, seller).length > 0);

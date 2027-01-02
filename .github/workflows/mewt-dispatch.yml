@@ -104,10 +104,7 @@ jobs:
               uses: ./.github/actions/check-head
               with:
                   commit: ${{ env.COMMIT }}
-
-            - name: Check that the contract is in the checkout
-              run: |
-                  [ -f "$CONTRACT" ] || { echo "::error::$CONTRACT is not in this checkout"; exit 1; }
+                  file: ${{ matrix.contract }}
 
             - name: Install Foundry
               uses: ./.github/actions/foundry
@@ -144,5 +141,4 @@ jobs:
                   src/core/verifier/FigaroBatchVerifier.sol | 'return bytes32(0);' -> '/* return bytes32(0); */'
                   src/core/verifier/FigaroBatchVerifier.sol | 'stateRoot = genesisRoot();' -> '/* stateRoot = genesisRoot(); */'
                   READ
-                  sed -i 's/^ *//' "$out/read.txt"
                   bash scripts/mewt-verdict.sh "$out" "$CONTRACT" "$out/read.txt"
