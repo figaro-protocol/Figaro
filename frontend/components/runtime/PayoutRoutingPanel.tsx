@@ -15,7 +15,7 @@ import { SectionLabel } from "@/components/shared/SectionLabel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { isAddressHex } from "@/lib/shared/evm";
 import { useSettingForm } from "@/lib/shared/useSettingForm";
-import { KEPT_IN_THIS_BROWSER, SettingInputRow } from "@/components/runtime/ContractSettingCard";
+import { KEPT_IN_THIS_BROWSER, SettingButtons, SettingInputRow } from "@/components/runtime/ContractSettingCard";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useMounted } from "@/lib/shared/useMounted";
 
@@ -140,18 +140,17 @@ export function PayoutRoutingPanel({ token }: Props) {
                     <p className="text-xs text-ink-body mb-3" data-testid="payout-routing-contract">
                         Routes through{" "}
                         <span className="font-mono break-all" data-testid="payout-routing-contract-address">{contract}</span>
-                        , the contract you named in this browser.{" "}
-                        <Button
-                            type="button"
-                            variant="link"
-                            size="sm"
-                            onClick={form.startEditing}
-                            data-testid="payout-routing-contract-change"
-                            className="px-0 text-xs underline"
-                        >
-                            Change
-                        </Button>
+                        , the contract you named in this browser.
                     </p>
+                    <div className="mb-3">
+                        <SettingButtons
+                            testId="payout-routing-contract"
+                            held
+                            addLabel="Name a contract"
+                            onChange={form.startEditing}
+                            onClear={() => setContract(null)}
+                        />
+                    </div>
                     {splitInterface.status === "none" && (
                         <p className="text-xs text-error-fg" data-testid="payout-routing-no-interface">
                             This contract answers no split interface this page reads, so no split is offered.

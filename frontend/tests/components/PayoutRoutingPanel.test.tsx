@@ -165,6 +165,16 @@ describe("PayoutRoutingPanel", () => {
         expect(screen.getByTestId("payout-routing-contract-address").textContent).toBe(ROUTER);
     });
 
+    it("Clear removes the named contract, and the panel then asks for one and offers no split", () => {
+        Object.assign(decimalsState, { decimals: 6, ready: true });
+        const { rerender } = render(<PayoutRoutingPanel token={TOKEN} />);
+        fireEvent.click(screen.getByTestId("payout-routing-contract-clear"));
+        expect(setContract).toHaveBeenLastCalledWith(null);
+        rerender(<PayoutRoutingPanel token={TOKEN} />);
+        expect((screen.getByTestId("payout-routing-contract-input") as HTMLInputElement).value).toBe("");
+        expect(screen.queryByTestId("payout-routing-execute")).toBeNull();
+    });
+
     it("Cancel leaves the named contract as it was", () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
         render(<PayoutRoutingPanel token={TOKEN} />);
